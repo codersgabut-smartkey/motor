@@ -3,11 +3,16 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
-  android-unit-tests:
-    name: Android Unit Tests
+  android-build-and-test:
+    name: Android Test & Build APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -22,11 +27,27 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Generate debug keystore for CI APK
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Run Debug Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Bikora APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bikora-v3.2-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
   firmware-esp8266-compile:
-    name: ESP8266 Firmware Compile
+    name: ESP8266 Firmware Compile & Export BIN
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -44,4 +65,43 @@ jobs:
           arduino-cli lib install "WebSockets" "rc-switch"
 
       - name: Compile Sarama_SmartKey (Wemos D1 Mini)
-        run: arduino-cli compile --fqbn esp8266:esp8266:d1_mini firmware/Sarama_SmartKey
+        run: arduino-cli compile --fqbn esp8266:esp8266:d1_mini --output-dir build_firmware firmware/Sarama_SmartKey
+
+      - name: Upload ESP8266 OTA Binary Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sarama_SmartKey-ESP8266-OTA-bin
+          path: build_firmware/Sarama_SmartKey.ino.bin
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release Assets
+    needs: [android-build-and-test, firmware-esp8266-compile]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Bikora-v3.2-debug-apk
+          path: release-assets
+
+      - name: Download Firmware Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Sarama_SmartKey-ESP8266-OTA-bin
+          path: release-assets
+
+      - name: Rename and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mv release-assets/app-debug.apk release-assets/Bikora-${GITHUB_REF_NAME}.apk
+          mv release-assets/Sarama_SmartKey.ino.bin release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin
+          gh release create "${GITHUB_REF_NAME}" \
+            release-assets/Bikora-${GITHUB_REF_NAME}.apk \
+            release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Bikora ${GITHUB_REF_NAME}" \
+            --notes "APK Android siap pasang & binary firmware ESP8266 OTA otomatis dibangun oleh GitHub Actions." \
+            --prerelease
