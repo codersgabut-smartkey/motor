@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Local IoT motorcycle WiFi modules (ESP8266) serve HTTP/WS on dynamic RFC1918 Hotspot LAN IPs
+         assigned per Android tethering session (e.g. 192.168.43.x, 192.168.4.1, 10.x.x.x).
+         Android Network Security Config does not support wildcard/CIDR IP subnets; therefore
+         MotorHttpClient, MotorWebSocketClient, and LocalIpScanner strictly enforce
+         NetworkValidator.isPrivateLanIp() in code so cleartext traffic never leaves the private LAN. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

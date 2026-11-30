@@ -1,0 +1,210 @@
+#pragma once
+
+// ============================================================================
+// OBJEK LAYANAN, STRUKTUR EEPROM, STATE RUNTIME & DEKLARASI LINTAS MODUL
+// ============================================================================
+
+ESP8266WebServer server(HTTP_PORT);
+WebSocketsServer webSocket(WS_PORT);
+WiFiUDP          discoveryUdp;
+RCSwitch rfSwitch = RCSwitch();
+
+struct LegacyPersistStateV1 {
+  uint8_t  magic;
+  bool     modeAman;
+  bool     silentMode;
+  bool     remoteFisikOn;
+  bool     autoStartOn;
+  int8_t   rssiThreshold;
+  uint32_t rfNormal;
+  uint32_t rfAman;
+  uint32_t rfBeep;
+  uint32_t rfStartStop;
+};
+
+struct LegacyPersistStateV2 {
+  uint8_t  magic;
+  bool     modeAman;
+  bool     silentMode;
+  bool     remoteFisikOn;
+  bool     autoStartOn;
+  int8_t   rssiThreshold;
+  uint32_t rfNormal;
+  uint32_t rfAman;
+  uint32_t rfBeep;
+  uint32_t rfStartStop;
+  bool     wifiProvisioned;
+  char     wifiSsid[33];
+  char     wifiPass[65];
+  char     deviceSerial[24];
+};
+
+struct PersistState {
+  uint8_t  magic;
+  bool     modeAman;
+  bool     silentMode;
+  bool     remoteFisikOn;
+  bool     autoStartOn;
+  int8_t   rssiThreshold; // Default -65 dBm (-47 s/d -77)
+  uint32_t rfNormal;
+  uint32_t rfAman;
+  uint32_t rfBeep;
+  uint32_t rfStartStop;
+  bool     wifiProvisioned;
+  char     wifiSsid[33];
+  char     wifiPass[65];
+  char     deviceSerial[24];
+  uint16_t starterCrankMs;  // Durasi crank otomatis (400..2500 ms, default 1000 ms)
+  uint16_t fuelPumpDelayMs; // Jeda pompa injeksi (0..4000 ms, 0 = karburator, default 2500 ms)
+};
+
+PersistState cfg;
+
+// --- Status Motor, Koneksi & OTA ---
+bool kontakOn                   = false;
+bool engineStartedInCycle       = false;
+bool starterOn                  = false;
+bool starterPreDelayActive      = false;
+bool jokActive                  = false;
+bool sleepModeActive            = false;
+bool alarmTriggered             = false; // Aktif 10 dtk saat D2 dipaksa ON di Mode Aman
+bool wifiWasConnected           = false;
+bool hotspotEverConnected       = false;
+bool wifiConnectBeepDone        = false;
+bool wifiDisconnectBeepDone     = false;
+bool inSetupApMode              = false;
+bool hotspotCountdownWarnActive = false;
+bool hotspotWarnPulse           = false;
+bool failSafeTriggered          = false;
+bool wsServerRunning            = false;
+bool mdnsRunning                = false;
+bool udpDiscoveryRunning        = false;
+bool eepromDirty                = false;
+bool otaUpdateAuthorized        = false;
+bool otaUpdateSucceeded         = false;
+bool otaRebootPending           = false;
+bool wifiSwitchPending          = false;
+
+unsigned long lastWifiAttemptMs       = 0;
+unsigned long disconnectStartedMs     = 0;
+unsigned long lastConnectedActivityMs = 0;
+unsigned long starterStartMs          = 0;
+unsigned long starterPreDelayMs       = 0;
+unsigned long jokStartMs              = 0;
+unsigned long alarmTriggeredMs        = 0;
+unsigned long alarmLastBlinkMs        = 0;
+bool          alarmHornPulse          = false;
+unsigned long eepromDirtySinceMs      = 0;
+unsigned long lastTelemetryPushMs     = 0;
+unsigned long hotspotWarnLastBlinkMs  = 0;
+unsigned long otaRebootAtMs           = 0;
+unsigned long wifiActionPendingAtMs   = 0;
+int           lastPushedRssi          = 0;
+String        otaErrorMessage         = "";
+String        pendingWifiSsid         = "";
+String        pendingWifiPass         = "";
+String        setupApSsid             = "";
+
+// --- Autentikasi WebSocket & Rate Limit ---
+bool          wsClientVerified[WEBSOCKETS_SERVER_CLIENT_MAX]    = { false };
+unsigned long wsClientConnectedMs[WEBSOCKETS_SERVER_CLIENT_MAX] = { 0 };
+uint8_t       authFailCount                                     = 0;
+unsigned long authLockedUntilMs                                 = 0;
+
+// --- Direct Start & Buzzer ---
+enum DirectStartPhase { DS_IDLE, DS_WAIT_PUMP, DS_CRANKING };
+DirectStartPhase dsPhase   = DS_IDLE;
+unsigned long    dsTimerMs = 0;
+
+uint8_t       beepRemaining       = 0;
+bool          beepIsHigh          = false;
+unsigned long beepTimerMs         = 0;
+unsigned long activeBeepOnMs      = BEEP_ON_MS;
+bool          finderSequenceActive = false; // Aktif penuh selama seluruh siklus 3x3 Finder Motor
+uint8_t       finderBurstsLeft    = 0;      // Sisa siklus 3-beep pendek Finder Motor
+bool          finderWaitingGap    = false;  // Sedang jeda 3 detik antar siklus Finder Motor
+unsigned long finderGapStartMs    = 0;      // Timestamp mulai jeda 3 detik Finder Motor
+
+// --- Input Fisik D2 & A0 ---
+bool          physicalKeyLastRaw       = false;
+bool          physicalKeyStable        = false;
+bool          physicalKeyOwnsKontak    = false;
+unsigned long physicalKeyChangedMs     = 0;
+unsigned long lastStarterA0PollMs      = 0;
+bool          physicalStarterLastRaw   = false;
+bool          physicalStarterStable    = false;
+bool          physicalStarterOwnsCrank = false;
+unsigned long physicalStarterChangedMs = 0;
+int           starterA0Baseline        = 1000;
+int           starterA0PressThreshold  = STARTER_A0_PRESS_MAX;
+int           starterA0ReleaseThreshold = STARTER_A0_RELEASE_MIN;
+
+// --- Smart Starter Fisik Multi-Klik (3x Cepat: ON/OFF, 1x: Starter) ---
+uint8_t       starterClickCount        = 0;
+unsigned long starterLastPressMs       = 0;
+unsigned long starterLastReleaseMs     = 0;
+unsigned long kontakTurnedOnAtMs       = 0;
+bool          smartKeyStarterActive    = false;
+
+// --- Remote RF 433MHz (Pin D1 / GPIO5) ---
+unsigned long lastRfCode              = 0;
+unsigned long lastSeenRfCode          = 0;
+unsigned long lastRfMs                = 0;
+bool          rfAuthorizedStart       = false;
+unsigned long rfLockHoldStartMs       = 0;
+unsigned long rfLockLastPacketMs      = 0;
+bool          rfLockHoldSleepFired    = false;
+bool          rfLockHoldStartedKontak = false;
+unsigned long rfUnlockHoldStartMs     = 0;
+unsigned long rfUnlockLastPacketMs    = 0;
+bool          rfUnlockHoldWakeFired   = false;
+unsigned long rfStartStopHoldStartMs  = 0;
+unsigned long rfStartStopLastPacketMs = 0;
+bool          rfStartStopHoldFired    = false;
+uint8_t       rfBtn4SeqCount          = 0;
+enum RfLearnTarget { RF_LEARN_NONE = 0, RF_LEARN_AMAN = 1, RF_LEARN_NORMAL = 2, RF_LEARN_BEEP = 3, RF_LEARN_STARTSTOP = 4 };
+RfLearnTarget rfLearnTarget           = RF_LEARN_NONE;
+unsigned long rfLearnStartedMs        = 0;
+
+// --- Auto-start RSSI ---
+unsigned long lastAutoCheckMs     = 0;
+uint8_t       awayCount           = 0;
+uint8_t       nearCount           = 0;
+uint8_t       autoDeadbandTicks   = 0;
+bool          autoStartReady      = false;
+bool          autoStartLockedAway = false;
+float         autoRssiFiltered    = 0.0f;
+bool          autoRssiInit        = false;
+uint32_t      autoEventSeq        = 0;
+const char*   lastAutoEvent       = "none";
+
+inline int roundRssiFloat(float v) {
+  return (int)(v >= 0.0f ? (v + 0.5f) : (v - 0.5f));
+}
+
+// --- Serial Monitor Command Buffer ---
+char   serialCmdBuf[64];
+size_t serialCmdLen = 0;
+
+// --- Deklarasi Maju (Forward Declarations) Lintas Tab .h ---
+const char* activeWifiSsid();
+const char* activeWifiPass();
+const char* activeSerialPrefix();
+void        startWifiServices();
+void        startSetupApService();
+void        enterWifiSetupApMode(bool clearCredentials, bool withBeep);
+void        applyProvisionedWifiCredentials(const String& ssid, const String& pass);
+void        formatStatusCode5Bit(char outBuf[6]);
+String      buildStatusCode5Bit();
+size_t      formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId = nullptr);
+String      buildHandshakeJson();
+void        broadcastWsStatus();
+void        sendWsStatusTo(uint8_t num, const String& ackId = "");
+void        updateBeepTimer(unsigned long now);
+void        setRfLearnMode(RfLearnTarget target, unsigned long now);
+void        startUdpDiscoveryService();
+void        stopUdpDiscoveryService();
+void        handleUdpDiscovery();
+void        actionKontakOnFromSmartStarter();
+void        actionMatikanFromSmartStarter();
+bool        actionSetStarterCalibration(uint16_t crankMs, uint16_t pumpDelayMs);

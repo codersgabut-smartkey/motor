@@ -1,0 +1,1413 @@
+package com.example.viewmodel
+
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.AccentTheme
+import com.example.data.AppLockMethod
+import com.example.data.AppThemeMode
+import com.example.data.AutoLockDelay
+import com.example.data.MotorAction
+import com.example.data.MotorEntity
+import com.example.data.NavMenuPosition
+import com.example.data.ShakeSensitivity
+import com.example.data.WifiMotorRepository
+import com.example.network.DynamicFeatureItem
+import com.example.network.EspHandshakeConfig
+import com.example.network.EspHandshakeParser
+import com.example.network.NetworkValidator
+import com.example.service.DiscoveryPhase
+import com.example.service.MotorDiscoveryService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+class WifiMotorViewModel(
+    internal val repository: WifiMotorRepository
+) : ViewModel() {
+
+    internal val transientState = MutableStateFlow(TransientState())
+    internal var scanJob: Job? = null
+    internal var warmUpJob: Job? = null
+    internal var autoReconnectJob: Job? = null
+    internal var parkingCaptureJob: Job? = null
+    internal var voiceActionJob: Job? = null
+    internal var refreshNetworkJob: Job? = null
+    internal var disconnectVerifyJob: Job? = null
+    internal var rfRefreshJob: Job? = null
+    @Volatile internal var rfStateGeneration = 0L
+    @Volatile internal var activeCommandCount = 0
+    @Volatile internal var lastWsStatusPushAtMs = 0L
+    @Volatile internal var ignitionSeq = 0L
+    @Volatile internal var lockSeq = 0L
+    @Volatile internal var remoteSeq = 0L
+    @Volatile internal var autoStartSeq = 0L
+    @Volatile internal var silenceSeq = 0L
+    @Volatile internal var rssiThresholdSeq = 0L
+    @Volatile internal var inFlightIgnitionSeq = 0L
+    @Volatile internal var inFlightLockSeq = 0L
+    @Volatile internal var inFlightRemoteSeq = 0L
+    @Volatile internal var inFlightAutoStartSeq = 0L
+    @Volatile internal var inFlightSilenceSeq = 0L
+    @Volatile internal var lastJarakClickAtMs = 0L
+    @Volatile internal var lastFindMotorClickAtMs = 0L
+    @Volatile internal var lastSeatClickAtMs = 0L
+    internal val lastToggleAtByGroup = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    @Volatile private var lastGloveToggleAtMs = 0L
+    @Volatile internal var lastHandledAutoEventSeq = -1L
+    @Volatile internal var actionPulseNonce = 0L
+    @Volatile private var feedbackNonce = 0L
+    @Volatile private var connectionToastNonce = 0L
+    @Volatile private var suppressNextDisconnectToast = false
+    @Volatile internal var dynamicSeq = 0L
+    internal val activeDynamicSeqs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    internal val committedDynamicValues = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    internal var consecutivePollFailures = 0
+    internal var hadActiveConnection = false
+    internal var voiceErrorCount = 0
+    private data class HandshakeCacheEntry(
+        val rawJson: String,
+        val parsed: EspHandshakeConfig?
+    )
+
+    private val handshakeCacheLock = Any()
+    @Volatile private var handshakeCache: HandshakeCacheEntry? = null
+    internal var lastObservedHotspotPrefix: String? = null
+    internal var lastObservedArpClients: List<String> = emptyList()
+    internal var lastForegroundAutoScanAtMs: Long = 0L
+    private var lastHandledDiscoveryTimestamp: Long = 0L
+    private var lastHandledDiscoveryIp: String? = null
+    @Volatile internal var engineStartedInCycle = false
+    @Volatile internal var directStartInFlight = false
+    @Volatile internal var warmUpAutoShutdownInFlight = false
+    @Volatile private var lastBackgroundedAtElapsedMs = 0L
+
+    internal fun resolveCachedHandshake(rawHandshake: String): EspHandshakeConfig? {
+        handshakeCache?.takeIf { it.rawJson == rawHandshake }?.let { return it.parsed }
+        val parsed = when {
+            rawHandshake == "NONE" -> null
+            rawHandshake.isNotBlank() -> EspHandshakeParser.detectAndParse(rawHandshake)
+            else -> EspHandshakeParser.defaultEsp8266RemotConfig
+        }
+        synchronized(handshakeCacheLock) {
+            handshakeCache = HandshakeCacheEntry(rawHandshake, parsed)
+        }
+        return parsed
+    }
+
+    internal fun updateCachedHandshake(rawJson: String, parsed: EspHandshakeConfig?) {
+        synchronized(handshakeCacheLock) {
+            handshakeCache = HandshakeCacheEntry(rawJson, parsed)
+        }
+    }
+
+    val uiState: StateFlow<WifiMotorUiState> = combine(
+        repository.motorsFlow,
+        repository.selectedMotorFlow,
+        repository.settingsFlow,
+        transientState,
+        MotorDiscoveryService.state
+    ) { motors, selectedMotor, settings, local, discoveryState ->
+        val activeMotor = selectedMotor ?: motors.firstOrNull()
+        val effectiveSerial = activeMotor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
+        val effectiveFirstRunCompleted =
+            settings.firstRunSetupCompleted || effectiveSerial.length >= 6 || settings.hasAnyAppLockCredential
+        val effectiveSettings = settings.copy(
+            deviceSerial = effectiveSerial,
+            firstRunSetupCompleted = effectiveFirstRunCompleted,
+            autoStartEnabled = local.optimisticAutoStart ?: settings.autoStartEnabled,
+            silenceMode = local.optimisticSilenceMode ?: settings.silenceMode
+        )
+        val pinRequired = effectiveSettings.requireAppPin &&
+            effectiveSettings.hasAnyAppLockCredential &&
+            !local.pinUnlockedSession
+
+        val rawHandshake = activeMotor?.lastHandshakeJson.orEmpty()
+        val mergedHandshake = resolveCachedHandshake(rawHandshake)?.let { config ->
+            if (local.dynamicOverrides.isEmpty()) {
+                config
+            } else {
+                config.copy(
+                    features = config.features.map { item ->
+                        val ov = local.dynamicOverrides[item.id]
+                        if (ov == null) item
+                        else item.copy(
+                            boolState = ov.boolState ?: item.boolState,
+                            currentValue = ov.currentValue ?: item.currentValue
+                        )
+                    }
+                )
+            }
+        }
+
+        WifiMotorUiState(
+            motors = motors,
+            selectedMotor = activeMotor,
+            settings = effectiveSettings,
+            hasLoadedSettings = true,
+            lastCommandLatencyMs = local.lastCommandLatencyMs,
+            localNetwork = local.localNetwork,
+            connectionState = local.connectionState,
+            isModuleConnected = local.isModuleConnected,
+            isWebSocketConnected = local.isWebSocketConnected,
+            moduleRssi = local.moduleRssi,
+            rssiThresholdDbm = local.rssiThresholdDbm,
+            lastTriggeredActionId = local.lastTriggeredActionId,
+            lastTriggeredActionNonce = local.lastTriggeredActionNonce,
+            ignitionOn = local.ignitionOn,
+            lockModeAman = local.lockModeAman,
+            hasExtendedRemote = local.hasExtendedRemote,
+            remoteFisikOn = local.remoteFisikOn,
+            isStarterPressed = local.isStarterPressed,
+            smartClickCount = local.smartClickCount,
+            isSmartProcessing = local.isSmartProcessing,
+            engineStartedInCycle = local.engineStartedInCycle,
+            alarmVibrationAlert = local.alarmVibrationAlert,
+            walkAwayAlertMessage = local.walkAwayAlertMessage,
+            lowBatteryAlertMessage = local.lowBatteryAlertMessage,
+            isCapturingParking = local.isCapturingParking,
+            parkingCaptureStatus = local.parkingCaptureStatus,
+            isQuickReconnecting = local.isQuickReconnecting,
+            isAutoReconnecting = local.isAutoReconnecting,
+            autoReconnectAttempt = local.autoReconnectAttempt,
+            isWebSocketReconnecting = local.isWebSocketReconnecting,
+            wsReconnectAttempt = local.wsReconnectAttempt,
+            pendingVoiceSleepConfirmation = local.pendingVoiceSleepConfirmation,
+            pendingVoiceShutdownConfirmation = local.pendingVoiceShutdownConfirmation,
+            otaState = local.otaState,
+            rfPairingState = local.rfPairingState,
+            starterCalibrationState = local.starterCalibrationState,
+            hotspotProvisionState = local.hotspotProvisionState,
+            openWifiProvisioningPrompt = local.openWifiProvisioningPrompt,
+            warmUpTimer = local.warmUpTimer,
+            pendingTtsAnnouncement = local.pendingTtsAnnouncement,
+            scanState = local.scanState,
+            isPinUnlocked = !pinRequired,
+            lockFailedAttempts = local.lockFailedAttempts,
+            lockoutUntilElapsedMs = local.lockoutUntilElapsedMs,
+            gloveModeActive = local.gloveModeActive,
+            espHandshakeConfig = mergedHandshake,
+            isSyncingHandshake = local.isSyncingHandshake,
+            handshakeStatusNote = local.handshakeStatusNote,
+            pendingVoiceAppAction = local.pendingVoiceAppAction,
+            commandFeedback = local.commandFeedback,
+            connectionToast = local.connectionToast,
+            backgroundDiscoveryState = discoveryState
+        )
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = WifiMotorUiState()
+        )
+
+    init {
+        viewModelScope.launch {
+            repository.ensureDefaultMotorsSeeded()
+            refreshLocalNetworkNow()
+        }
+        viewModelScope.launch {
+            startBatterySafeguardLoop()
+        }
+        viewModelScope.launch {
+            repository.wsEvents.collect { event ->
+                handleWsEvent(event)
+            }
+        }
+        viewModelScope.launch {
+            repository.settingsFlow
+                .map { it.autoReconnectEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    repository.setWebSocketAutoReconnect(enabled)
+                }
+        }
+        viewModelScope.launch {
+            repository.commandEvents.collect { event ->
+                syncExternalCommandEvent(event.action, event.result)
+            }
+        }
+        viewModelScope.launch {
+            var isInitialEmission = true
+            var wasConnectedBefore = false
+            transientState
+                .map { it.isModuleConnected }
+                .distinctUntilChanged()
+                .collect { connected ->
+                    val shouldSuppressDisconnect = suppressNextDisconnectToast
+                    if (!connected && shouldSuppressDisconnect) {
+                        suppressNextDisconnectToast = false
+                    } else if (connected) {
+                        suppressNextDisconnectToast = false
+                    }
+                    val motor = repository.getSelectedMotorOnce()
+                    val settings = repository.getSettingsOnce()
+                    val activeIp = if (settings.autoIpMode) {
+                        settings.activeIp
+                    } else {
+                        motor?.ipAddress?.takeIf { it.isNotBlank() } ?: settings.activeIp
+                    }
+                    val toast = resolveConnectionToastTransition(
+                        wasConnected = wasConnectedBefore,
+                        isNowConnected = connected,
+                        isInitialEmission = isInitialEmission,
+                        suppressDisconnect = shouldSuppressDisconnect,
+                        motorName = motor?.name.orEmpty(),
+                        ipAddress = activeIp,
+                        nextNonce = { ++connectionToastNonce }
+                    )
+                    if (connected && !wasConnectedBefore) {
+                        repository.triggerLightHaptic()
+                    }
+                    if (toast != null) {
+                        transientState.update { it.copy(connectionToast = toast) }
+                    }
+                    wasConnectedBefore = connected
+                    isInitialEmission = false
+                }
+        }
+        viewModelScope.launch {
+            MotorDiscoveryService.state.collect { discovery ->
+                val discoveredIp = discovery.lastDiscoveredIp
+                if (discovery.phase == DiscoveryPhase.CONNECTED &&
+                    !discoveredIp.isNullOrBlank() &&
+                    discovery.lastVerifiedAtMs > lastHandledDiscoveryTimestamp
+                ) {
+                    lastHandledDiscoveryTimestamp = discovery.lastVerifiedAtMs
+                    val current = transientState.value
+                    val alreadyConnectedSameIp = current.isModuleConnected &&
+                        current.isWebSocketConnected &&
+                        lastHandledDiscoveryIp == discoveredIp
+                    lastHandledDiscoveryIp = discoveredIp
+                    if (alreadyConnectedSameIp) {
+                        // Sudah stabil di IP yang sama via WebSocket — jangan memicu refresh UI.
+                        return@collect
+                    }
+                    val wasOfflineOrChanged = !current.isModuleConnected ||
+                        current.connectionState !is ConnectionBannerState.Online
+                    hadActiveConnection = true
+                    consecutivePollFailures = 0
+                    disconnectVerifyJob?.cancel()
+                    stopAutoReconnectLoop()
+                    ensureWebSocketConnected(discoveredIp)
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = true,
+                            connectionState = if (it.isModuleConnected && it.connectionState is ConnectionBannerState.Online) {
+                                it.connectionState
+                            } else {
+                                ConnectionBannerState.Online(
+                                    message = "Terhubung otomatis",
+                                    latencyMs = it.lastCommandLatencyMs ?: 1L
+                                )
+                            },
+                            scanState = it.scanState.copy(
+                                isScanning = false,
+                                autoSavedIp = discoveredIp,
+                                statusNote = "Pencarian otomatis latar belakang aktif"
+                            )
+                        )
+                    }
+                    if (wasOfflineOrChanged) {
+                        emitCommandFeedback(
+                            message = "Perangkat motor terhubung otomatis",
+                            isError = false
+                        )
+                        pollStatusSilently()
+                    }
+                } else if (discovery.phase == DiscoveryPhase.WAITING_NETWORK &&
+                    transientState.value.isModuleConnected
+                ) {
+                    val liveNet = refreshLocalNetworkNow()
+                    if (!liveNet.hasLocalLan) {
+                        stopAutoReconnectLoop()
+                        repository.suspendWebSocketForNetworkLoss("Hotspot / WiFi nonaktif")
+                        handleConfirmedDisconnect(
+                            networkDropped = true,
+                            settings = repository.getSettingsOnce()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Koneksi, Jaringan & Handshake ---
+    fun refreshLocalNetwork() {
+        refreshNetworkJob?.cancel()
+        refreshNetworkJob = viewModelScope.launch {
+            refreshLocalNetworkNow()
+        }
+    }
+
+    fun quickReconnect(autoFallbackScan: Boolean = true) = performQuickReconnect(autoFallbackScan)
+
+    fun syncEspHandshake(silent: Boolean = false) = performSyncEspHandshake(silent)
+
+    fun shouldResumeAutoReconnect(): Boolean {
+        val local = transientState.value
+        return !local.isModuleConnected && hadActiveConnection && local.localNetwork.hasLocalLan
+    }
+
+    fun pollStatusSilently() = performPollStatusSilently()
+
+    fun onNetworkAvailabilityChanged(available: Boolean) = performOnNetworkAvailabilityChanged(available)
+
+    fun onAppBackgrounded(keepWebSocketAlive: Boolean, shouldLockApp: Boolean = true) {
+        ensureStarterReleasedSafety()
+        stopAutoReconnectLoop()
+        if (!keepWebSocketAlive) {
+            repository.pauseWebSocketAutoReconnect()
+            transientState.update {
+                if (it.isWebSocketReconnecting) it.copy(isWebSocketReconnecting = false) else it
+            }
+        }
+        val settings = uiState.value.settings
+        if (shouldLockApp && settings.requireAppPin && settings.hasAnyAppLockCredential) {
+            if (settings.autoLockDelay == AutoLockDelay.IMMEDIATE) {
+                lastBackgroundedAtElapsedMs = 0L
+                lockAppIfProtected()
+            } else {
+                lastBackgroundedAtElapsedMs = SystemClock.elapsedRealtime()
+            }
+        } else {
+            lastBackgroundedAtElapsedMs = 0L
+        }
+    }
+
+    fun onAppForegrounded() {
+        val bgAt = lastBackgroundedAtElapsedMs
+        lastBackgroundedAtElapsedMs = 0L
+        if (bgAt <= 0L) return
+        val settings = uiState.value.settings
+        if (settings.requireAppPin && settings.hasAnyAppLockCredential) {
+            val elapsed = SystemClock.elapsedRealtime() - bgAt
+            if (elapsed >= settings.autoLockDelay.delayMs) {
+                lockAppIfProtected()
+            }
+        }
+    }
+
+    fun lockAppIfProtected() {
+        val settings = uiState.value.settings
+        if (settings.requireAppPin && settings.hasAnyAppLockCredential) {
+            lastBackgroundedAtElapsedMs = 0L
+            transientState.update {
+                if (it.pinUnlockedSession) it.copy(pinUnlockedSession = false) else it
+            }
+        }
+    }
+
+    fun resumeConnectionOnForeground() = performResumeConnectionOnForeground()
+
+    fun startAutoReconnectLoop(immediate: Boolean = false) = performStartAutoReconnectLoop(immediate)
+
+    fun stopAutoReconnectLoop() = performStopAutoReconnectLoop()
+
+    // --- Pemindaian Subnet & Auto-Scan Hotspot ---
+    fun startSubnetScan(
+        customPrefix: String? = null,
+        port: Int = 80,
+        autoBindFirstResult: Boolean = false
+    ) = performStartSubnetScan(customPrefix, port, autoBindFirstResult)
+
+    fun stopSubnetScan() = performStopSubnetScan()
+
+    suspend fun runForegroundHotspotAutoDetectCycle(forceScan: Boolean) =
+        performForegroundHotspotAutoDetectCycle(forceScan)
+
+    fun autoScanAndSaveModuleIp(
+        customPrefix: String? = null,
+        port: Int = 80,
+        silent: Boolean = false
+    ) = performAutoScanAndSaveModuleIp(customPrefix, port, silent)
+
+    // --- Kontrol Motor, Dynamic ESP & Starter ---
+    fun toggleDynamicSwitch(item: DynamicFeatureItem, targetState: Boolean) =
+        performToggleDynamicSwitch(item, targetState)
+
+    fun previewDynamicSlider(itemId: String, value: Float) {
+        transientState.update { current ->
+            val prev = current.dynamicOverrides[itemId] ?: DynamicFeatureOverride()
+            current.copy(
+                dynamicOverrides = current.dynamicOverrides + (itemId to prev.copy(currentValue = value))
+            )
+        }
+    }
+
+    fun commitDynamicSlider(item: DynamicFeatureItem, value: Float) =
+        performCommitDynamicSlider(item, value)
+
+    fun executeAction(action: MotorAction) = performExecuteAction(action)
+
+    fun toggleIgnition() {
+        val current = transientState.value
+        executeAction(if (current.ignitionOn) MotorAction.IGNITION_OFF else MotorAction.IGNITION_ON)
+    }
+
+    private var smartClickTimeoutJob: Job? = null
+    private var lastStarterTapMs: Long = 0L
+
+    fun registerSmartStarterClick(count: Int, processing: Boolean = false) {
+        smartClickTimeoutJob?.cancel()
+        val isProc = processing || count >= 3
+        transientState.update { current ->
+            current.copy(
+                smartClickCount = count,
+                isSmartProcessing = isProc
+            )
+        }
+        if (count > 0 || isProc) {
+            smartClickTimeoutJob = viewModelScope.launch {
+                delay(if (isProc) 1500L else 750L)
+                transientState.update { current ->
+                    current.copy(
+                        smartClickCount = 0,
+                        isSmartProcessing = false
+                    )
+                }
+            }
+        }
+    }
+
+    fun onStarterPressDown() {
+        val current = transientState.value
+        if (current.isStarterPressed || directStartInFlight) return
+        if (current.lockModeAman && !current.isModuleConnected) {
+            emitCommandFeedback(
+                message = "Mode Aman aktif & WiFi terputus — sambungkan Hotspot HP terlebih dahulu.",
+                isError = true,
+                showScanAction = true
+            )
+            return
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val tapGap = nowMs - lastStarterTapMs
+        lastStarterTapMs = nowMs
+
+        if (!current.ignitionOn) {
+            // SmartKey 3x rapid press detection to unlock & turn Kontak ON in Mode Aman
+            if (current.lockModeAman && current.isModuleConnected) {
+                val nextClicks = if (tapGap <= 650L) {
+                    (current.smartClickCount + 1).coerceAtMost(3)
+                } else {
+                    1
+                }
+                registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
+                if (nextClicks >= 3) {
+                    emitCommandFeedback(
+                        message = "Pola 3x cepat terdeteksi! Mengaktifkan Kunci Kontak...",
+                        isError = false
+                    )
+                    executeAction(MotorAction.IGNITION_ON)
+                } else {
+                    emitCommandFeedback(
+                        message = "Ketuk starter 3x cepat untuk mengaktifkan Kontak ($nextClicks/3)",
+                        isError = false
+                    )
+                }
+                return
+            }
+
+            val tip = "Nyalakan Kontak terlebih dahulu sebelum menekan Starter."
+            transientState.update {
+                it.copy(
+                    isStarterPressed = false,
+                    connectionState = if (it.isModuleConnected) {
+                        ConnectionBannerState.Online(
+                            message = tip,
+                            latencyMs = it.lastCommandLatencyMs ?: 0L
+                        )
+                    } else {
+                        ConnectionBannerState.Offline(tip)
+                    }
+                )
+            }
+            emitCommandFeedback(
+                message = tip,
+                isError = true,
+                showScanAction = !current.isModuleConnected
+            )
+            return
+        }
+
+        // When Kontak is ON: check if user is doing quick 3x tap to shut down & lock
+        if (tapGap <= 600L && current.smartClickCount in 1..2) {
+            val nextClicks = current.smartClickCount + 1
+            registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
+            if (nextClicks >= 3) {
+                emitCommandFeedback(
+                    message = "Pola 3x cepat terdeteksi! Mematikan motor & mengunci Mode Aman...",
+                    isError = false
+                )
+                executeAction(MotorAction.MODE_AMAN)
+                return
+            }
+        } else {
+            // First tap: register click 1 for visual feedback
+            registerSmartStarterClick(1, processing = false)
+        }
+
+        transientState.update { it.copy(isStarterPressed = true) }
+        executeAction(MotorAction.STARTER_PRESS)
+    }
+
+    fun onStarterRelease() {
+        if (!transientState.value.isStarterPressed) return
+        transientState.update { it.copy(isStarterPressed = false) }
+        if (transientState.value.ignitionOn) {
+            executeAction(MotorAction.STARTER_RELEASE)
+        }
+    }
+
+    fun ensureStarterReleasedSafety() {
+        onStarterRelease()
+    }
+
+    fun toggleAutoStart() {
+        val effectiveAutoStart = transientState.value.optimisticAutoStart ?: uiState.value.settings.autoStartEnabled
+        executeAction(if (!effectiveAutoStart) MotorAction.AUTO_START_ON else MotorAction.AUTO_START_OFF)
+    }
+
+    fun toggleSilenceMode() {
+        val effectiveSilence = transientState.value.optimisticSilenceMode ?: uiState.value.settings.silenceMode
+        executeAction(if (!effectiveSilence) MotorAction.SILENCE else MotorAction.SOUND)
+    }
+
+    fun toggleRemoteFisik() {
+        executeAction(if (transientState.value.remoteFisikOn) MotorAction.REMOTE_OFF else MotorAction.REMOTE_ON)
+    }
+
+    fun toggleShakeToControl(enabled: Boolean) {
+        if (uiState.value.settings.shakeToControlEnabled == enabled) return
+        viewModelScope.launch {
+            repository.updateShakeToControlEnabled(enabled)
+            emitCommandFeedback(
+                message = if (enabled) {
+                    "Goyang HP diaktifkan: goyang 1x untuk Hidup / Mati motor"
+                } else {
+                    "Goyang HP dimatikan"
+                },
+                isError = false
+            )
+        }
+    }
+
+    fun setShakeSensitivity(sensitivity: ShakeSensitivity) {
+        if (uiState.value.settings.shakeSensitivity == sensitivity) return
+        viewModelScope.launch {
+            repository.updateShakeSensitivity(sensitivity)
+            emitCommandFeedback(
+                message = "Sensitivitas Goyang HP: ${sensitivity.label} (${sensitivity.description})",
+                isError = false
+            )
+        }
+    }
+
+    fun onShakeGestureDetected() {
+        val state = uiState.value
+        if (!state.settings.shakeToControlEnabled || !state.isPinUnlocked) return
+        val current = transientState.value
+        if (current.isStarterPressed || directStartInFlight || activeCommandCount > 0) return
+
+        val nowMs = System.currentTimeMillis()
+        val lastShakeAt = lastToggleAtByGroup["shake"] ?: 0L
+        if ((nowMs - lastShakeAt) < SHAKE_COOLDOWN_MS) return
+        lastToggleAtByGroup["shake"] = nowMs
+
+        if (current.ignitionOn) {
+            if (current.warmUpTimer.isRunning) {
+                warmUpJob?.cancel()
+                warmUpJob = null
+                transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
+            }
+            emitCommandFeedback(
+                message = "Goyang HP terdeteksi: Mematikan kendaraan...",
+                isError = false
+            )
+            executeAction(MotorAction.IGNITION_OFF)
+        } else {
+            emitCommandFeedback(
+                message = "Goyang HP terdeteksi: Menghidupkan kendaraan...",
+                isError = false
+            )
+            executeAction(MotorAction.DIRECT_START)
+        }
+    }
+
+    // --- Pemanasan Mesin & Lokasi Parkir ---
+    fun startWarmUpTimer(durationMinutes: Int) = performStartWarmUpTimer(durationMinutes)
+    fun extendWarmUpTimer(extraMinutes: Int = 1) = performExtendWarmUpTimer(extraMinutes)
+    fun stopWarmUpAndKillEngine() = performStopWarmUpAndKillEngine()
+    fun cancelWarmUpKeepRunning() = performCancelWarmUpKeepRunning()
+
+    fun captureParkingSpotNow(note: String = "", silent: Boolean = false) =
+        performCaptureParkingSpotNow(note, silent)
+    fun updateParkingSpotNote(note: String) = performUpdateParkingSpotNote(note)
+    fun clearParkingSpot() = performClearParkingSpot()
+
+    // --- Update Firmware WiFi OTA & Pairing Remote Fisik RF ---
+    fun startOtaFirmwareUpdate(firmwareBytes: ByteArray, fileName: String) =
+        performStartOtaFirmwareUpdate(firmwareBytes, fileName)
+    fun resetOtaState() = performResetOtaState()
+
+    fun refreshRfPairingState(silent: Boolean = false) = performRefreshRfPairingState(silent)
+    fun startRfLearnSlot(slot: Int) = performStartRfLearnSlot(slot)
+    fun cancelRfLearn() = performCancelRfLearn()
+    fun clearRfRemoteCodes() = performClearRfRemoteCodes()
+
+    // --- Kalibrasi Starter & Pompa Bensin (Multi-Merk) ---
+    fun saveStarterCalibration(crankMs: Int, pumpDelayMs: Int) {
+        if (transientState.value.starterCalibrationState.isSaving) return
+        if (!transientState.value.isModuleConnected) {
+            val msg = "Perangkat sedang terputus — sambungkan Hotspot HP terlebih dahulu."
+            transientState.update {
+                it.copy(
+                    starterCalibrationState = StarterCalibrationUiState(
+                        isSaving = false,
+                        statusMessage = msg,
+                        isError = true,
+                        savedSuccess = false
+                    )
+                )
+            }
+            emitCommandFeedback(message = msg, isError = true, showScanAction = true)
+            return
+        }
+        transientState.update {
+            it.copy(
+                starterCalibrationState = StarterCalibrationUiState(
+                    isSaving = true,
+                    statusMessage = "Menyimpan setelan ke perangkat...",
+                    isError = false,
+                    savedSuccess = false
+                )
+            )
+        }
+        viewModelScope.launch {
+            val result = repository.saveStarterCalibrationToModule(crankMs, pumpDelayMs)
+            result.onSuccess { (savedCrank, savedPump) ->
+                val crankSec = String.format(java.util.Locale.forLanguageTag("id-ID"), "%.1f", savedCrank / 1000f)
+                val pumpText = if (savedPump == 0) {
+                    "Karburator (0 dtk)"
+                } else {
+                    String.format(java.util.Locale.forLanguageTag("id-ID"), "%.1f dtk", savedPump / 1000f)
+                }
+                val okMsg = "Tersimpan ke perangkat • Starter $crankSec dtk, Pompa $pumpText"
+                transientState.update {
+                    it.copy(
+                        starterCalibrationState = StarterCalibrationUiState(
+                            isSaving = false,
+                            statusMessage = okMsg,
+                            isError = false,
+                            savedSuccess = true
+                        )
+                    )
+                }
+                emitCommandFeedback(message = okMsg, isError = false)
+            }.onFailure { err ->
+                val errMsg = err.message?.takeIf { it.isNotBlank() }
+                    ?: "Gagal menyimpan setelan. Pastikan mesin tidak sedang distarter."
+                transientState.update {
+                    it.copy(
+                        starterCalibrationState = StarterCalibrationUiState(
+                            isSaving = false,
+                            statusMessage = errMsg,
+                            isError = true,
+                            savedSuccess = false
+                        )
+                    )
+                }
+                emitCommandFeedback(message = errMsg, isError = true)
+            }
+        }
+    }
+
+    fun clearStarterCalibrationStatus() {
+        transientState.update {
+            it.copy(starterCalibrationState = StarterCalibrationUiState())
+        }
+    }
+
+    // --- Provisioning Hotspot Modul Baru / Ganti HP ---
+    fun requestOpenWifiProvisioning() {
+        transientState.update { it.copy(openWifiProvisioningPrompt = true) }
+    }
+    fun consumeOpenWifiProvisioning() {
+        transientState.update { it.copy(openWifiProvisioningPrompt = false) }
+    }
+    fun detectSetupApModule() = performDetectSetupApModule()
+    fun provisionModuleHotspot(serialNumber: String, ssid: String, password: String) =
+        performProvisionModuleHotspot(serialNumber, ssid, password)
+    fun clearHotspotProvisionMessage() = performClearHotspotProvisionMessage()
+
+    // --- Perintah Suara Offline ---
+    fun submitVoiceInput(spokenRaw: String) = performSubmitVoiceInput(spokenRaw)
+
+    fun toggleSmartOfflineVoice(enabled: Boolean) {
+        if (uiState.value.settings.smartOfflineVoiceEnabled == enabled) return
+        viewModelScope.launch { repository.updateSmartOfflineVoiceEnabled(enabled) }
+    }
+
+    fun toggleVolumeVoiceShortcut(enabled: Boolean) {
+        if (uiState.value.settings.volumeVoiceShortcutEnabled == enabled) return
+        viewModelScope.launch {
+            repository.updateVolumeVoiceShortcutEnabled(enabled)
+            emitCommandFeedback(
+                message = if (enabled) {
+                    "Pintasan suara tombol Volume 2x diaktifkan"
+                } else {
+                    "Pintasan suara tombol Volume dimatikan"
+                },
+                isError = false
+            )
+        }
+    }
+
+    fun consumePendingVoiceAppAction() {
+        transientState.update { it.copy(pendingVoiceAppAction = null) }
+    }
+
+    fun confirmPendingVoiceSleep() {
+        if (!transientState.value.pendingVoiceSleepConfirmation) return
+        transientState.update { it.copy(pendingVoiceSleepConfirmation = false) }
+        executeAction(MotorAction.SLEEP)
+    }
+
+    fun dismissPendingVoiceSleep() {
+        if (!transientState.value.pendingVoiceSleepConfirmation) return
+        transientState.update { it.copy(pendingVoiceSleepConfirmation = false) }
+    }
+
+    fun toggleVoiceShutdownConfirm(enabled: Boolean) {
+        if (uiState.value.settings.voiceShutdownConfirmEnabled == enabled) return
+        viewModelScope.launch { repository.updateVoiceShutdownConfirmEnabled(enabled) }
+    }
+
+    fun confirmPendingVoiceShutdown() = performConfirmPendingVoiceShutdown()
+
+    fun dismissPendingVoiceShutdown() {
+        if (transientState.value.pendingVoiceShutdownConfirmation == null) return
+        transientState.update { it.copy(pendingVoiceShutdownConfirmation = null) }
+    }
+
+    // --- Feedback Toast & Alert ---
+    fun dismissWalkAwayAlert() {
+        transientState.update { it.copy(walkAwayAlertMessage = null) }
+    }
+
+    fun dismissLowBatteryAlert() {
+        transientState.update { it.copy(lowBatteryAlertMessage = null) }
+    }
+
+
+
+
+    fun dismissAlarmAlert() {
+        transientState.update { it.copy(alarmVibrationAlert = null) }
+    }
+
+    fun consumeTtsAnnouncement() {
+        transientState.update { it.copy(pendingTtsAnnouncement = null) }
+    }
+
+    fun dismissCommandFeedback() {
+        transientState.update { it.copy(commandFeedback = null) }
+    }
+
+    fun dismissConnectionToast() {
+        transientState.update { it.copy(connectionToast = null) }
+    }
+
+    internal fun emitCommandFeedback(
+        message: String,
+        isError: Boolean = false,
+        showScanAction: Boolean = false
+    ) {
+        val nextNonce = ++feedbackNonce
+        transientState.update {
+            it.copy(
+                commandFeedback = CommandFeedbackToast(
+                    message = message,
+                    isError = isError,
+                    showScanAction = showScanAction,
+                    nonce = nextNonce
+                )
+            )
+        }
+    }
+
+    // --- Profil Motor, Serial Number & Setelan Aplikasi ---
+    private fun resetTransientConnectionAndJobs() {
+        stopAutoReconnectLoop()
+        scanJob?.cancel()
+        scanJob = null
+        voiceActionJob?.cancel()
+        voiceActionJob = null
+        refreshNetworkJob?.cancel()
+        refreshNetworkJob = null
+        rfRefreshJob?.cancel()
+        rfRefreshJob = null
+        rfStateGeneration++
+        warmUpJob?.cancel()
+        warmUpJob = null
+        disconnectVerifyJob?.cancel()
+        disconnectVerifyJob = null
+        engineStartedInCycle = false
+        directStartInFlight = false
+        hadActiveConnection = false
+        consecutivePollFailures = 0
+        lastHandledAutoEventSeq = -1L
+        inFlightIgnitionSeq = 0L
+        inFlightLockSeq = 0L
+        inFlightRemoteSeq = 0L
+        inFlightAutoStartSeq = 0L
+        inFlightSilenceSeq = 0L
+        if (transientState.value.isModuleConnected) {
+            suppressNextDisconnectToast = true
+        }
+        transientState.update {
+            it.copy(
+                isModuleConnected = false,
+                isWebSocketConnected = false,
+                isWebSocketReconnecting = false,
+                wsReconnectAttempt = 0,
+                moduleRssi = null,
+                lastCommandLatencyMs = null,
+                ignitionOn = false,
+                lockModeAman = false,
+                engineStartedInCycle = false,
+                isStarterPressed = false,
+                connectionToast = null,
+                warmUpTimer = WarmUpTimerState(),
+                alarmVibrationAlert = null,
+                walkAwayAlertMessage = null,
+                optimisticAutoStart = null,
+                optimisticSilenceMode = null,
+                pendingVoiceSleepConfirmation = false,
+                pendingVoiceShutdownConfirmation = null,
+                connectionState = ConnectionBannerState.Idle,
+                scanState = it.scanState.copy(isScanning = false, statusNote = null),
+                rfPairingState = RfPairingUiState(),
+                starterCalibrationState = StarterCalibrationUiState(),
+                hotspotProvisionState = HotspotProvisionUiState(),
+                dynamicOverrides = emptyMap(),
+                handshakeStatusNote = null
+            )
+        }
+    }
+
+    fun selectMotor(motor: MotorEntity) {
+        viewModelScope.launch {
+            resetTransientConnectionAndJobs()
+            repository.disconnectWebSocket("Ganti profil motor")
+            repository.selectMotor(motor)
+        }
+    }
+
+    fun saveMotor(motor: MotorEntity, makeActive: Boolean = true) {
+        if (motor.name.isBlank()) return
+        if (!NetworkValidator.isValidIpv4(motor.ipAddress) || !NetworkValidator.isPrivateLanIp(motor.ipAddress)) return
+        if (!NetworkValidator.isValidPort(motor.port)) return
+        val cleanSerial = motor.serialNumber.trim()
+        if (cleanSerial.isNotEmpty() && cleanSerial.length < 6) return
+        viewModelScope.launch {
+            repository.saveMotor(motor.copy(serialNumber = cleanSerial), makeActive = makeActive)
+            if (makeActive || motor.isSelected) {
+                verifyConnectionWithUpdatedSerial()
+            }
+        }
+    }
+
+    fun deleteMotor(motor: MotorEntity) {
+        val deletingSelected = motor.isSelected || uiState.value.selectedMotor?.id == motor.id
+        viewModelScope.launch {
+            if (deletingSelected) {
+                resetTransientConnectionAndJobs()
+                repository.disconnectWebSocket("Profil motor dihapus")
+            }
+            repository.deleteMotor(motor.id, motor.photoPath)
+        }
+    }
+
+    fun saveActiveIpConfig(ip: String, portText: String) {
+        val cleanIp = ip.trim()
+        val parsedPort = portText.trim().toIntOrNull()
+        if (!NetworkValidator.isValidIpv4(cleanIp)) return
+        if (!NetworkValidator.isPrivateLanIp(cleanIp)) return
+        if (parsedPort == null || !NetworkValidator.isValidPort(parsedPort)) return
+        viewModelScope.launch {
+            repository.updateAutoIpMode(false)
+            repository.updateActiveIpAndPort(cleanIp, parsedPort)
+        }
+    }
+
+    fun saveDeviceSerial(serial: String): Boolean {
+        val clean = serial.trim()
+        if (clean.length < 6) return false
+        viewModelScope.launch {
+            repository.updateDeviceSerial(clean)
+            verifyConnectionWithUpdatedSerial()
+        }
+        return true
+    }
+
+    fun completeFirstRunSecuritySetup(
+        serial: String,
+        pin: String,
+        pinConfirm: String,
+        requirePinOnLaunch: Boolean,
+        safeHoldEnabled: Boolean,
+        alarmNotifEnabled: Boolean
+    ): String? {
+        val cleanSerial = serial.trim()
+        val cleanPin = pin.trim()
+        val cleanPinConfirm = pinConfirm.trim()
+
+        if (cleanSerial.isNotEmpty() && cleanSerial.length < 6) {
+            return "Kode Perangkat minimal 6 karakter (atau kosongkan jika ingin diisi nanti)."
+        }
+        if (cleanPin.isNotEmpty() || cleanPinConfirm.isNotEmpty()) {
+            if (cleanPin.length != 4 || cleanPin.any { !it.isDigit() }) {
+                return "PIN Aplikasi harus tepat 4 digit angka."
+            }
+            if (cleanPin != cleanPinConfirm) {
+                return "Konfirmasi PIN tidak cocok."
+            }
+        }
+
+        viewModelScope.launch {
+            if (cleanSerial.length >= 6) {
+                repository.updateDeviceSerial(cleanSerial)
+            }
+            if (cleanPin.length == 4) {
+                repository.updateAppPin(cleanPin, requirePinOnLaunch)
+                transientState.update { it.copy(pinUnlockedSession = true) }
+            }
+            repository.updateSafeHoldButtons(safeHoldEnabled)
+            repository.updateAlarmNotificationEnabled(alarmNotifEnabled)
+            repository.updateFirstRunSetupCompleted(true)
+            if (cleanSerial.length >= 6) {
+                transientState.update {
+                    it.copy(
+                        isModuleConnected = false,
+                        isWebSocketConnected = false,
+                        connectionState = ConnectionBannerState.Sending("Memverifikasi Kode Perangkat baru...")
+                    )
+                }
+                pollStatusSilently()
+            }
+            emitCommandFeedback(
+                message = when {
+                    cleanSerial.length >= 6 && cleanPin.length == 4 ->
+                        "Keamanan awal aktif: Kode Perangkat & PIN aplikasi tersimpan."
+                    cleanSerial.length >= 6 ->
+                        "Kode Perangkat & pengaman awal tersimpan."
+                    cleanPin.length == 4 ->
+                        "PIN aplikasi & pengaman awal tersimpan."
+                    else ->
+                        "Setelan keamanan awal diterapkan."
+                },
+                isError = false
+            )
+        }
+        return null
+    }
+
+    fun skipFirstRunSecuritySetup() {
+        viewModelScope.launch { repository.updateFirstRunSetupCompleted(true) }
+    }
+
+    fun toggleBackgroundDiscovery(enabled: Boolean) {
+        if (uiState.value.settings.backgroundDiscoveryEnabled == enabled) return
+        viewModelScope.launch { repository.updateBackgroundDiscoveryEnabled(enabled) }
+    }
+
+    fun saveAppPinWithConfirm(pin1: String, pin2: String, requireOnLaunch: Boolean): Boolean {
+        val clean1 = pin1.trim()
+        val clean2 = pin2.trim()
+        if (clean1.isEmpty() && clean2.isEmpty()) {
+            viewModelScope.launch {
+                repository.updateAppPin("", false)
+                transientState.update { it.copy(pinUnlockedSession = true) }
+            }
+            return true
+        }
+        if (clean1.length != 4 || clean1.any { !it.isDigit() }) return false
+        if (clean1 != clean2) return false
+        viewModelScope.launch {
+            repository.updateAppPin(clean1, requireOnLaunch)
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
+        return true
+    }
+
+    fun saveAppPattern(pattern: String, requireOnLaunch: Boolean): Boolean {
+        val clean = pattern.trim()
+        if (clean.isEmpty()) {
+            viewModelScope.launch {
+                repository.updateAppPattern("", false)
+                transientState.update { it.copy(pinUnlockedSession = true) }
+            }
+            return true
+        }
+        val nodes = clean.split('-').mapNotNull { it.toIntOrNull() }
+        if (nodes.size < 4 || nodes.any { it !in 0..8 } || nodes.distinct().size != nodes.size) {
+            return false
+        }
+        val normalized = nodes.joinToString("-")
+        viewModelScope.launch {
+            repository.updateAppPattern(normalized, requireOnLaunch)
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
+        return true
+    }
+
+    fun setPreferredLockMethod(method: AppLockMethod) {
+        if (uiState.value.settings.preferredLockMethod == method) return
+        viewModelScope.launch { repository.updatePreferredLockMethod(method) }
+    }
+
+    fun toggleRequireAppPin(enabled: Boolean) {
+        if (uiState.value.settings.requireAppPin == enabled) return
+        if (enabled && !uiState.value.settings.hasAnyAppLockCredential) return
+        viewModelScope.launch { repository.updateRequireAppPin(enabled) }
+    }
+
+    fun toggleBiometricUnlock(enabled: Boolean) {
+        if (uiState.value.settings.biometricUnlockEnabled == enabled) return
+        viewModelScope.launch { repository.updateBiometricUnlock(enabled) }
+    }
+
+    fun toggleFingerprintUnlock(enabled: Boolean) {
+        if (uiState.value.settings.fingerprintUnlockEnabled == enabled) return
+        val shouldActivateLock = enabled && uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            repository.updateFingerprintUnlock(enabled)
+            if (shouldActivateLock) {
+                repository.updateRequireAppPin(true)
+            }
+        }
+    }
+
+    fun toggleFaceUnlock(enabled: Boolean) {
+        if (uiState.value.settings.faceUnlockEnabled == enabled) return
+        val shouldActivateLock = enabled && uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            repository.updateFaceUnlock(enabled)
+            if (shouldActivateLock) {
+                repository.updateRequireAppPin(true)
+            }
+        }
+    }
+
+    fun saveEnrolledFaceTemplate(templateData: String) {
+        if (templateData.isBlank()) return
+        val shouldActivateLock = uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            repository.updateFaceTemplate(templateData = templateData, enableFaceUnlock = true)
+            if (shouldActivateLock) {
+                repository.updateRequireAppPin(true)
+            }
+        }
+    }
+
+    fun clearEnrolledFaceTemplate() {
+        viewModelScope.launch {
+            repository.updateFaceTemplate(templateData = "", enableFaceUnlock = false)
+        }
+    }
+
+    fun toggleHideFaceCameraPreview(hidden: Boolean) {
+        if (uiState.value.settings.hideFaceCameraPreview == hidden) return
+        viewModelScope.launch { repository.updateHideFaceCameraPreview(hidden) }
+    }
+
+    fun toggleFaceRequireEyesOpen(required: Boolean) {
+        if (uiState.value.settings.faceRequireEyesOpen == required) return
+        viewModelScope.launch { repository.updateFaceRequireEyesOpen(required) }
+    }
+
+    fun setAutoLockDelay(delay: AutoLockDelay) {
+        if (uiState.value.settings.autoLockDelay == delay) return
+        viewModelScope.launch { repository.updateAutoLockDelay(delay) }
+    }
+
+    fun toggleSafeHoldButtons(enabled: Boolean) {
+        if (uiState.value.settings.safeHoldButtonsEnabled == enabled) return
+        viewModelScope.launch { repository.updateSafeHoldButtons(enabled) }
+    }
+
+    fun toggleAlarmNotification(enabled: Boolean) {
+        if (uiState.value.settings.alarmNotificationEnabled == enabled) return
+        viewModelScope.launch { repository.updateAlarmNotificationEnabled(enabled) }
+    }
+
+    fun toggleWalkAwayAlert(enabled: Boolean) {
+        if (uiState.value.settings.walkAwayAlertEnabled == enabled) return
+        viewModelScope.launch {
+            repository.updateWalkAwayAlertEnabled(enabled)
+            if (!enabled) {
+                transientState.update { it.copy(walkAwayAlertMessage = null) }
+            }
+        }
+    }
+
+    fun saveVoiceSettings(
+        startCmd: String,
+        stopCmd: String,
+        startReply: String,
+        stopReply: String
+    ) {
+        viewModelScope.launch {
+            repository.updateVoiceSettings(startCmd, stopCmd, startReply, stopReply)
+        }
+    }
+
+    private fun recordFailedLockAttempt() {
+        val nowMs = SystemClock.elapsedRealtime()
+        transientState.update { state ->
+            val nextAttempts = state.lockFailedAttempts + 1
+            if (nextAttempts >= MAX_LOCK_ATTEMPTS) {
+                state.copy(
+                    lockFailedAttempts = 0,
+                    lockoutUntilElapsedMs = nowMs + LOCKOUT_DURATION_MS
+                )
+            } else {
+                state.copy(lockFailedAttempts = nextAttempts)
+            }
+        }
+    }
+
+    fun verifyAppPin(enteredPin: String): Boolean {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs < transientState.value.lockoutUntilElapsedMs) return false
+        val valid = enteredPin == uiState.value.settings.appPin
+        if (valid) {
+            transientState.update {
+                it.copy(
+                    pinUnlockedSession = true,
+                    lockFailedAttempts = 0,
+                    lockoutUntilElapsedMs = 0L
+                )
+            }
+            quickReconnect(autoFallbackScan = false)
+        } else {
+            recordFailedLockAttempt()
+        }
+        return valid
+    }
+
+    fun verifyAppPattern(enteredPattern: String): Boolean {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs < transientState.value.lockoutUntilElapsedMs) return false
+        val expected = uiState.value.settings.appPattern
+        val valid = expected.isNotBlank() && enteredPattern.trim() == expected
+        if (valid) {
+            transientState.update {
+                it.copy(
+                    pinUnlockedSession = true,
+                    lockFailedAttempts = 0,
+                    lockoutUntilElapsedMs = 0L
+                )
+            }
+            quickReconnect(autoFallbackScan = false)
+        } else {
+            recordFailedLockAttempt()
+        }
+        return valid
+    }
+
+    fun unlockViaBiometric() {
+        transientState.update {
+            it.copy(
+                pinUnlockedSession = true,
+                lockFailedAttempts = 0,
+                lockoutUntilElapsedMs = 0L
+            )
+        }
+        quickReconnect(autoFallbackScan = false)
+    }
+
+    fun toggleHaptic(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateHaptic(enabled)
+            emitCommandFeedback(
+                message = if (enabled) {
+                    "Getaran Sentuhan diaktifkan"
+                } else {
+                    "Getaran Sentuhan dimatikan"
+                },
+                isError = false
+            )
+        }
+    }
+
+    fun toggleDarkTheme(enabled: Boolean) {
+        val targetMode = if (enabled) AppThemeMode.DARK else AppThemeMode.LIGHT
+        if (uiState.value.settings.themeMode == targetMode) return
+        viewModelScope.launch { repository.updateDarkTheme(enabled) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        if (uiState.value.settings.themeMode == mode) return
+        viewModelScope.launch { repository.updateThemeMode(mode) }
+    }
+
+    fun setNavMenuPosition(position: NavMenuPosition) {
+        if (uiState.value.settings.navMenuPosition == position) return
+        viewModelScope.launch { repository.updateNavMenuPosition(position) }
+    }
+
+    fun setAccentTheme(accent: AccentTheme) {
+        if (uiState.value.settings.accentTheme == accent) return
+        viewModelScope.launch { repository.updateAccentTheme(accent) }
+    }
+
+    fun toggleKeepScreenOn(enabled: Boolean) {
+        if (uiState.value.settings.keepScreenOn == enabled) return
+        viewModelScope.launch { repository.updateKeepScreenOn(enabled) }
+    }
+
+    fun updateCustomBackgroundPath(path: String) {
+        viewModelScope.launch { repository.updateCustomBackgroundPath(path) }
+    }
+
+    fun resetCustomBackground() {
+        viewModelScope.launch { repository.resetCustomBackground() }
+    }
+
+    fun updateBackgroundDimLevel(level: Float) {
+        viewModelScope.launch { repository.updateBackgroundDimLevel(level) }
+    }
+
+    fun toggleAutoReconnect(enabled: Boolean) {
+        if (uiState.value.settings.autoReconnectEnabled == enabled) return
+        viewModelScope.launch {
+            repository.updateAutoReconnect(enabled)
+            repository.setWebSocketAutoReconnect(enabled)
+            if (enabled) {
+                refreshLocalNetworkNow()
+                if (!transientState.value.isWebSocketConnected) {
+                    if (!repository.retryWebSocketNow(resetBackoff = true) && transientState.value.isModuleConnected) {
+                        ensureWebSocketConnected()
+                    }
+                }
+                if (shouldResumeAutoReconnect()) {
+                    startAutoReconnectLoop(immediate = true)
+                }
+            } else {
+                stopAutoReconnectLoop()
+                transientState.update {
+                    it.copy(isWebSocketReconnecting = false, wsReconnectAttempt = 0)
+                }
+            }
+        }
+    }
+
+    fun toggleGloveMode() {
+        val nowMs = System.currentTimeMillis()
+        if ((nowMs - lastGloveToggleAtMs) < TOGGLE_COOLDOWN_MS) return
+        lastGloveToggleAtMs = nowMs
+        transientState.update { it.copy(gloveModeActive = !it.gloveModeActive) }
+    }
+
+    fun setGloveMode(active: Boolean) {
+        if (transientState.value.gloveModeActive == active) return
+        transientState.update { it.copy(gloveModeActive = active) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        if (!com.example.service.MotorDiscoveryService.isRunning && !repository.hasActiveHomeWidgets()) {
+            repository.disconnectWebSocket("ViewModel cleared")
+        }
+    }
+
+    class Factory(private val repository: WifiMotorRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return WifiMotorViewModel(repository) as T
+        }
+    }
+
+    companion object {
+        internal const val DISCONNECT_FAILURE_THRESHOLD = 1
+        const val MIN_RSSI_THRESHOLD_DBM = -77
+        const val MAX_RSSI_THRESHOLD_DBM = -47
+        const val DEFAULT_RSSI_THRESHOLD_DBM = -65
+        const val RSSI_HYSTERESIS_DBM = 7
+        const val RSSI_STEP_DBM = 3
+        const val JARAK_COOLDOWN_MS = 450L
+        const val FIND_MOTOR_COOLDOWN_MS = 1400L
+        const val SEAT_COOLDOWN_MS = 1300L
+        const val TOGGLE_COOLDOWN_MS = 380L
+        const val SHAKE_COOLDOWN_MS = 2200L
+        const val MAX_LOCK_ATTEMPTS = 5
+        const val LOCKOUT_DURATION_MS = 30_000L
+
+        fun stepRssiThreshold(currentDbm: Int, isIncrease: Boolean): Int {
+            val delta = if (isIncrease) -RSSI_STEP_DBM else RSSI_STEP_DBM
+            return (currentDbm + delta).coerceIn(MIN_RSSI_THRESHOLD_DBM, MAX_RSSI_THRESHOLD_DBM)
+        }
+
+        fun estimateMetersFromRssi(dbm: Int): Float {
+            val exp = (-52f - dbm.toFloat()) / 25f
+            return 10.0.pow(exp.toDouble()).toFloat().coerceIn(0.3f, 35.0f)
+        }
+
+        fun formatMeterEstimate(meters: Float): String {
+            val tenths = (meters * 10f).roundToInt().coerceAtLeast(3)
+            return if (tenths >= 95) {
+                "~${(tenths + 5) / 10} m"
+            } else {
+                "~${tenths / 10},${tenths % 10} m"
+            }
+        }
+
+        fun describeRssiThreshold(dbm: Int): String {
+            val est = formatMeterEstimate(estimateMetersFromRssi(dbm))
+            return when {
+                dbm <= -74 -> "Sangat Jauh ($est)"
+                dbm <= -68 -> "Jauh ($est)"
+                dbm <= -59 -> "Ideal ($est)"
+                dbm <= -51 -> "Dekat ($est)"
+                else -> "Sangat Dekat ($est)"
+            }
+        }
+
+        fun isRssiThresholdExtreme(dbm: Int): Boolean = dbm <= -74 || dbm >= -50
+
+        internal fun actionPulseIdFor(action: MotorAction): String? = when (action) {
+            MotorAction.SEAT -> "seat"
+            MotorAction.JARAK_PLUS -> "jarak_plus"
+            MotorAction.JARAK_MIN -> "jarak_min"
+            MotorAction.FIND_MOTOR -> "find_motor"
+            MotorAction.DIRECT_START, MotorAction.ENGINE_START -> "direct_start"
+            else -> null
+        }
+
+        fun computeAutoReconnectDelayMs(attempt: Int): Long = when {
+            attempt <= 1 -> 3_000L
+            attempt == 2 -> 4_000L
+            attempt == 3 -> 5_000L
+            attempt == 4 -> 7_000L
+            else -> 10_000L
+        }
+    }
+}

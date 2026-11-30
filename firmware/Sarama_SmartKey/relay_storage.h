@@ -1,0 +1,445 @@
+#pragma once
+
+// ============================================================================
+// DRIVER RELAY, EEPROM, BUZZER & MODE HEMAT AKI (SLEEP)
+// ============================================================================
+
+inline unsigned long elapsedSince(unsigned long now, unsigned long startMs) {
+  return ((long)(now - startMs) >= 0) ? (unsigned long)(now - startMs) : 0UL;
+}
+
+inline void setRelay(uint8_t pin, bool on) {
+  if (pin == 255) return;
+  if (pin == PIN_RELAY_BEEP) {
+    digitalWrite(pin, on ? LOW : HIGH); // D4 Active-LOW: HIGH=Diam, LOW=Bunyi
+  } else {
+    digitalWrite(pin, on ? HIGH : LOW); // Relay utama PCB: Active-HIGH
+  }
+}
+
+inline bool readPhysicalKontakOn() {
+  if (!ENABLE_KONTAK_FISIK_D2) return false;
+  return digitalRead(PIN_KONTAK_FISIK) == (KONTAK_FISIK_ACTIVE_LOW ? LOW : HIGH);
+}
+
+inline bool isFinderSequenceActive() {
+  return finderSequenceActive || finderWaitingGap || finderBurstsLeft > 0;
+}
+
+inline void cancelFinderSequence() {
+  finderSequenceActive = false;
+  finderBurstsLeft = 0;
+  finderWaitingGap = false;
+}
+
+inline void stopFinderSequenceCompletely() {
+  if (isFinderSequenceActive() || beepRemaining > 0) {
+    cancelFinderSequence();
+    beepRemaining = 0;
+    beepIsHigh = false;
+    activeBeepOnMs = BEEP_ON_MS;
+    if (!alarmTriggered && !hotspotCountdownWarnActive) {
+      setRelay(PIN_RELAY_BEEP, false);
+    }
+  }
+}
+
+void allRelaysOffSafe() {
+  setRelay(PIN_RELAY_KONTAK,  false);
+  setRelay(PIN_RELAY_STARTER, false);
+  setRelay(PIN_RELAY_JOK,     false);
+  setRelay(PIN_RELAY_BEEP,    false);
+  setRelay(PIN_RELAY_REM,     false);
+  setRelay(PIN_RELAY_STANDAR, false);
+  kontakOn                   = false;
+  engineStartedInCycle       = false;
+  starterOn                  = false;
+  starterPreDelayActive      = false;
+  physicalStarterOwnsCrank   = false;
+  rfAuthorizedStart          = false;
+  alarmTriggered             = false;
+  alarmHornPulse             = false;
+  beepRemaining              = 0;
+  beepIsHigh                 = false;
+  activeBeepOnMs             = BEEP_ON_MS;
+  cancelFinderSequence();
+  hotspotCountdownWarnActive = false;
+  hotspotWarnPulse           = false;
+  jokActive                  = false;
+  dsPhase                    = DS_IDLE;
+}
+
+inline const char* activeWifiSsid() {
+  return cfg.wifiSsid;
+}
+
+inline const char* activeWifiPass() {
+  return cfg.wifiPass;
+}
+
+inline const char* activeSerialPrefix() {
+  return cfg.deviceSerial;
+}
+
+void copySafeCString(char* dst, size_t dstSize, const char* src) {
+  if (dstSize == 0) return;
+  if (src == nullptr) {
+    dst[0] = '\0';
+    return;
+  }
+  strncpy(dst, src, dstSize - 1);
+  dst[dstSize - 1] = '\0';
+}
+
+bool isValidSerialString(const char* s) {
+  if (s == nullptr) return false;
+  size_t len = strlen(s);
+  if (len < 6 || len > 20) return false;
+  for (size_t i = 0; i < len; i++) {
+    char c = s[i];
+    bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    if (!ok) return false;
+  }
+  return true;
+}
+
+void generateFactorySerialFromChip(char* outBuf, size_t outSize) {
+  if (outSize < 12) {
+    if (outSize > 0) outBuf[0] = '\0';
+    return;
+  }
+  uint8_t mac[6] = {0};
+  WiFi.macAddress(mac);
+  uint32_t chipId = ESP.getChipId();
+  uint32_t hash = 2166136261UL ^ chipId;
+  for (uint8_t i = 0; i < 6; i++) {
+    hash ^= mac[i];
+    hash *= 16777619UL;
+  }
+  uint32_t tailMix = (chipId * 2654435761UL) ^ hash;
+  snprintf(outBuf, outSize, "SRM%08lX", (unsigned long)tailMix);
+}
+
+void formatMaskedSerialHint(char* outBuf, size_t outSize) {
+  const char* sn = activeSerialPrefix();
+  size_t len = strlen(sn);
+  if (len == 0 || outSize < 2) {
+    if (outSize > 0) outBuf[0] = '\0';
+    return;
+  }
+  if (len <= 3) {
+    snprintf(outBuf, outSize, "%c***", sn[0]);
+    return;
+  }
+  snprintf(outBuf, outSize, "%c%c***%c", sn[0], sn[1], sn[len - 1]);
+}
+
+String buildSetupApSsid() {
+  char suffix[6];
+  snprintf(suffix, sizeof(suffix), "%04X", (unsigned int)(ESP.getChipId() & 0xFFFFU));
+  return String(SETUP_AP_PREFIX) + String(suffix);
+}
+
+bool buildSetupApPassword(char* outBuf, size_t outSize) {
+  if (outSize == 0) return false;
+  copySafeCString(outBuf, outSize, SETUP_AP_PASS);
+  return false;
+}
+
+void flushConfigNow() {
+  if (!eepromDirty) return;
+  cfg.magic = EEPROM_MAGIC;
+  EEPROM.put(0, cfg);
+  EEPROM.commit();
+  eepromDirty = false;
+}
+
+void saveConfig() {
+  cfg.magic = EEPROM_MAGIC;
+  eepromDirty = true;
+  eepromDirtySinceMs = millis();
+}
+
+void updateEepromDebounce(unsigned long now) {
+  if (eepromDirty && (elapsedSince(now, eepromDirtySinceMs) >= EEPROM_DEBOUNCE_MS)) {
+    flushConfigNow();
+  }
+}
+
+void loadConfig() {
+  EEPROM.begin(512);
+  EEPROM.get(0, cfg);
+  bool changed = false;
+
+  if (cfg.magic != EEPROM_MAGIC) {
+    LegacyPersistStateV2 legacyV2;
+    EEPROM.get(0, legacyV2);
+    LegacyPersistStateV1 legacyV1;
+    EEPROM.get(0, legacyV1);
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.magic           = EEPROM_MAGIC;
+    cfg.starterCrankMs  = (uint16_t)AUTO_CRANK_MS;
+    cfg.fuelPumpDelayMs = (uint16_t)FUEL_PUMP_DELAY_MS;
+
+    if (legacyV2.magic == EEPROM_MAGIC_V2) {
+      cfg.modeAman        = legacyV2.modeAman;
+      cfg.silentMode      = legacyV2.silentMode;
+      cfg.remoteFisikOn   = legacyV2.remoteFisikOn;
+      cfg.autoStartOn     = legacyV2.autoStartOn;
+      cfg.rssiThreshold   = legacyV2.rssiThreshold;
+      cfg.rfNormal        = legacyV2.rfNormal;
+      cfg.rfAman          = legacyV2.rfAman;
+      cfg.rfBeep          = legacyV2.rfBeep;
+      cfg.rfStartStop     = legacyV2.rfStartStop;
+      cfg.wifiProvisioned = legacyV2.wifiProvisioned;
+      copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), legacyV2.wifiSsid);
+      copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), legacyV2.wifiPass);
+      copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), legacyV2.deviceSerial);
+    } else {
+      if (legacyV1.magic == EEPROM_MAGIC_V1) {
+        cfg.modeAman      = legacyV1.modeAman;
+        cfg.silentMode    = legacyV1.silentMode;
+        cfg.remoteFisikOn = legacyV1.remoteFisikOn;
+        cfg.autoStartOn   = legacyV1.autoStartOn;
+        cfg.rssiThreshold = legacyV1.rssiThreshold;
+        cfg.rfNormal      = legacyV1.rfNormal;
+        cfg.rfAman        = legacyV1.rfAman;
+        cfg.rfBeep        = legacyV1.rfBeep;
+        cfg.rfStartStop   = legacyV1.rfStartStop;
+      } else {
+        cfg.modeAman      = false;
+        cfg.silentMode    = false;
+        cfg.remoteFisikOn = true;
+        cfg.autoStartOn   = false;
+        cfg.rssiThreshold = -65;
+        cfg.rfAman        = RF_CODE_AMAN;
+        cfg.rfNormal      = RF_CODE_NORMAL;
+        cfg.rfBeep        = RF_CODE_BEEP;
+        cfg.rfStartStop   = RF_CODE_STARTSTOP;
+      }
+      if (strlen(STA_SSID) > 0) {
+        copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), STA_SSID);
+        copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), STA_PASS);
+        cfg.wifiProvisioned = true;
+      } else {
+        cfg.wifiProvisioned = false;
+        cfg.wifiSsid[0] = '\0';
+        cfg.wifiPass[0] = '\0';
+      }
+      if (isValidSerialString(SERIAL_PREFIX)) {
+        copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), SERIAL_PREFIX);
+      } else {
+        generateFactorySerialFromChip(cfg.deviceSerial, sizeof(cfg.deviceSerial));
+      }
+    }
+    changed = true;
+  }
+
+  // Pastikan Serial selalu terisi & valid
+  cfg.wifiSsid[sizeof(cfg.wifiSsid) - 1] = '\0';
+  cfg.wifiPass[sizeof(cfg.wifiPass) - 1] = '\0';
+  cfg.deviceSerial[sizeof(cfg.deviceSerial) - 1] = '\0';
+  if (!isValidSerialString(cfg.deviceSerial)) {
+    if (isValidSerialString(SERIAL_PREFIX)) {
+      copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), SERIAL_PREFIX);
+    } else {
+      generateFactorySerialFromChip(cfg.deviceSerial, sizeof(cfg.deviceSerial));
+    }
+    changed = true;
+  }
+  if (cfg.wifiProvisioned && strlen(cfg.wifiSsid) == 0) {
+    cfg.wifiProvisioned = false;
+    changed = true;
+  }
+
+  if (cfg.rssiThreshold > -40 || cfg.rssiThreshold < -95) {
+    cfg.rssiThreshold = -65;
+    changed = true;
+  } else if (cfg.rssiThreshold < AUTO_START_RSSI_MIN) {
+    cfg.rssiThreshold = AUTO_START_RSSI_MIN;
+    changed = true;
+  } else if (cfg.rssiThreshold > AUTO_START_RSSI_MAX) {
+    cfg.rssiThreshold = AUTO_START_RSSI_MAX;
+    changed = true;
+  }
+
+  // Validasi & jaga batas aman kalibrasi starter & pompa injeksi (universal lintas merk)
+  if (cfg.starterCrankMs < STARTER_CRANK_MIN_MS || cfg.starterCrankMs > STARTER_CRANK_MAX_MS) {
+    cfg.starterCrankMs = (uint16_t)AUTO_CRANK_MS;
+    changed = true;
+  }
+  if (cfg.fuelPumpDelayMs > FUEL_PUMP_MAX_MS) {
+    cfg.fuelPumpDelayMs = (uint16_t)FUEL_PUMP_DELAY_MS;
+    changed = true;
+  }
+
+  if (changed) {
+    eepromDirty = true;
+    flushConfigNow();
+  }
+}
+
+// Auto-kalibrasi nilai diam (idle baseline) Pin A0 tombol starter saat boot agar toleran lintas motor & kabel
+void calibrateStarterA0Baseline() {
+  long sum = 0;
+  for (uint8_t i = 0; i < 8; i++) {
+    sum += analogRead(PIN_STARTER_FISIK);
+    delay(2);
+  }
+  int avg = (int)(sum / 8);
+  if (avg >= 700) {
+    starterA0Baseline = avg;
+    starterA0PressThreshold = constrain(avg - 420, 220, 480);
+    starterA0ReleaseThreshold = constrain(avg - 220, starterA0PressThreshold + 150, 760);
+  } else {
+    // Jika tombol sedang ditekan saat boot atau nilai anomali, pakai standar aman
+    starterA0Baseline = 1000;
+    starterA0PressThreshold = STARTER_A0_PRESS_MAX;
+    starterA0ReleaseThreshold = STARTER_A0_RELEASE_MIN;
+  }
+  Serial.print(F("[STARTER] Auto-baseline A0="));
+  Serial.print(starterA0Baseline);
+  Serial.print(F(" (Tekan<"));
+  Serial.print(starterA0PressThreshold);
+  Serial.print(F(", Lepas>="));
+  Serial.print(starterA0ReleaseThreshold);
+  Serial.print(F(") | Crank="));
+  Serial.print(cfg.starterCrankMs);
+  Serial.print(F("ms | Pompa="));
+  Serial.print(cfg.fuelPumpDelayMs);
+  Serial.println(F("ms"));
+}
+
+void triggerBeepPulse(uint8_t count, unsigned long onDurationMs, bool forceSound, bool preserveFinder = false) {
+  if (count == 0 || onDurationMs == 0) return;
+  if (!forceSound && cfg.silentMode) return;
+  if (!preserveFinder) {
+    cancelFinderSequence();
+  }
+  alarmHornPulse = false;
+  hotspotWarnPulse = false;
+  unsigned long now = millis();
+  activeBeepOnMs = onDurationMs;
+  if (beepIsHigh) {
+    setRelay(PIN_RELAY_BEEP, false);
+    beepIsHigh = false;
+    beepRemaining = count;
+    beepTimerMs = now;
+    return;
+  }
+  beepRemaining = count;
+  beepIsHigh = true;
+  setRelay(PIN_RELAY_BEEP, true);
+  beepTimerMs = now;
+}
+
+void queueBeep(uint8_t count)          { triggerBeepPulse(count, BEEP_ON_MS, false, false); }
+void forceBeepCount(uint8_t count)     { triggerBeepPulse(count, BEEP_ON_MS, true, false); }
+void forceLongBeepCount(uint8_t count) { triggerBeepPulse(count, BEEP_LONG_ON_MS, true, false); }
+
+void startFinderBeepSequence() {
+  finderSequenceActive = true;
+  finderBurstsLeft = (FINDER_TOTAL_BURSTS > 1) ? (FINDER_TOTAL_BURSTS - 1) : 0;
+  finderWaitingGap = false;
+  triggerBeepPulse(3, BEEP_ON_MS, true, true);
+}
+
+void updateBeepTimer(unsigned long now) {
+  if (beepRemaining == 0) {
+    if (finderWaitingGap) {
+      if (alarmTriggered) {
+        cancelFinderSequence();
+        return;
+      }
+      if (elapsedSince(now, finderGapStartMs) >= FINDER_BURST_GAP_MS) {
+        finderWaitingGap = false;
+        if (finderBurstsLeft > 0) {
+          finderBurstsLeft--;
+          triggerBeepPulse(3, BEEP_ON_MS, true, true);
+        } else {
+          finderSequenceActive = false;
+        }
+      }
+    }
+    return;
+  }
+  unsigned long interval = beepIsHigh ? activeBeepOnMs : BEEP_GAP_MS;
+  if (elapsedSince(now, beepTimerMs) >= interval) {
+    beepTimerMs = now;
+    if (beepIsHigh) {
+      beepIsHigh = false;
+      setRelay(PIN_RELAY_BEEP, false);
+      beepRemaining--;
+      if (beepRemaining == 0) {
+        activeBeepOnMs = BEEP_ON_MS;
+        if (finderBurstsLeft > 0 && !alarmTriggered) {
+          finderWaitingGap = true;
+          finderGapStartMs = now;
+        } else {
+          finderSequenceActive = false;
+        }
+      }
+    } else {
+      beepIsHigh = true;
+      setRelay(PIN_RELAY_BEEP, true);
+    }
+  }
+}
+
+void enterPowerSaveSleep() {
+  if (sleepModeActive) {
+    return;
+  }
+  if (!cfg.modeAman) {
+    cfg.modeAman = true;
+    saveConfig();
+  }
+  // Pengaman Anti-Terkunci: pastikan Remote Fisik otomatis aktif saat masuk Mode Hemat Daya
+  // agar pengguna tidak pernah terkunci di luar WiFi bila sebelumnya tidak sengaja mematikan saklar Remote Fisik di aplikasi.
+  if (!cfg.remoteFisikOn) {
+    cfg.remoteFisikOn = true;
+    saveConfig();
+  }
+  autoStartLockedAway = false;
+  flushConfigNow();
+  allRelaysOffSafe();
+  // 3x beep konfirmasi masuk Mode Hemat Daya sebelum WiFi dimatikan
+  for (uint8_t i = 0; i < 3; i++) {
+    setRelay(PIN_RELAY_BEEP, true);
+    delay(BEEP_ON_MS);
+    setRelay(PIN_RELAY_BEEP, false);
+    if (i < 2) {
+      delay(BEEP_GAP_MS);
+    }
+  }
+  beepRemaining = 0;
+  beepIsHigh = false;
+  broadcastWsStatus();
+  yield();
+  delay(25);
+
+  if (wsServerRunning) {
+    webSocket.close();
+    wsServerRunning = false;
+  }
+  if (mdnsRunning) {
+    MDNS.end();
+    mdnsRunning = false;
+  }
+  stopUdpDiscoveryService();
+
+  Serial.println(F("[HEMAT AKI] Mode Aman aktif & WiFi dimatikan (Mode Hemat). Bangun WiFi: Tahan Tombol 2 (UNLOCK) 2-3 dtk."));
+  sleepModeActive            = true;
+  wifiWasConnected           = false;
+  hotspotEverConnected       = false;
+  wifiConnectBeepDone        = false;
+  wifiDisconnectBeepDone     = false;
+  disconnectStartedMs        = 0;
+  failSafeTriggered          = false;
+  hotspotCountdownWarnActive = false;
+  hotspotWarnPulse           = false;
+  WiFi.disconnect(false);
+  WiFi.mode(WIFI_OFF);
+  WiFi.forceSleepBegin();
+  delay(1);
+}

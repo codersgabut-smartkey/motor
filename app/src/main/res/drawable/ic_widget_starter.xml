@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Lucide Icons: zap (local vector copy) -->
+    <path
+        android:fillColor="@color/widget_on_primary"
+        android:pathData="M4,14a1,1 0 0,1 -0.78,-1.63l9.9,-10.2a0.5,0.5 0 0,1 0.86,0.46l-1.902,6.57a1,1 0 0,0 0.95,1.28h5.312a1,1 0 0,1 0.78,1.63l-9.9,10.2a0.5,0.5 0 0,1 -0.86,-0.46l1.902,-6.57a1,1 0 0,0 -0.95,-1.28z"
+        android:strokeWidth="1.6"
+        android:strokeColor="@color/widget_on_primary"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

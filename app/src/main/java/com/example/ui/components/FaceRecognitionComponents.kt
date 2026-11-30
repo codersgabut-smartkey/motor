@@ -1,0 +1,672 @@
+package com.example.ui.components
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.network.FaceAnalysisOutput
+import com.example.network.FaceFrameStatus
+import com.example.network.FaceRecognitionEngine
+import com.example.network.HapticHelper
+import com.example.ui.theme.StatusOnline
+import com.example.ui.theme.StatusOnlineLight
+import com.example.ui.theme.isCockpitDarkTheme
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+fun hasCameraPermission(context: Context): Boolean {
+    return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.CAMERA
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
+enum class FaceScanUiState {
+    SCANNING,
+    RECOGNIZED,
+    UNRECOGNIZED,
+    CAMERA_UNAVAILABLE
+}
+
+/**
+ * Compact circular live front-camera face verifier used directly on PinLockOverlay.
+ * Automatically unlocks after 2 consecutive matching frames without any user tap.
+ */
+@Composable
+fun FaceLiveScannerRing(
+    enrolledTemplates: List<FloatArray>,
+    onMatched: () -> Unit,
+    onStatusChanged: (FaceScanUiState, String) -> Unit,
+    modifier: Modifier = Modifier,
+    ringSize: Dp = 84.dp,
+    hideCameraPreview: Boolean = false,
+    requireEyesOpen: Boolean = true
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isDark = isCockpitDarkTheme()
+    val latestOnMatched by rememberUpdatedState(onMatched)
+    val latestOnStatus by rememberUpdatedState(onStatusChanged)
+    val templates by rememberUpdatedState(enrolledTemplates)
+
+    var scanState by remember { mutableStateOf(FaceScanUiState.SCANNING) }
+    val matchedOnce = remember { AtomicBoolean(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val previewView = remember {
+        PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "face_ring_spin")
+    val sweepAngleOffset by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "face_ring_angle"
+    )
+
+    val ringColor by animateColorAsState(
+        targetValue = when (scanState) {
+            FaceScanUiState.RECOGNIZED -> if (isDark) StatusOnline else StatusOnlineLight
+            FaceScanUiState.UNRECOGNIZED -> MaterialTheme.colorScheme.error
+            FaceScanUiState.CAMERA_UNAVAILABLE -> MaterialTheme.colorScheme.outline
+            FaceScanUiState.SCANNING -> MaterialTheme.colorScheme.primary
+        },
+        label = "face_ring_color"
+    )
+
+    DisposableEffect(lifecycleOwner, context, hideCameraPreview, requireEyesOpen) {
+        val lastAnalyzeMs = AtomicLong(0L)
+        var consecutiveMatches = 0
+        var consecutiveMismatches = 0
+        var boundProvider: ProcessCameraProvider? = null
+        val faceDetector = FaceRecognitionEngine.createDetector()
+
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        cameraProviderFuture.addListener({
+            try {
+                val provider = cameraProviderFuture.get()
+                boundProvider = provider
+                val preview = if (!hideCameraPreview) {
+                    Preview.Builder().build().also {
+                        it.surfaceProvider = previewView.surfaceProvider
+                    }
+                } else null
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+
+                analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
+                    try {
+                        if (matchedOnce.get()) return@setAnalyzer
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastAnalyzeMs.get() < 190L) return@setAnalyzer
+                        lastAnalyzeMs.set(now)
+
+                        val bmp = imageProxy.toBitmap()
+                        val result = FaceRecognitionEngine.analyzeCameraBitmap(
+                            source = bmp,
+                            rotationDegrees = imageProxy.imageInfo.rotationDegrees,
+                            mirrorHorizontal = true,
+                            requireEyesOpen = requireEyesOpen,
+                            detector = faceDetector
+                        )
+                        bmp.recycle()
+
+                        when (result.status) {
+                            FaceFrameStatus.EXTRACTED -> {
+                                val extraction = result.extraction ?: return@setAnalyzer
+                                val score = FaceRecognitionEngine.matchScore(extraction.embedding, templates)
+                                if (score >= FaceRecognitionEngine.MATCH_THRESHOLD) {
+                                    consecutiveMatches++
+                                    consecutiveMismatches = 0
+                                    if (consecutiveMatches >= 2 && matchedOnce.compareAndSet(false, true)) {
+                                        mainHandler.post {
+                                            scanState = FaceScanUiState.RECOGNIZED
+                                            HapticHelper.vibrateTick(context, strong = false)
+                                            latestOnStatus(FaceScanUiState.RECOGNIZED, "Wajah dikenali")
+                                            latestOnMatched()
+                                        }
+                                    }
+                                } else {
+                                    consecutiveMatches = 0
+                                    consecutiveMismatches++
+                                    if (consecutiveMismatches >= 6) {
+                                        mainHandler.post {
+                                            scanState = FaceScanUiState.UNRECOGNIZED
+                                            latestOnStatus(
+                                                FaceScanUiState.UNRECOGNIZED,
+                                                "Wajah tidak dikenali"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            FaceFrameStatus.EYES_CLOSED -> {
+                                consecutiveMatches = 0
+                                mainHandler.post {
+                                    scanState = FaceScanUiState.SCANNING
+                                    latestOnStatus(
+                                        FaceScanUiState.SCANNING,
+                                        "Buka mata"
+                                    )
+                                }
+                            }
+                            FaceFrameStatus.TOO_DARK -> {
+                                consecutiveMatches = 0
+                                mainHandler.post {
+                                    scanState = FaceScanUiState.SCANNING
+                                    latestOnStatus(FaceScanUiState.SCANNING, "Terlalu gelap")
+                                }
+                            }
+                            FaceFrameStatus.TOO_FAR -> {
+                                consecutiveMatches = 0
+                                mainHandler.post {
+                                    scanState = FaceScanUiState.SCANNING
+                                    latestOnStatus(FaceScanUiState.SCANNING, "Dekatkan wajah")
+                                }
+                            }
+                            else -> {
+                                consecutiveMatches = 0
+                                if (scanState != FaceScanUiState.SCANNING) {
+                                    mainHandler.post {
+                                        scanState = FaceScanUiState.SCANNING
+                                        latestOnStatus(FaceScanUiState.SCANNING, "Pindai wajah")
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Ignore occasional malformed frame
+                    } finally {
+                        imageProxy.close()
+                    }
+                }
+
+                provider.unbindAll()
+                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                if (preview != null) {
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                } else {
+                    provider.bindToLifecycle(lifecycleOwner, selector, analysis)
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    scanState = FaceScanUiState.CAMERA_UNAVAILABLE
+                    latestOnStatus(
+                        FaceScanUiState.CAMERA_UNAVAILABLE,
+                        "Kamera tidak tersedia"
+                    )
+                }
+            }
+        }, ContextCompat.getMainExecutor(context))
+
+        onDispose {
+            runCatching { boundProvider?.unbindAll() }
+            runCatching { faceDetector.close() }
+            runCatching { analyzerExecutor.shutdown() }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(ringSize)
+            .testTag("face_live_scanner_ring"),
+        contentAlignment = Alignment.Center
+    ) {
+        val innerSize = (ringSize - 12.dp).coerceAtLeast(56.dp)
+        if (hideCameraPreview) {
+            Box(
+                modifier = Modifier
+                    .size(innerSize)
+                    .clip(CircleShape)
+                    .background(ringColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Face,
+                    contentDescription = "Pemindaian wajah otomatis aktif",
+                    tint = ringColor,
+                    modifier = Modifier.size(ringSize * 0.40f)
+                )
+            }
+        } else {
+            AndroidView(
+                factory = { previewView },
+                modifier = Modifier
+                    .size(innerSize)
+                    .clip(CircleShape)
+            )
+        }
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 4.dp.toPx()
+            drawCircle(
+                color = ringColor.copy(alpha = 0.24f),
+                style = Stroke(width = strokePx)
+            )
+            if (scanState == FaceScanUiState.SCANNING) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = sweepAngleOffset,
+                    sweepAngle = 115f,
+                    useCenter = false,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            } else {
+                drawCircle(
+                    color = ringColor,
+                    style = Stroke(width = strokePx)
+                )
+            }
+        }
+        if (scanState == FaceScanUiState.RECOGNIZED) {
+            Box(
+                modifier = Modifier
+                    .size(innerSize)
+                    .clip(CircleShape)
+                    .background(ringColor.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "Wajah dikenali",
+                    tint = ringColor,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean 2-second circular front-camera Face Enrollment dialog.
+ * Captures 5 high-confidence on-device face samples and returns the serialized template string.
+ */
+@Composable
+fun FaceEnrollmentDialog(
+    hasExistingFace: Boolean,
+    onEnrolled: (String) -> Unit,
+    onDeleteFace: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isDark = isCockpitDarkTheme()
+    val onlineTint = if (isDark) StatusOnline else StatusOnlineLight
+
+    var cameraGranted by remember { mutableStateOf(hasCameraPermission(context)) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var capturedCount by remember { mutableIntStateOf(0) }
+    var statusText by remember { mutableStateOf("Hadapkan wajah lurus ke kamera di tempat cukup terang") }
+    var enrolledTemplate by remember { mutableStateOf<String?>(null) }
+    var restartNonce by remember { mutableIntStateOf(0) }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        cameraGranted = granted
+        permissionDenied = !granted
+    }
+
+    LaunchedEffect(Unit) {
+        if (!cameraGranted) {
+            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = (capturedCount.toFloat() / FaceRecognitionEngine.ENROLL_TARGET_SAMPLES).coerceIn(0f, 1f),
+        animationSpec = tween(220),
+        label = "face_enroll_progress"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Face,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = if (hasExistingFace) "Kelola Pengenalan Wajah" else "Daftarkan Wajah",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!cameraGranted) {
+                    Text(
+                        text = if (permissionDenied) {
+                            "Izin kamera ditolak. Aktifkan izin Kamera agar pengenalan wajah otomatis dapat bekerja."
+                        } else {
+                            "Meminta izin kamera depan untuk memindai wajah secara lokal di perangkat Anda..."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = { cameraPermLauncher.launch(Manifest.permission.CAMERA) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_request_camera_for_face")
+                    ) {
+                        Text("Izinkan Kamera")
+                    }
+                } else {
+                    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+                    val analyzerExecutor = remember(restartNonce) { Executors.newSingleThreadExecutor() }
+                    val previewView = remember {
+                        PreviewView(context).apply {
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                        }
+                    }
+
+                    DisposableEffect(lifecycleOwner, cameraGranted, restartNonce) {
+                        val samples = mutableListOf<FloatArray>()
+                        val lastSampleMs = AtomicLong(0L)
+                        var boundProvider: ProcessCameraProvider? = null
+                        val enrollDetector = FaceRecognitionEngine.createDetector()
+
+                        val future = ProcessCameraProvider.getInstance(context)
+                        future.addListener({
+                            try {
+                                val provider = future.get()
+                                boundProvider = provider
+                                val preview = Preview.Builder().build().also {
+                                    it.surfaceProvider = previewView.surfaceProvider
+                                }
+                                val analysis = ImageAnalysis.Builder()
+                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                                    .build()
+
+                                analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
+                                    try {
+                                        if (samples.size >= FaceRecognitionEngine.ENROLL_TARGET_SAMPLES) return@setAnalyzer
+                                        val now = SystemClock.elapsedRealtime()
+                                        if (now - lastSampleMs.get() < 300L) return@setAnalyzer
+
+                                        val bmp = imageProxy.toBitmap()
+                                        val result: FaceAnalysisOutput = FaceRecognitionEngine.analyzeCameraBitmap(
+                                            source = bmp,
+                                            rotationDegrees = imageProxy.imageInfo.rotationDegrees,
+                                            mirrorHorizontal = true,
+                                            requireEyesOpen = true,
+                                            detector = enrollDetector
+                                        )
+                                        bmp.recycle()
+
+                                        when (result.status) {
+                                            FaceFrameStatus.EXTRACTED -> {
+                                                val ext = result.extraction ?: return@setAnalyzer
+                                                lastSampleMs.set(now)
+                                                samples.add(ext.embedding)
+                                                val countNow = samples.size
+                                                val finishedStr = if (countNow >= FaceRecognitionEngine.ENROLL_TARGET_SAMPLES) {
+                                                    FaceRecognitionEngine.serializeTemplates(samples.toList())
+                                                } else null
+                                                mainHandler.post {
+                                                    capturedCount = countNow
+                                                    HapticHelper.vibrateTick(context, strong = false)
+                                                    if (finishedStr != null) {
+                                                        enrolledTemplate = finishedStr
+                                                        statusText = "Wajah berhasil direkam! Ketuk Simpan untuk mengaktifkan."
+                                                    } else {
+                                                        statusText = "Merekam wajah ($countNow/${FaceRecognitionEngine.ENROLL_TARGET_SAMPLES})... tahan sebentar"
+                                                    }
+                                                }
+                                            }
+                                            FaceFrameStatus.EYES_CLOSED -> mainHandler.post {
+                                                statusText = "Buka kedua mata Anda saat mendaftar wajah"
+                                            }
+                                            FaceFrameStatus.TOO_DARK -> mainHandler.post {
+                                                statusText = "Cahaya terlalu redup, cari tempat lebih terang"
+                                            }
+                                            FaceFrameStatus.TOO_FAR -> mainHandler.post {
+                                                statusText = "Dekatkan wajah sedikit ke kamera depan"
+                                            }
+                                            else -> mainHandler.post {
+                                                if (samples.isEmpty()) {
+                                                    statusText = "Posisikan wajah di tengah lingkaran kamera"
+                                                }
+                                            }
+                                        }
+                                    } catch (_: Exception) {
+                                        // Ignore frame error
+                                    } finally {
+                                        imageProxy.close()
+                                    }
+                                }
+
+                                provider.unbindAll()
+                                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                                    CameraSelector.DEFAULT_FRONT_CAMERA
+                                } else {
+                                    CameraSelector.DEFAULT_BACK_CAMERA
+                                }
+                                provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                            } catch (_: Exception) {
+                                mainHandler.post {
+                                    statusText = "Kamera depan tidak dapat dibuka di perangkat ini."
+                                }
+                            }
+                        }, ContextCompat.getMainExecutor(context))
+
+                        onDispose {
+                            runCatching { boundProvider?.unbindAll() }
+                            runCatching { enrollDetector.close() }
+                            runCatching { analyzerExecutor.shutdown() }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier.size(196.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AndroidView(
+                            factory = { previewView },
+                            modifier = Modifier
+                                .size(176.dp)
+                                .clip(CircleShape)
+                        )
+                        val ringAccent = if (enrolledTemplate != null) onlineTint else MaterialTheme.colorScheme.primary
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val stroke = 5.dp.toPx()
+                            drawCircle(
+                                color = ringAccent.copy(alpha = 0.2f),
+                                style = Stroke(width = stroke)
+                            )
+                            drawArc(
+                                color = ringAccent,
+                                startAngle = -90f,
+                                sweepAngle = progress * 360f,
+                                useCenter = false,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                        }
+                        if (enrolledTemplate != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(176.dp)
+                                    .clip(CircleShape)
+                                    .background(onlineTint.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Perekaman wajah selesai",
+                                    tint = onlineTint,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (enrolledTemplate != null) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (enrolledTemplate != null) onlineTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("text_face_enroll_status")
+                    )
+
+                    if (enrolledTemplate != null) {
+                        TextButton(
+                            onClick = {
+                                capturedCount = 0
+                                enrolledTemplate = null
+                                statusText = "Posisikan wajah di tengah lingkaran kamera"
+                                restartNonce++
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Pindai Ulang")
+                        }
+                    }
+                }
+
+                if (hasExistingFace) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onDeleteFace()
+                            onDismiss()
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_delete_enrolled_face")
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hapus Data Wajah")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    enrolledTemplate?.let { tpl ->
+                        onEnrolled(tpl)
+                        onDismiss()
+                    }
+                },
+                enabled = enrolledTemplate != null,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_save_enrolled_face")
+            ) {
+                Text("Simpan & Aktifkan")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text("Batal")
+            }
+        }
+    )
+}

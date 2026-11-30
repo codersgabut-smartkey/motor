@@ -1,0 +1,815 @@
+package com.example.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.SettingsRemote
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.MotorAction
+import com.example.data.MotorEntity
+import com.example.network.DynamicFeatureItem
+import com.example.ui.components.CompactDockIconItem
+import com.example.ui.components.DynamicEspSection
+import com.example.ui.components.GloveCockpitView
+import com.example.ui.components.LowBatterySafeguardBanner
+import com.example.ui.components.QuickMotorPickerSheet
+import com.example.ui.components.QuickParkingSheet
+import com.example.ui.components.SmartVoiceAssistantBanner
+import com.example.ui.components.WalkAwayAlertBanner
+import com.example.ui.components.WarmUpDurationSheet
+import com.example.ui.components.openAndroidHotspotSettings
+import com.example.ui.components.resolveWsSignalStatus
+import com.example.ui.theme.StatusInfo
+import com.example.ui.theme.StatusInfoLight
+import com.example.ui.theme.StatusOnline
+import com.example.ui.theme.StatusOnlineLight
+import com.example.ui.theme.StatusWarning
+import com.example.ui.theme.StatusWarningLight
+import com.example.ui.theme.isCockpitDarkTheme
+import com.example.viewmodel.ConnectionBannerState
+import com.example.viewmodel.WifiMotorUiState
+
+private val DashboardBannerShape = RoundedCornerShape(20.dp)
+private val DashboardDockCardShape = RoundedCornerShape(28.dp)
+
+@Composable
+fun DashboardScreen(
+    uiState: WifiMotorUiState,
+    hasLocationPermission: Boolean,
+    onSelectMotor: (MotorEntity) -> Unit,
+    onToggleIgnition: () -> Unit,
+    onStarterPressDown: () -> Unit,
+    onStarterRelease: () -> Unit,
+    onExecuteAction: (MotorAction) -> Unit,
+    onDismissAlarmAlert: () -> Unit,
+    onDismissWalkAwayAlert: () -> Unit,
+    onCaptureParkingSpot: () -> Unit,
+    onUpdateParkingNote: (String) -> Unit,
+    onClearParkingSpot: () -> Unit,
+    onQuickReconnect: () -> Unit,
+    onStartWarmUp: (Int) -> Unit,
+    onExtendWarmUp: () -> Unit,
+    onStopWarmUpAndKill: () -> Unit,
+    onCancelWarmUpKeepRunning: () -> Unit,
+    onToggleAutoStart: () -> Unit,
+    onToggleSilence: () -> Unit,
+    onToggleRemoteFisik: () -> Unit,
+    onLaunchVoiceCommand: () -> Unit,
+    onRefreshNetwork: () -> Unit,
+    onToggleFloating: () -> Unit,
+    onToggleGloveMode: () -> Unit,
+    onExitGloveMode: () -> Unit,
+    onOpenNetworkScreen: () -> Unit,
+    onOpenMotorsScreen: () -> Unit,
+    onOpenSerialScreen: () -> Unit,
+    onToggleDynamicSwitch: (DynamicFeatureItem, Boolean) -> Unit,
+    onPreviewDynamicSlider: (String, Float) -> Unit,
+    onCommitDynamicSlider: (DynamicFeatureItem, Float) -> Unit,
+    onAutoScanAndSave: () -> Unit = {},
+    onConfirmVoiceSleep: () -> Unit = {},
+    onDismissVoiceSleep: () -> Unit = {},
+    onConfirmVoiceShutdown: () -> Unit = {},
+    onDismissVoiceShutdown: () -> Unit = {},
+    onDismissLowBatteryAlert: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            onStarterRelease()
+        }
+    }
+
+    if (uiState.gloveModeActive) {
+        GloveCockpitView(
+            uiState = uiState,
+            onToggleIgnition = onToggleIgnition,
+            onStarterPressDown = onStarterPressDown,
+            onStarterRelease = onStarterRelease,
+            onExecuteAction = onExecuteAction,
+            onQuickReconnect = onQuickReconnect,
+            onRefreshStatus = {
+                onRefreshNetwork()
+                onExecuteAction(MotorAction.STATUS)
+            },
+            onLaunchVoiceCommand = onLaunchVoiceCommand,
+            onExitGloveMode = onExitGloveMode,
+            modifier = modifier
+        )
+        return
+    }
+
+    val context = LocalContext.current
+    val activeMotor = uiState.selectedMotor
+    val targetIp = if (uiState.settings.autoIpMode) {
+        uiState.settings.activeIp
+    } else {
+        activeMotor?.ipAddress ?: uiState.settings.activeIp
+    }
+    val targetPort = activeMotor?.port ?: uiState.settings.activePort
+    val formattedIp = if (targetPort == 80) targetIp else "$targetIp:$targetPort"
+    var showSleepDialog by remember { mutableStateOf(false) }
+    var showMotorPickerSheet by remember { mutableStateOf(false) }
+    var showWarmUpSheet by remember { mutableStateOf(false) }
+    var showParkingSheet by remember { mutableStateOf(false) }
+    var lastDockUiTapAtMs by remember { mutableStateOf(0L) }
+    fun acceptDockUiTap(): Boolean {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastDockUiTapAtMs < 250L) return false
+        lastDockUiTapAtMs = nowMs
+        return true
+    }
+
+    // Permanent hardware controls matching Sarama_SmartKey.ino firmware functions
+    val showStarter = true
+    val showIgnition = true
+    val showModeAman = true
+    val showSeat = activeMotor?.hasSeatActuator ?: true
+    val showAutoStart = true
+    val showSilence = true
+    val showRemoteFisik = true
+    val showJarakPlus = true
+    val showJarakMin = true
+    val showSleep = true
+    val showFindMotor = true
+
+    val latestLatencyMs = (uiState.connectionState as? ConnectionBannerState.Online)?.latencyMs
+        ?: uiState.lastCommandLatencyMs
+    val wsSignalStatus = remember(
+        uiState.isWebSocketConnected,
+        uiState.isModuleConnected,
+        uiState.isQuickReconnecting,
+        uiState.isAutoReconnecting,
+        uiState.isWebSocketReconnecting,
+        uiState.scanState.isScanning,
+        uiState.moduleRssi,
+        latestLatencyMs
+    ) {
+        resolveWsSignalStatus(
+            isWebSocketConnected = uiState.isWebSocketConnected,
+            isModuleConnected = uiState.isModuleConnected,
+            isReconnecting = uiState.isQuickReconnecting || uiState.isAutoReconnecting || uiState.isWebSocketReconnecting,
+            moduleRssi = uiState.moduleRssi,
+            latencyMs = latestLatencyMs,
+            isScanning = uiState.scanState.isScanning
+        )
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // ZONE 1: Full-bleed Top Motor Background Hero + Ignition Console
+            item(key = "zone_1_cockpit_console") {
+                SmartCockpitConsoleSurface(
+                    targetIp = formattedIp,
+                    isHotspotReady = uiState.localNetwork.isHotspotActive || uiState.localNetwork.isWifiConnected,
+                    isHotspotActive = uiState.localNetwork.isHotspotActive,
+                    isWebSocketConnected = uiState.isWebSocketConnected,
+                    autoReconnectAttempt = uiState.autoReconnectAttempt,
+                    wsSignalStatus = wsSignalStatus,
+                    motorName = activeMotor?.name ?: "Bikora SmartKey",
+                    brandModel = activeMotor?.brandModel ?: "Smart Keyless",
+                    plateNumber = activeMotor?.plateNumber.orEmpty(),
+                    motorPhotoPath = activeMotor?.photoPath.orEmpty(),
+                    isModuleConnected = uiState.isModuleConnected,
+                    isQuickReconnecting = uiState.isQuickReconnecting,
+                    isAutoReconnecting = uiState.isAutoReconnecting,
+                    isScanning = uiState.scanState.isScanning,
+                    ignitionOn = uiState.ignitionOn,
+                    lockModeAman = uiState.lockModeAman,
+                    autoStartOn = uiState.settings.autoStartEnabled,
+                    remoteFisikOn = uiState.remoteFisikOn,
+                    showAutoStartIndicator = showAutoStart,
+                    showRemoteIndicator = showRemoteFisik,
+                    isStarterPressed = uiState.isStarterPressed,
+                    engineStartedInCycle = uiState.engineStartedInCycle,
+                    safeHoldEnabled = uiState.settings.safeHoldButtonsEnabled,
+                    connectionState = uiState.connectionState,
+                    showStarter = showStarter,
+                    showIgnition = showIgnition,
+                    showModeAman = showModeAman,
+                    smartClickCount = uiState.smartClickCount,
+                    isSmartProcessing = uiState.isSmartProcessing,
+                    onConfigureIpClick = onOpenNetworkScreen,
+                    onCopyIpLongClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Alamat Perangkat", targetIp))
+                        Toast.makeText(context, "Alamat perangkat disalin", Toast.LENGTH_SHORT).show()
+                    },
+                    onRefreshClick = {
+                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
+                        if (uiState.isModuleConnected) {
+                            onRefreshNetwork()
+                            onExecuteAction(MotorAction.STATUS)
+                        } else {
+                            onQuickReconnect()
+                        }
+                    },
+                    onQuickSwitchMotorClick = {
+                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
+                        showMotorPickerSheet = true
+                    },
+                    onToggleGloveMode = {
+                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
+                        onToggleGloveMode()
+                    },
+                    onOpenHotspotSettings = { openAndroidHotspotSettings(context) },
+                    onAutoScan = onAutoScanAndSave,
+                    onStarterPressDown = onStarterPressDown,
+                    onStarterRelease = onStarterRelease,
+                    onToggleIgnition = onToggleIgnition,
+                    onModeAman = { onExecuteAction(MotorAction.MODE_AMAN) },
+                    onModeNormal = { onExecuteAction(MotorAction.MODE_NORMAL) }
+                )
+            }
+
+
+
+            if (uiState.lowBatteryAlertMessage != null) {
+                item(key = "low_battery_safeguard_banner") {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        LowBatterySafeguardBanner(
+                            message = uiState.lowBatteryAlertMessage,
+                            onOpenSeat = { onExecuteAction(MotorAction.SEAT) },
+                            onDismiss = onDismissLowBatteryAlert,
+                            hasSeat = activeMotor?.hasSeatActuator ?: true
+                        )
+                    }
+                }
+            }
+
+            if (uiState.walkAwayAlertMessage != null) {
+                item(key = "walkaway_banner") {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        WalkAwayAlertBanner(
+                            message = uiState.walkAwayAlertMessage,
+                            onDismiss = onDismissWalkAwayAlert
+                        )
+                    }
+                }
+            }
+
+            if (uiState.alarmVibrationAlert != null) {
+                item(key = "vibration_banner") {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        VibrationAlertBanner(
+                            message = uiState.alarmVibrationAlert,
+                            onLockAman = {
+                                onDismissAlarmAlert()
+                                onExecuteAction(MotorAction.MODE_AMAN)
+                            },
+                            onDismiss = onDismissAlarmAlert
+                        )
+                    }
+                }
+            }
+
+            if (!uiState.settings.isSerialConfigured) {
+                item(key = "missing_serial_banner") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(DashboardBannerShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable(onClick = onOpenSerialScreen)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("banner_missing_serial"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Key,
+                            contentDescription = "Atur Kode Perangkat",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Kode Perangkat Belum Diatur",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "Ketuk untuk memasukkan Kode Perangkat motor",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (uiState.warmUpTimer.isRunning) {
+                item(key = "active_warmup_card") {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        ActiveWarmUpCard(
+                            warmUpState = uiState.warmUpTimer,
+                            onExtendWarmUp = onExtendWarmUp,
+                            onStopAndKill = onStopWarmUpAndKill,
+                            onCancelKeepRunning = onCancelWarmUpKeepRunning
+                        )
+                    }
+                }
+            }
+
+            // ZONE 2: Permanent 4x2 Module Icon Grid + App Utilities + Offline Voice
+            item(key = "zone_2_unified_dock") {
+                val isDark = isCockpitDarkTheme()
+                val primaryAccent = MaterialTheme.colorScheme.primary
+                val secondaryAccent = MaterialTheme.colorScheme.secondary
+                val emeraldAccent = if (isDark) StatusOnline else StatusOnlineLight
+                val skyAccent = if (isDark) StatusInfo else StatusInfoLight
+
+                val atMaxRange = uiState.rssiThresholdDbm <= com.example.viewmodel.WifiMotorViewModel.MIN_RSSI_THRESHOLD_DBM
+                val atMinRange = uiState.rssiThresholdDbm >= com.example.viewmodel.WifiMotorViewModel.MAX_RSSI_THRESHOLD_DBM
+                val hardwareReady = uiState.isModuleConnected
+                val seatPulseNonce = if (uiState.lastTriggeredActionId == "seat") uiState.lastTriggeredActionNonce else 0L
+                val jarakPlusPulseNonce = if (uiState.lastTriggeredActionId == "jarak_plus") uiState.lastTriggeredActionNonce else 0L
+                val jarakMinPulseNonce = if (uiState.lastTriggeredActionId == "jarak_min") uiState.lastTriggeredActionNonce else 0L
+                val findMotorPulseNonce = if (uiState.lastTriggeredActionId == "find_motor") uiState.lastTriggeredActionNonce else 0L
+                val wemosPermanentIcons = remember(
+                    showSeat,
+                    atMaxRange,
+                    atMinRange,
+                    hardwareReady,
+                    uiState.settings.safeHoldButtonsEnabled,
+                    uiState.settings.autoStartEnabled,
+                    uiState.settings.silenceMode,
+                    uiState.remoteFisikOn,
+                    seatPulseNonce,
+                    jarakPlusPulseNonce,
+                    jarakMinPulseNonce,
+                    findMotorPulseNonce,
+                    primaryAccent,
+                    secondaryAccent,
+                    skyAccent,
+                    onExecuteAction,
+                    onToggleAutoStart,
+                    onToggleSilence,
+                    onToggleRemoteFisik
+                ) {
+                    buildList {
+                        if (showSeat) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "seat",
+                                    label = "Buka Jok",
+                                    contentDescription = "Buka Jok",
+                                    icon = Icons.Filled.Key,
+                                    iconRes = R.drawable.ic_motor_seat,
+                                    isActive = false,
+                                    isToggle = false,
+                                    requireHold = uiState.settings.safeHoldButtonsEnabled,
+                                    isHardwareReady = hardwareReady,
+                                    pulseNonce = if (uiState.lastTriggeredActionId == "seat") uiState.lastTriggeredActionNonce else 0L,
+                                    accentColor = secondaryAccent,
+                                    testTag = "btn_seat",
+                                    onClick = { onExecuteAction(MotorAction.SEAT) }
+                                )
+                            )
+                        }
+                        if (showAutoStart) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "auto_start",
+                                    label = "Auto Start",
+                                    contentDescription = if (uiState.settings.autoStartEnabled) "Auto Start Aktif" else "Auto Start Mati",
+                                    icon = Icons.Filled.AutoMode,
+                                    isActive = uiState.settings.autoStartEnabled,
+                                    isHardwareReady = hardwareReady,
+                                    accentColor = primaryAccent,
+                                    testTag = "btn_autostart",
+                                    onClick = onToggleAutoStart
+                                )
+                            )
+                        }
+                        if (showSilence) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "silence",
+                                    label = if (uiState.settings.silenceMode) "Senyap" else "Bunyi",
+                                    contentDescription = if (uiState.settings.silenceMode) "Mode Senyap Aktif" else "Mode Bunyi Aktif",
+                                    icon = if (uiState.settings.silenceMode) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                    isActive = uiState.settings.silenceMode,
+                                    isHardwareReady = hardwareReady,
+                                    accentColor = secondaryAccent,
+                                    testTag = "btn_silence",
+                                    onClick = onToggleSilence
+                                )
+                            )
+                        }
+                        if (showRemoteFisik) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "remote_fisik",
+                                    label = "Remote",
+                                    contentDescription = if (uiState.remoteFisikOn) "Remote Fisik Aktif" else "Remote Fisik Mati",
+                                    icon = Icons.Filled.SettingsRemote,
+                                    isActive = uiState.remoteFisikOn,
+                                    isHardwareReady = hardwareReady,
+                                    accentColor = secondaryAccent,
+                                    testTag = "btn_remote_fisik",
+                                    onClick = onToggleRemoteFisik
+                                )
+                            )
+                        }
+                        if (showJarakPlus) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "jarak_plus",
+                                    label = "Jarak +",
+                                    contentDescription = if (atMaxRange) "Jarak Deteksi Sudah Maksimal" else "Tambah Sensitivitas Jarak",
+                                    icon = Icons.Filled.Radar,
+                                    iconRes = R.drawable.ic_range_plus,
+                                    isActive = false,
+                                    isEnabled = true,
+                                    isToggle = false,
+                                    isHardwareReady = hardwareReady,
+                                    statusBadge = if (atMaxRange) "MAX" else null,
+                                    pulseNonce = if (uiState.lastTriggeredActionId == "jarak_plus") uiState.lastTriggeredActionNonce else 0L,
+                                    accentColor = skyAccent,
+                                    testTag = "btn_jarak_plus",
+                                    onClick = { onExecuteAction(MotorAction.JARAK_PLUS) }
+                                )
+                            )
+                        }
+                        if (showJarakMin) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "jarak_min",
+                                    label = "Jarak −",
+                                    contentDescription = if (atMinRange) "Jarak Deteksi Sudah Minimal" else "Kurangi Sensitivitas Jarak",
+                                    icon = Icons.Filled.Radar,
+                                    iconRes = R.drawable.ic_range_minus,
+                                    isActive = false,
+                                    isEnabled = true,
+                                    isToggle = false,
+                                    isHardwareReady = hardwareReady,
+                                    statusBadge = if (atMinRange) "MIN" else null,
+                                    pulseNonce = if (uiState.lastTriggeredActionId == "jarak_min") uiState.lastTriggeredActionNonce else 0L,
+                                    accentColor = skyAccent,
+                                    testTag = "btn_jarak_min",
+                                    onClick = { onExecuteAction(MotorAction.JARAK_MIN) }
+                                )
+                            )
+                        }
+                        if (showSleep) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "sleep",
+                                    label = "Hemat",
+                                    contentDescription = "Mode Hemat Daya Aki",
+                                    icon = Icons.Filled.BatterySaver,
+                                    isActive = false,
+                                    isToggle = false,
+                                    isHardwareReady = hardwareReady,
+                                    accentColor = primaryAccent,
+                                    testTag = "btn_sleep_mode",
+                                    onClick = {
+                                        if (!acceptDockUiTap()) return@CompactDockIconItem
+                                        showSleepDialog = true
+                                    }
+                                )
+                            )
+                        }
+                        if (showFindMotor) {
+                            add(
+                                CompactDockIconItem(
+                                    id = "find_motor",
+                                    label = "Cari Motor",
+                                    contentDescription = "Bunyikan Penanda Cari Motor",
+                                    icon = Icons.Filled.NotificationsActive,
+                                    iconRes = R.drawable.ic_find_motor,
+                                    isActive = false,
+                                    isToggle = false,
+                                    isHardwareReady = hardwareReady,
+                                    pulseNonce = if (uiState.lastTriggeredActionId == "find_motor") uiState.lastTriggeredActionNonce else 0L,
+                                    accentColor = skyAccent,
+                                    testTag = "btn_find_motor",
+                                    onClick = { onExecuteAction(MotorAction.FIND_MOTOR) }
+                                )
+                            )
+                        }
+                    }
+                }
+                val warmUpIsRunning = uiState.warmUpTimer.isRunning
+                val warmUpLabel = if (warmUpIsRunning) uiState.warmUpTimer.formattedRemaining else "Pemanas"
+                val floatingRunning = uiState.settings.floatingServiceRunning
+                val hasSavedParking = uiState.settings.lastParkingSpot != null
+                val appUtilityIcons = remember(
+                    warmUpIsRunning,
+                    warmUpLabel,
+                    floatingRunning,
+                    hasSavedParking,
+                    primaryAccent,
+                    skyAccent,
+                    emeraldAccent,
+                    onToggleFloating
+                ) {
+                    listOf(
+                        CompactDockIconItem(
+                            id = "warmup",
+                            label = warmUpLabel,
+                            contentDescription = "Timer Pemanas Mesin",
+                            icon = if (warmUpIsRunning) Icons.Filled.Timer else Icons.Filled.LocalFireDepartment,
+                            isActive = warmUpIsRunning,
+                            accentColor = primaryAccent,
+                            testTag = "btn_open_warmup_sheet",
+                            onClick = {
+                                if (!acceptDockUiTap()) return@CompactDockIconItem
+                                showWarmUpSheet = true
+                            }
+                        ),
+                        CompactDockIconItem(
+                            id = "quick_parking",
+                            label = if (hasSavedParking) "Parkir ✓" else "Parkir GPS",
+                            contentDescription = "Simpan atau Cari Lokasi Parkir GPS",
+                            icon = Icons.Filled.LocationOn,
+                            isActive = hasSavedParking,
+                            accentColor = skyAccent,
+                            testTag = "btn_quick_parking_sheet",
+                            onClick = {
+                                if (!acceptDockUiTap()) return@CompactDockIconItem
+                                showParkingSheet = true
+                            }
+                        ),
+                        CompactDockIconItem(
+                            id = "floating",
+                            label = "Melayang",
+                            contentDescription = "Tombol Melayang",
+                            icon = Icons.Filled.PictureInPictureAlt,
+                            isActive = floatingRunning,
+                            accentColor = emeraldAccent,
+                            testTag = "btn_floating_toggle",
+                            onClick = {
+                                if (!acceptDockUiTap()) return@CompactDockIconItem
+                                onToggleFloating()
+                            }
+                        )
+                    )
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = DashboardDockCardShape,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        DynamicEspSection(
+                            config = uiState.espHandshakeConfig,
+                            wemosSecondaryIcons = wemosPermanentIcons,
+                            appUtilityIcons = appUtilityIcons,
+                            rssiThresholdDbm = uiState.rssiThresholdDbm,
+                            liveRssiDbm = uiState.moduleRssi,
+                            autoStartEnabled = uiState.settings.autoStartEnabled,
+                            isModuleConnected = uiState.isModuleConnected,
+                            onToggleSwitch = onToggleDynamicSwitch,
+                            onPreviewSlider = onPreviewDynamicSlider,
+                            onCommitSlider = onCommitDynamicSlider
+                        )
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+                        )
+
+                        SmartVoiceAssistantBanner(
+                            smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
+                            volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
+                            onLaunchMic = onLaunchVoiceCommand
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showMotorPickerSheet) {
+        QuickMotorPickerSheet(
+            motors = uiState.motors,
+            globalSerialFallback = uiState.settings.deviceSerial,
+            onSelectMotor = onSelectMotor,
+            onManageMotors = onOpenMotorsScreen,
+            onDismiss = { showMotorPickerSheet = false }
+        )
+    }
+
+    if (showWarmUpSheet) {
+        WarmUpDurationSheet(
+            motorName = activeMotor?.name ?: "Bikora SmartKey",
+            onStartWarmUp = onStartWarmUp,
+            onDismiss = { showWarmUpSheet = false }
+        )
+    }
+
+    if (showParkingSheet) {
+        QuickParkingSheet(
+            parkingSpot = uiState.settings.lastParkingSpot,
+            hasLocationPermission = hasLocationPermission,
+            isCapturingParking = uiState.isCapturingParking,
+            parkingCaptureStatus = uiState.parkingCaptureStatus,
+            onCaptureParkingSpot = onCaptureParkingSpot,
+            onUpdateParkingNote = onUpdateParkingNote,
+            onClearParkingSpot = onClearParkingSpot,
+            onDismiss = { showParkingSheet = false }
+        )
+    }
+
+    if (showSleepDialog || uiState.pendingVoiceSleepConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                showSleepDialog = false
+                onDismissVoiceSleep()
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Aktifkan Mode Hemat Daya?",
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            text = {
+                Text(
+                    text = "Perangkat otomatis mengunci Mode Aman, memberi 3x bunyi pendek, lalu mematikan koneksi WiFi untuk menghemat aki (juga aktif otomatis setelah 24 jam parkir atau dengan menahan Tombol 1 Remote Fisik selama 2–3 detik).\n\n" +
+                        "• Tekan biasa Tombol 1 (Kunci), Tombol 2 (Buka), Tombol 3 (Cari Motor), Tombol 4 (Start/Stop), dan kunci kontak fisik tetap berfungsi normal.\n" +
+                        "• Untuk menyalakan koneksi HP kembali: tahan Tombol 2 Remote Fisik selama 2–3 detik hingga terdengar 1x bunyi panjang.",
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val confirmFromVoice = uiState.pendingVoiceSleepConfirmation && !showSleepDialog
+                        showSleepDialog = false
+                        if (confirmFromVoice) {
+                            onConfirmVoiceSleep()
+                        } else {
+                            onDismissVoiceSleep()
+                            onExecuteAction(MotorAction.SLEEP)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_confirm_sleep")
+                ) {
+                    Text("Aktifkan Hemat Daya")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showSleepDialog = false
+                        onDismissVoiceSleep()
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    val pendingShutdown = uiState.pendingVoiceShutdownConfirmation
+    if (pendingShutdown != null) {
+        val warningTint = if (isCockpitDarkTheme()) StatusWarning else StatusWarningLight
+        AlertDialog(
+            onDismissRequest = onDismissVoiceShutdown,
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.WarningAmber,
+                    contentDescription = "Peringatan matikan mesin lewat suara",
+                    tint = warningTint
+                )
+            },
+            title = {
+                Text(
+                    text = "Konfirmasi Matikan Mesin",
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            text = {
+                Text(
+                    text = "Kontak motor masih menyala.\n\nPerintah suara: \"${pendingShutdown.spokenText}\"\nAksi: ${pendingShutdown.label}\n\nYakin ingin mematikan mesin sekarang? Ketuk tombol atau ucapkan \"Ya\" / \"Batal\".",
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmVoiceShutdown,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_confirm_voice_shutdown")
+                ) {
+                    Text("Ya, Matikan")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismissVoiceShutdown,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_cancel_voice_shutdown")
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+
+}
+

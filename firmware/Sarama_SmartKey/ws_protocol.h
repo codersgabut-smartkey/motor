@@ -1,0 +1,387 @@
+#pragma once
+
+// ============================================================================
+// STATUS 5-BIT, AUTENTIKASI SERIAL LOCK, HANDSHAKE JSON & WEBSOCKET
+// ============================================================================
+
+void formatStatusCode5Bit(char outBuf[6]) {
+  outBuf[0] = (kontakOn          ? '1' : '0'); // Bit 0: Kontak
+  outBuf[1] = (cfg.modeAman      ? '1' : '0'); // Bit 1: Mode Aman
+  outBuf[2] = '0';                             // Bit 2: Reserved (alert tamper dikirim via code="2")
+  outBuf[3] = (cfg.remoteFisikOn ? '1' : '0'); // Bit 3: Remote Fisik
+  outBuf[4] = (cfg.autoStartOn   ? '1' : '0'); // Bit 4: Auto Start
+  outBuf[5] = '\0';
+}
+
+String buildStatusCode5Bit() {
+  char codeBuf[6];
+  formatStatusCode5Bit(codeBuf);
+  return String(codeBuf);
+}
+
+size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
+  char codeBuf[6];
+  if (alarmTriggered) {
+    codeBuf[0] = '2';
+    codeBuf[1] = '\0';
+  } else {
+    formatStatusCode5Bit(codeBuf);
+  }
+  const int rssiVal = (WiFi.status() == WL_CONNECTED)
+    ? ((cfg.autoStartOn && autoRssiInit) ? roundRssiFloat(autoRssiFiltered) : WiFi.RSSI())
+    : 0;
+  const bool hasAck = (ackId != nullptr && ackId[0] != '\0');
+  int written;
+  if (hasAck) {
+    written = snprintf_P(
+      outBuf,
+      outSize,
+      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s,\"ackId\":\"%s\"}"),
+      DEVICE_NAME,
+      codeBuf,
+      alarmTriggered ? "true" : "false",
+      kontakOn ? "true" : "false",
+      (kontakOn && engineStartedInCycle) ? "true" : "false",
+      cfg.modeAman ? "true" : "false",
+      cfg.remoteFisikOn ? "true" : "false",
+      cfg.autoStartOn ? "true" : "false",
+      cfg.silentMode ? "true" : "false",
+      rssiVal,
+      (int)cfg.rssiThreshold,
+      (unsigned int)cfg.starterCrankMs,
+      (unsigned int)cfg.fuelPumpDelayMs,
+      lastAutoEvent,
+      (unsigned long)autoEventSeq,
+      (int)starterClickCount,
+      (starterClickCount > 0) ? "true" : "false",
+      ackId
+    );
+  } else {
+    written = snprintf_P(
+      outBuf,
+      outSize,
+      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s}"),
+      DEVICE_NAME,
+      codeBuf,
+      alarmTriggered ? "true" : "false",
+      kontakOn ? "true" : "false",
+      (kontakOn && engineStartedInCycle) ? "true" : "false",
+      cfg.modeAman ? "true" : "false",
+      cfg.remoteFisikOn ? "true" : "false",
+      cfg.autoStartOn ? "true" : "false",
+      cfg.silentMode ? "true" : "false",
+      rssiVal,
+      (int)cfg.rssiThreshold,
+      (unsigned int)cfg.starterCrankMs,
+      (unsigned int)cfg.fuelPumpDelayMs,
+      lastAutoEvent,
+      (unsigned long)autoEventSeq,
+      (int)starterClickCount,
+      (starterClickCount > 0) ? "true" : "false"
+    );
+  }
+  if (written <= 0) {
+    if (outSize > 0) outBuf[0] = '\0';
+    return 0;
+  }
+  return ((size_t)written >= outSize) ? (outSize - 1) : (size_t)written;
+}
+
+bool isAuthLocked(unsigned long now) {
+  if (authLockedUntilMs == 0) return false;
+  if ((long)(now - authLockedUntilMs) >= 0) {
+    authLockedUntilMs = 0;
+    authFailCount = 0;
+    return false;
+  }
+  return true;
+}
+
+void recordAuthFailure(unsigned long now) {
+  if (authFailCount < 255) {
+    authFailCount++;
+  }
+  if (authFailCount >= AUTH_MAX_FAILS) {
+    authLockedUntilMs = now + AUTH_LOCKOUT_MS;
+    Serial.println(F("[AUTH] Terlalu banyak percobaan Serial salah — akses dikunci sementara 20 detik."));
+  }
+}
+
+void resetAuthFailures() {
+  authFailCount = 0;
+  authLockedUntilMs = 0;
+}
+
+bool checkHttpAuthAllowed() {
+  unsigned long now = millis();
+  if (isAuthLocked(now)) {
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(429, F("text/plain"), F("Terlalu banyak percobaan Serial salah. Tunggu 20 detik."));
+    return false;
+  }
+  resetAuthFailures();
+  return true;
+}
+
+String buildHandshakeJson() {
+  char portBuf[8];
+  snprintf(portBuf, sizeof(portBuf), "%u", (unsigned int)WS_PORT);
+
+  String json;
+  json.reserve(400);
+  json += F("{\"signal\":\"handshake\",\"device\":\"");
+  json += DEVICE_NAME;
+  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.3.0-sarama-ota\",\"wsAck\":true,\"requireSerial\":");
+  json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
+  json += F(",\"provisioned\":");
+  json += (cfg.wifiProvisioned ? F("true") : F("false"));
+  json += F(",\"setupMode\":");
+  json += (inSetupApMode ? F("true") : F("false"));
+  json += F(",\"wsPort\":");
+  json += portBuf;
+  json += F(",\"capabilities\":{\"ignition\":true,\"starter\":true,\"seat\":true,\"alarm\":false,\"autoStart\":true,\"sleep\":true,\"silence\":true,\"remoteFisik\":true,\"findMotor\":true,\"ota\":true},\"features\":[]}");
+  return json;
+}
+
+void broadcastWsStatus() {
+  if (wsServerRunning) {
+    bool hasVerifiedClient = false;
+    for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+      if (wsClientVerified[i]) {
+        hasVerifiedClient = true;
+        break;
+      }
+    }
+    if (hasVerifiedClient) {
+      static char wsBroadcastBuf[448];
+      size_t payloadLen = formatWsStatusJson(wsBroadcastBuf, sizeof(wsBroadcastBuf), nullptr);
+      if (payloadLen > 0) {
+        for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+          if (wsClientVerified[i]) {
+            webSocket.sendTXT(i, (const char*)wsBroadcastBuf, payloadLen);
+          }
+        }
+        lastTelemetryPushMs = millis();
+        yield(); // Langsung dorong paket TCP WebSocket ke WiFi tanpa jeda
+      }
+    }
+  }
+  updateBeepTimer(millis());
+}
+
+void sendWsStatusTo(uint8_t num, const String& ackId) {
+  if (!wsServerRunning || num >= WEBSOCKETS_SERVER_CLIENT_MAX || !wsClientVerified[num]) return;
+  static char wsReplyBuf[448];
+  size_t payloadLen = formatWsStatusJson(wsReplyBuf, sizeof(wsReplyBuf), ackId.length() > 0 ? ackId.c_str() : nullptr);
+  if (payloadLen > 0) {
+    webSocket.sendTXT(num, (const char*)wsReplyBuf, payloadLen);
+  }
+}
+
+bool startsWithIgnoreCase(const String& text, const String& prefix) {
+  if (text.length() < prefix.length()) return false;
+  for (size_t i = 0; i < prefix.length(); i++) {
+    char a = text[i];
+    char b = prefix[i];
+    if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+    if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+    if (a != b) return false;
+  }
+  return true;
+}
+
+bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSocket) {
+  unsigned long now = millis();
+  if (isAuthLocked(now)) {
+    if (fromWebSocket) {
+      String errPayload = F("{\"type\":\"error\",\"code\":\"RATE_LIMITED\",\"message\":\"Terlalu banyak percobaan Serial salah. Tunggu 20 detik.\"}");
+      webSocket.sendTXT(wsClientNum, errPayload);
+      if (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) wsClientVerified[wsClientNum] = false;
+      webSocket.disconnect(wsClientNum);
+    }
+    return false;
+  }
+
+  cmd.trim();
+  while (cmd.startsWith("/")) cmd.remove(0, 1);
+  cmd.replace("%20", " ");
+
+  const char* serialActive = activeSerialPrefix();
+  if (REQUIRE_SERIAL_LOCK && strlen(serialActive) > 0) {
+    String prefix = String(serialActive);
+    if (!startsWithIgnoreCase(cmd, prefix)) {
+      recordAuthFailure(now);
+      if (fromWebSocket) {
+        if (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) wsClientVerified[wsClientNum] = false;
+        String errPayload = F("{\"type\":\"error\",\"code\":\"UNAUTHORIZED\",\"message\":\"Serial Number modul wajib valid.\"}");
+        webSocket.sendTXT(wsClientNum, errPayload);
+        webSocket.disconnect(wsClientNum);
+      }
+      return false;
+    }
+    cmd.remove(0, prefix.length());
+    while (cmd.startsWith(":") || cmd.startsWith("/")) {
+      cmd.remove(0, 1);
+    }
+    cmd.trim();
+  }
+
+  String ackId = "";
+  int sepIdx = cmd.indexOf('|');
+  if (sepIdx >= 0) {
+    ackId = cmd.substring(sepIdx + 1);
+    ackId.trim();
+    if (ackId.length() > 16) ackId = ackId.substring(0, 16);
+    cmd = cmd.substring(0, sepIdx);
+    cmd.trim();
+  }
+
+  resetAuthFailures();
+  if (fromWebSocket && wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) {
+    wsClientVerified[wsClientNum] = true;
+  }
+  lastConnectedActivityMs = now;
+
+  if (cmd.length() == 0 || cmd.equalsIgnoreCase("status") || cmd.equalsIgnoreCase("ping")) {
+    if (fromWebSocket) sendWsStatusTo(wsClientNum, ackId);
+    return true;
+  }
+  if (cmd.equalsIgnoreCase("handshake") || cmd.equalsIgnoreCase("capabilities")) {
+    if (fromWebSocket) {
+      String hs = buildHandshakeJson();
+      webSocket.sendTXT(wsClientNum, hs);
+    }
+    return true;
+  }
+
+  bool handled = true;
+  if      (cmd.equalsIgnoreCase("s1on") || cmd.equalsIgnoreCase("kontak hidup"))                              { actionKontakOn(); }
+  else if (cmd.equalsIgnoreCase("s1off") || cmd.equalsIgnoreCase("kontak mati") || cmd.equalsIgnoreCase("motor mati")) { actionKontakOff(); }
+  else if (cmd.equalsIgnoreCase("s3on"))                                                                     { actionStarterPress(); }
+  else if (cmd.equalsIgnoreCase("s3off"))                                                                    { actionStarterRelease(); }
+  else if (cmd.equalsIgnoreCase("langsung hidup") || cmd.equalsIgnoreCase("mesin hidup"))                    { actionLangsungHidup(); }
+  else if (cmd.equalsIgnoreCase("mode aman") || cmd.equalsIgnoreCase("aman"))                                { actionModeAman(); }
+  else if (cmd.equalsIgnoreCase("mode normal") || cmd.equalsIgnoreCase("normal"))                            { actionModeNormal(); }
+  else if (cmd.equalsIgnoreCase("jok"))                                                                      { actionBukaJok(); }
+  else if (cmd.equalsIgnoreCase("autoon"))                                                                   { actionAutoStartOn(); }
+  else if (cmd.equalsIgnoreCase("autooff"))                                                                  { actionAutoStartOff(); }
+  else if (cmd.equalsIgnoreCase("bunyi") || cmd.equalsIgnoreCase("sound"))                                   { actionModeBunyi(); }
+  else if (cmd.equalsIgnoreCase("senyap") || cmd.equalsIgnoreCase("soundoff"))                               { actionModeSenyap(); }
+  else if (cmd.equalsIgnoreCase("remotOn"))                                                                  { actionRemotOn(); }
+  else if (cmd.equalsIgnoreCase("remotOff"))                                                                 { actionRemotOff(); }
+  else if (cmd.equalsIgnoreCase("jarakplus"))                                                                { actionJarakPlus(); }
+  else if (cmd.equalsIgnoreCase("jarakmin"))                                                                 { actionJarakMin(); }
+  else if (cmd.equalsIgnoreCase("cari") || cmd.equalsIgnoreCase("cari motor") || cmd.equalsIgnoreCase("find")){ actionCariMotor(); }
+  else if (startsWithIgnoreCase(cmd, "startercal ")) {
+    String args = cmd.substring(11);
+    args.trim();
+    int sep = args.indexOf(' ');
+    if (sep < 0) sep = args.indexOf(',');
+    if (sep > 0) {
+      int crankVal = args.substring(0, sep).toInt();
+      int pumpVal  = args.substring(sep + 1).toInt();
+      actionSetStarterCalibration(
+        (uint16_t)constrain(crankVal, (int)STARTER_CRANK_MIN_MS, (int)STARTER_CRANK_MAX_MS),
+        (uint16_t)constrain(pumpVal, (int)FUEL_PUMP_MIN_MS, (int)FUEL_PUMP_MAX_MS)
+      );
+    } else {
+      handled = false;
+    }
+  }
+  else if (cmd.equalsIgnoreCase("sleep")) {
+    if (!cfg.modeAman) {
+      cfg.modeAman = true;
+      saveConfig();
+    }
+    flushConfigNow();
+    allRelaysOffSafe();
+    if (fromWebSocket) sendWsStatusTo(wsClientNum, ackId);
+    enterPowerSaveSleep();
+    return true;
+  } else {
+    handled = false;
+  }
+
+  if (handled) {
+    if (fromWebSocket && ackId.length() > 0) {
+      sendWsStatusTo(wsClientNum, ackId);
+    }
+    return true;
+  }
+
+  if (fromWebSocket) {
+    String errPayload = F("{\"type\":\"error\",\"code\":\"UNKNOWN_CMD\",\"message\":\"Perintah tidak dikenal\"}");
+    webSocket.sendTXT(wsClientNum, errPayload);
+  }
+  return false;
+}
+
+void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
+  switch (type) {
+    case WStype_CONNECTED:
+      lastConnectedActivityMs = millis();
+      if (num < WEBSOCKETS_SERVER_CLIENT_MAX) {
+        // Wajib terverifikasi Serial terlebih dahulu sebelum menerima status/kontrol WebSocket
+        wsClientVerified[num] = !REQUIRE_SERIAL_LOCK;
+        wsClientConnectedMs[num] = millis();
+      }
+      if (!REQUIRE_SERIAL_LOCK) {
+        sendWsStatusTo(num);
+      }
+      break;
+    case WStype_DISCONNECTED:
+      if (num < WEBSOCKETS_SERVER_CLIENT_MAX) {
+        wsClientVerified[num] = false;
+        wsClientConnectedMs[num] = 0;
+      }
+      break;
+    case WStype_TEXT: {
+      String msg;
+      msg.reserve(length + 1);
+      for (size_t i = 0; i < length; i++) {
+        msg += (char)payload[i];
+      }
+      executeModuleCommandToken(msg, num, true);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void startWebSocketService() {
+  if (!wsServerRunning) {
+    webSocket.begin();
+    webSocket.onEvent(onWebSocketEvent);
+    webSocket.enableHeartbeat(25000, 6000, 3);
+    wsServerRunning = true;
+  }
+}
+
+void updatePeriodicWsTelemetry(unsigned long now) {
+  if (!wsServerRunning) return;
+
+  // Putus klien WebSocket yang gagal/tidak memverifikasi Serial dalam 4 detik
+  for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+    if (!wsClientVerified[i] && wsClientConnectedMs[i] > 0 &&
+        (elapsedSince(now, wsClientConnectedMs[i]) >= WS_AUTH_TIMEOUT_MS)) {
+      wsClientConnectedMs[i] = 0;
+      String errPayload = F("{\"type\":\"error\",\"code\":\"UNAUTHORIZED\",\"message\":\"Timeout verifikasi Serial.\"}");
+      webSocket.sendTXT(i, errPayload);
+      webSocket.disconnect(i);
+    }
+  }
+
+  if (inSetupApMode || WiFi.status() != WL_CONNECTED) return;
+  if (webSocket.connectedClients() == 0) return;
+
+  int currentRssi = (cfg.autoStartOn && autoRssiInit) ? roundRssiFloat(autoRssiFiltered) : WiFi.RSSI();
+  bool timerDue = (elapsedSince(now, lastTelemetryPushMs) >= WS_TELEMETRY_PUSH_MS);
+  bool deltaSignificant = (elapsedSince(now, lastTelemetryPushMs) >= WS_TELEMETRY_MIN_GAP_MS) &&
+                          (abs(currentRssi - lastPushedRssi) >= 2);
+  if (timerDue || deltaSignificant) {
+    lastTelemetryPushMs = now;
+    lastPushedRssi = currentRssi;
+    broadcastWsStatus();
+  }
+}

@@ -1,0 +1,271 @@
+package com.example.viewmodel
+
+import androidx.compose.runtime.Immutable
+import com.example.data.AppSettings
+import com.example.data.MotorAction
+import com.example.data.MotorEntity
+import com.example.network.DiscoveredHost
+import com.example.network.EspHandshakeConfig
+import com.example.network.LocalNetworkSnapshot
+import com.example.network.ProvisioningApInfo
+import com.example.network.RfRemoteStateSnapshot
+import com.example.service.DiscoveryServiceState
+import com.example.voice.VoiceAppAction
+
+@Immutable
+sealed class ConnectionBannerState {
+    data object Idle : ConnectionBannerState()
+    data class Sending(val label: String) : ConnectionBannerState()
+    data class Online(val message: String, val latencyMs: Long) : ConnectionBannerState()
+    data class Offline(val message: String) : ConnectionBannerState()
+}
+
+@Immutable
+data class CommandFeedbackToast(
+    val message: String,
+    val isError: Boolean = false,
+    val showScanAction: Boolean = false,
+    val nonce: Long = 0L
+)
+
+@Immutable
+data class ConnectionStatusToast(
+    val isConnected: Boolean,
+    val motorName: String = "",
+    val ipAddress: String = "",
+    val nonce: Long = 0L
+)
+
+internal fun resolveConnectionToastTransition(
+    wasConnected: Boolean,
+    isNowConnected: Boolean,
+    isInitialEmission: Boolean,
+    suppressDisconnect: Boolean,
+    motorName: String,
+    ipAddress: String,
+    nextNonce: () -> Long
+): ConnectionStatusToast? {
+    if (isInitialEmission) {
+        return if (isNowConnected) {
+            ConnectionStatusToast(
+                isConnected = true,
+                motorName = motorName,
+                ipAddress = ipAddress,
+                nonce = nextNonce()
+            )
+        } else {
+            null
+        }
+    }
+    if (isNowConnected && !wasConnected) {
+        return ConnectionStatusToast(
+            isConnected = true,
+            motorName = motorName,
+            ipAddress = ipAddress,
+            nonce = nextNonce()
+        )
+    }
+    if (!isNowConnected && wasConnected && !suppressDisconnect) {
+        return ConnectionStatusToast(
+            isConnected = false,
+            motorName = motorName,
+            ipAddress = ipAddress,
+            nonce = nextNonce()
+        )
+    }
+    return null
+}
+
+@Immutable
+data class ScanUiState(
+    val isScanning: Boolean = false,
+    val scannedCount: Int = 0,
+    val totalCount: Int = 254,
+    val subnetLabel: String = "192.168.43.1–254",
+    val discoveredHosts: List<DiscoveredHost> = emptyList(),
+    val statusNote: String? = null,
+    val autoSavedIp: String? = null
+)
+
+@Immutable
+data class WarmUpTimerState(
+    val isRunning: Boolean = false,
+    val totalSeconds: Int = 180,
+    val remainingSeconds: Int = 0,
+    val motorName: String = ""
+) {
+    val progress: Float
+        get() = if (totalSeconds <= 0) 0f else ((totalSeconds - remainingSeconds).toFloat() / totalSeconds).coerceIn(0f, 1f)
+
+    val formattedRemaining: String
+        get() {
+            val mins = remainingSeconds / 60
+            val secs = remainingSeconds % 60
+            return "%02d:%02d".format(mins, secs)
+        }
+}
+
+@Immutable
+data class PendingVoiceShutdownConfirmation(
+    val spokenText: String,
+    val actions: List<MotorAction>,
+    val cancelWarmUp: Boolean = false,
+    val label: String
+)
+
+@Immutable
+data class OtaUpdateUiState(
+    val isUploading: Boolean = false,
+    val progress: Float = 0f,
+    val selectedFileName: String = "",
+    val statusMessage: String? = null,
+    val isError: Boolean = false,
+    val succeeded: Boolean = false
+)
+
+@Immutable
+data class RfPairingUiState(
+    val isLoading: Boolean = false,
+    val snapshot: RfRemoteStateSnapshot = RfRemoteStateSnapshot(),
+    val statusMessage: String? = null,
+    val isError: Boolean = false
+)
+
+@Immutable
+data class StarterCalibrationUiState(
+    val isSaving: Boolean = false,
+    val statusMessage: String? = null,
+    val isError: Boolean = false,
+    val savedSuccess: Boolean = false
+)
+
+@Immutable
+data class HotspotProvisionUiState(
+    val isCheckingSetupAp: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val setupApDetected: Boolean = false,
+    val detectedApInfo: ProvisioningApInfo? = null,
+    val statusMessage: String? = null,
+    val isError: Boolean = false,
+    val completedProvision: Boolean = false
+)
+
+@Immutable
+data class WifiMotorUiState(
+    val motors: List<MotorEntity> = emptyList(),
+    val selectedMotor: MotorEntity? = null,
+    val settings: AppSettings = AppSettings(),
+    val hasLoadedSettings: Boolean = false,
+    val lastCommandLatencyMs: Long? = null,
+    val localNetwork: LocalNetworkSnapshot = LocalNetworkSnapshot(
+        isWifiConnected = false,
+        isHotspotActive = false,
+        deviceIp = null,
+        ownIps = emptySet(),
+        subnetPrefix = null,
+        suggestedGatewayIp = null
+    ),
+    val connectionState: ConnectionBannerState = ConnectionBannerState.Idle,
+    val isModuleConnected: Boolean = false,
+    val isWebSocketConnected: Boolean = false,
+    val moduleRssi: Int? = null,
+    val rssiThresholdDbm: Int = WifiMotorViewModel.DEFAULT_RSSI_THRESHOLD_DBM,
+    val lastTriggeredActionId: String? = null,
+    val lastTriggeredActionNonce: Long = 0L,
+    val ignitionOn: Boolean = false,
+    val lockModeAman: Boolean = false,
+    val hasExtendedRemote: Boolean = false,
+    val remoteFisikOn: Boolean = true,
+    val isStarterPressed: Boolean = false,
+    val smartClickCount: Int = 0,
+    val isSmartProcessing: Boolean = false,
+    val engineStartedInCycle: Boolean = false,
+    val alarmVibrationAlert: String? = null,
+    val walkAwayAlertMessage: String? = null,
+    val lowBatteryAlertMessage: String? = null,
+    val isCapturingParking: Boolean = false,
+    val parkingCaptureStatus: String? = null,
+    val isQuickReconnecting: Boolean = false,
+    val isAutoReconnecting: Boolean = false,
+    val autoReconnectAttempt: Int = 0,
+    val isWebSocketReconnecting: Boolean = false,
+    val wsReconnectAttempt: Int = 0,
+    val pendingVoiceSleepConfirmation: Boolean = false,
+    val pendingVoiceShutdownConfirmation: PendingVoiceShutdownConfirmation? = null,
+    val otaState: OtaUpdateUiState = OtaUpdateUiState(),
+    val rfPairingState: RfPairingUiState = RfPairingUiState(),
+    val starterCalibrationState: StarterCalibrationUiState = StarterCalibrationUiState(),
+    val hotspotProvisionState: HotspotProvisionUiState = HotspotProvisionUiState(),
+    val openWifiProvisioningPrompt: Boolean = false,
+    val warmUpTimer: WarmUpTimerState = WarmUpTimerState(),
+    val pendingTtsAnnouncement: String? = null,
+    val scanState: ScanUiState = ScanUiState(),
+    val isPinUnlocked: Boolean = true,
+    val lockFailedAttempts: Int = 0,
+    val lockoutUntilElapsedMs: Long = 0L,
+    val gloveModeActive: Boolean = false,
+    val espHandshakeConfig: EspHandshakeConfig? = null,
+    val isSyncingHandshake: Boolean = false,
+    val handshakeStatusNote: String? = null,
+    val pendingVoiceAppAction: VoiceAppAction? = null,
+    val commandFeedback: CommandFeedbackToast? = null,
+    val connectionToast: ConnectionStatusToast? = null,
+    val backgroundDiscoveryState: DiscoveryServiceState = DiscoveryServiceState()
+)
+
+internal data class DynamicFeatureOverride(
+    val boolState: Boolean? = null,
+    val currentValue: Float? = null
+)
+
+internal data class TransientState(
+    val localNetwork: LocalNetworkSnapshot = LocalNetworkSnapshot(false, false, null, emptySet(), null, null),
+    val connectionState: ConnectionBannerState = ConnectionBannerState.Idle,
+    val isModuleConnected: Boolean = false,
+    val isWebSocketConnected: Boolean = false,
+    val moduleRssi: Int? = null,
+    val rssiThresholdDbm: Int = WifiMotorViewModel.DEFAULT_RSSI_THRESHOLD_DBM,
+    val lastTriggeredActionId: String? = null,
+    val lastTriggeredActionNonce: Long = 0L,
+    val ignitionOn: Boolean = false,
+    val lockModeAman: Boolean = false,
+    val hasExtendedRemote: Boolean = false,
+    val remoteFisikOn: Boolean = true,
+    val isStarterPressed: Boolean = false,
+    val smartClickCount: Int = 0,
+    val isSmartProcessing: Boolean = false,
+    val engineStartedInCycle: Boolean = false,
+    val alarmVibrationAlert: String? = null,
+    val walkAwayAlertMessage: String? = null,
+    val lowBatteryAlertMessage: String? = null,
+    val isCapturingParking: Boolean = false,
+    val parkingCaptureStatus: String? = null,
+    val isQuickReconnecting: Boolean = false,
+    val isAutoReconnecting: Boolean = false,
+    val autoReconnectAttempt: Int = 0,
+    val isWebSocketReconnecting: Boolean = false,
+    val wsReconnectAttempt: Int = 0,
+    val pendingVoiceSleepConfirmation: Boolean = false,
+    val pendingVoiceShutdownConfirmation: PendingVoiceShutdownConfirmation? = null,
+    val otaState: OtaUpdateUiState = OtaUpdateUiState(),
+    val rfPairingState: RfPairingUiState = RfPairingUiState(),
+    val starterCalibrationState: StarterCalibrationUiState = StarterCalibrationUiState(),
+    val hotspotProvisionState: HotspotProvisionUiState = HotspotProvisionUiState(),
+    val openWifiProvisioningPrompt: Boolean = false,
+    val warmUpTimer: WarmUpTimerState = WarmUpTimerState(),
+    val pendingTtsAnnouncement: String? = null,
+    val scanState: ScanUiState = ScanUiState(),
+    val pinUnlockedSession: Boolean = false,
+    val lockFailedAttempts: Int = 0,
+    val lockoutUntilElapsedMs: Long = 0L,
+    val gloveModeActive: Boolean = false,
+    val isSyncingHandshake: Boolean = false,
+    val handshakeStatusNote: String? = null,
+    val dynamicOverrides: Map<String, DynamicFeatureOverride> = emptyMap(),
+    val optimisticAutoStart: Boolean? = null,
+    val optimisticSilenceMode: Boolean? = null,
+    val lastCommandLatencyMs: Long? = null,
+    val pendingVoiceAppAction: VoiceAppAction? = null,
+    val commandFeedback: CommandFeedbackToast? = null,
+    val connectionToast: ConnectionStatusToast? = null
+)

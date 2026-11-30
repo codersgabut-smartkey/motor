@@ -1,0 +1,1071 @@
+package com.example.viewmodel
+
+import androidx.lifecycle.viewModelScope
+import com.example.data.AppSettings
+import com.example.data.MotorAction
+import com.example.network.DynamicControlType
+import com.example.network.EspHandshakeFetchResult
+import com.example.network.EspHandshakeParser
+import com.example.network.LocalNetworkSnapshot
+import com.example.network.MotorCommandResult
+import com.example.network.MotorWebSocketClient
+import com.example.network.NetworkValidator
+import com.example.network.WsModuleEvent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+private fun rssiSignalTier(rssi: Int): Int = when {
+    rssi >= -63 -> 4
+    rssi >= -75 -> 3
+    rssi >= -84 -> 2
+    else -> 1
+}
+
+private fun stabilizeRssiForUi(currentRssi: Int?, incomingRssi: Int?): Int? {
+    if (incomingRssi == null) return currentRssi
+    if (currentRssi == null) return incomingRssi
+    if (rssiSignalTier(currentRssi) != rssiSignalTier(incomingRssi)) return incomingRssi
+    return if (abs(incomingRssi - currentRssi) >= 4) incomingRssi else currentRssi
+}
+
+internal fun WifiMotorViewModel.syncExternalCommandEvent(
+    action: MotorAction,
+    result: MotorCommandResult.Success
+) {
+    hadActiveConnection = true
+    consecutivePollFailures = 0
+    when (action) {
+        MotorAction.DIRECT_START, MotorAction.ENGINE_START, MotorAction.STARTER_PRESS -> engineStartedInCycle = true
+        MotorAction.IGNITION_OFF, MotorAction.MODE_AMAN, MotorAction.SLEEP -> engineStartedInCycle = false
+        else -> Unit
+    }
+    val parsed = result.parsedStatus
+    if (parsed != null && !parsed.triggerAlertVibration) {
+        if (!parsed.ignitionOn) {
+            engineStartedInCycle = false
+            if (!warmUpAutoShutdownInFlight) {
+                warmUpJob?.cancel()
+                warmUpJob = null
+            }
+        }
+        transientState.update { current ->
+            val nextIgn = if (inFlightIgnitionSeq == 0L) parsed.ignitionOn else current.ignitionOn
+            val nextEng = if (!nextIgn) false else engineStartedInCycle
+            current.copy(
+                isModuleConnected = true,
+                walkAwayAlertMessage = null,
+                alarmVibrationAlert = null,
+                lastCommandLatencyMs = result.latencyMs,
+                ignitionOn = nextIgn,
+                engineStartedInCycle = nextEng,
+                warmUpTimer = if (!nextIgn) WarmUpTimerState() else current.warmUpTimer,
+                pendingVoiceShutdownConfirmation = if (!nextIgn) null else current.pendingVoiceShutdownConfirmation,
+                lockModeAman = if (inFlightLockSeq == 0L) parsed.lockModeAman else current.lockModeAman,
+                hasExtendedRemote = parsed.hasExtendedRemote,
+                remoteFisikOn = if (parsed.hasExtendedRemote && inFlightRemoteSeq == 0L) {
+                    parsed.remoteOn
+                } else {
+                    current.remoteFisikOn
+                }
+            )
+        }
+    } else if (action != MotorAction.STATUS && action != MotorAction.STARTER_RELEASE) {
+        if ((action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN || action == MotorAction.SLEEP) &&
+            !warmUpAutoShutdownInFlight
+        ) {
+            warmUpJob?.cancel()
+            warmUpJob = null
+        }
+        transientState.update { current ->
+            val nextIgn = when (action) {
+                MotorAction.IGNITION_ON, MotorAction.DIRECT_START, MotorAction.ENGINE_START -> true
+                MotorAction.IGNITION_OFF, MotorAction.MODE_AMAN, MotorAction.SLEEP -> false
+                else -> current.ignitionOn
+            }
+            current.copy(
+                isModuleConnected = true,
+                walkAwayAlertMessage = null,
+                alarmVibrationAlert = null,
+                lastCommandLatencyMs = result.latencyMs,
+                ignitionOn = nextIgn,
+                engineStartedInCycle = if (!nextIgn) false else engineStartedInCycle,
+                warmUpTimer = if (!nextIgn) WarmUpTimerState() else current.warmUpTimer,
+                pendingVoiceShutdownConfirmation = if (!nextIgn) null else current.pendingVoiceShutdownConfirmation,
+                lockModeAman = when (action) {
+                    MotorAction.MODE_AMAN -> true
+                    MotorAction.MODE_NORMAL, MotorAction.IGNITION_ON,
+                    MotorAction.DIRECT_START, MotorAction.ENGINE_START -> false
+                    else -> current.lockModeAman
+                },
+                remoteFisikOn = when (action) {
+                    MotorAction.REMOTE_ON -> true
+                    MotorAction.REMOTE_OFF -> false
+                    else -> current.remoteFisikOn
+                }
+            )
+        }
+    }
+}
+
+internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
+    when (event) {
+        is WsModuleEvent.Connected -> {
+            lastWsStatusPushAtMs = System.currentTimeMillis()
+            lastHandledAutoEventSeq = -1L
+            hadActiveConnection = true
+            consecutivePollFailures = 0
+            disconnectVerifyJob?.cancel()
+            stopAutoReconnectLoop()
+            transientState.update { current ->
+                if (current.isModuleConnected &&
+                    current.isWebSocketConnected &&
+                    !current.isWebSocketReconnecting &&
+                    current.wsReconnectAttempt == 0
+                ) {
+                    current
+                } else {
+                    current.copy(
+                        isModuleConnected = true,
+                        isWebSocketConnected = true,
+                        isWebSocketReconnecting = false,
+                        wsReconnectAttempt = 0
+                    )
+                }
+            }
+        }
+        is WsModuleEvent.Reconnecting -> {
+            transientState.update { current ->
+                if (!current.isWebSocketConnected &&
+                    current.isWebSocketReconnecting &&
+                    current.wsReconnectAttempt == event.attempt
+                ) {
+                    current
+                } else {
+                    current.copy(
+                        isWebSocketConnected = false,
+                        isWebSocketReconnecting = true,
+                        wsReconnectAttempt = event.attempt
+                    )
+                }
+            }
+        }
+        is WsModuleEvent.StatusPush -> {
+            lastWsStatusPushAtMs = System.currentTimeMillis()
+            hadActiveConnection = true
+            consecutivePollFailures = 0
+            disconnectVerifyJob?.cancel()
+            stopAutoReconnectLoop()
+            val currentSettings = repository.getSettingsOnce()
+            val motor = repository.getSelectedMotorOnce()
+            val motorName = motor?.name ?: "Bikora SmartKey"
+            val parsed = event.parsedStatus
+
+            if (parsed?.triggerAlertVibration == true) {
+                repository.triggerVibrationAlertNotification(
+                    settings = currentSettings,
+                    motorName = motorName,
+                    ipAddress = event.ip
+                )
+            }
+
+            if (parsed != null && !parsed.triggerAlertVibration) {
+                if (!parsed.ignitionOn) {
+                    engineStartedInCycle = false
+                }
+                if (parsed.hasExtendedRemote &&
+                    inFlightAutoStartSeq == 0L &&
+                    parsed.autoStartOn != currentSettings.autoStartEnabled
+                ) {
+                    repository.updateAutoStart(parsed.autoStartOn)
+                }
+            }
+
+            if (event.silentMode != null && inFlightSilenceSeq == 0L && event.silentMode != currentSettings.silenceMode) {
+                repository.updateSilenceMode(event.silentMode)
+            }
+
+            val prevStateBeforePush = transientState.value
+            val validThreshold = event.rssiThreshold?.takeIf { it in -95..-40 }
+            val syncedEngineOnOverride = if (event.engineOn != null && inFlightIgnitionSeq == 0L) {
+                val effectiveIgn = parsed?.ignitionOn ?: prevStateBeforePush.ignitionOn
+                val synced = effectiveIgn && event.engineOn
+                engineStartedInCycle = synced
+                synced
+            } else {
+                null
+            }
+
+            val shouldStopWarmUp = parsed != null &&
+                !parsed.triggerAlertVibration &&
+                !parsed.ignitionOn &&
+                inFlightIgnitionSeq == 0L &&
+                !warmUpAutoShutdownInFlight &&
+                prevStateBeforePush.warmUpTimer.isRunning
+            if (shouldStopWarmUp) {
+                warmUpJob?.cancel()
+                warmUpJob = null
+            }
+
+            val incomingClicks = event.smartClicks
+            val incomingProcessing = event.smartProcessing ?: if (incomingClicks != null && incomingClicks >= 3) true else false
+            if (incomingClicks != null) {
+                registerSmartStarterClick(incomingClicks, incomingProcessing)
+            }
+
+            transientState.update { current ->
+                val stableRssi = stabilizeRssiForUi(current.moduleRssi, event.rssi)
+                val stableLatency = current.lastCommandLatencyMs ?: 1L
+                val stableOnlineState = (current.connectionState as? ConnectionBannerState.Online)
+                    ?.takeIf { current.isModuleConnected && current.alarmVibrationAlert == null }
+                val base = current.copy(
+                    isModuleConnected = true,
+                    isWebSocketConnected = true,
+                    isWebSocketReconnecting = false,
+                    wsReconnectAttempt = 0,
+                    walkAwayAlertMessage = null,
+                    lastCommandLatencyMs = stableLatency,
+                    moduleRssi = stableRssi,
+                    rssiThresholdDbm = validThreshold ?: current.rssiThresholdDbm,
+                    smartClickCount = incomingClicks ?: current.smartClickCount,
+                    isSmartProcessing = if (incomingClicks != null) incomingProcessing else current.isSmartProcessing,
+                    optimisticSilenceMode = if (event.silentMode != null && inFlightSilenceSeq == 0L) {
+                        event.silentMode
+                    } else {
+                        current.optimisticSilenceMode
+                    }
+                )
+                val withStatus = when {
+                    parsed != null && parsed.triggerAlertVibration -> base.copy(
+                        alarmVibrationAlert = "Peringatan Mode Aman: Kunci kontak fisik terdeteksi diputar saat Mode Aman aktif!",
+                        connectionState = ConnectionBannerState.Online(
+                            message = "PERINGATAN MODE AMAN",
+                            latencyMs = stableLatency
+                        )
+                    )
+                    parsed != null -> {
+                        val nextIgn = if (inFlightIgnitionSeq == 0L) parsed.ignitionOn else base.ignitionOn
+                        base.copy(
+                            alarmVibrationAlert = null,
+                            ignitionOn = nextIgn,
+                            engineStartedInCycle = if (!nextIgn) false else (syncedEngineOnOverride ?: base.engineStartedInCycle),
+                            warmUpTimer = if (!nextIgn) WarmUpTimerState() else base.warmUpTimer,
+                            pendingVoiceShutdownConfirmation = if (!nextIgn) null else base.pendingVoiceShutdownConfirmation,
+                            lockModeAman = if (inFlightLockSeq == 0L) parsed.lockModeAman else base.lockModeAman,
+                            hasExtendedRemote = parsed.hasExtendedRemote,
+                            remoteFisikOn = if (parsed.hasExtendedRemote && inFlightRemoteSeq == 0L) {
+                                parsed.remoteOn
+                            } else {
+                                base.remoteFisikOn
+                            },
+                            optimisticAutoStart = if (parsed.hasExtendedRemote && inFlightAutoStartSeq == 0L) {
+                                parsed.autoStartOn
+                            } else {
+                                base.optimisticAutoStart
+                            },
+                            connectionState = stableOnlineState ?: ConnectionBannerState.Online(
+                                message = "Terhubung Langsung",
+                                latencyMs = stableLatency
+                            )
+                        )
+                    }
+                    else -> base.copy(
+                        engineStartedInCycle = if (!base.ignitionOn) false else (syncedEngineOnOverride ?: base.engineStartedInCycle),
+                        connectionState = stableOnlineState ?: ConnectionBannerState.Online(
+                            message = "Terhubung Langsung",
+                            latencyMs = stableLatency
+                        )
+                    )
+                }
+                if (withStatus == current) current else withStatus
+            }
+
+            if (parsed != null &&
+                !parsed.triggerAlertVibration &&
+                prevStateBeforePush.isModuleConnected &&
+                inFlightLockSeq == 0L &&
+                prevStateBeforePush.lockModeAman != parsed.lockModeAman
+            ) {
+                emitCommandFeedback(
+                    message = if (parsed.lockModeAman) {
+                        "Mode Aman aktif"
+                    } else {
+                        "Mode Normal aktif"
+                    },
+                    isError = false
+                )
+            }
+
+            val latest = transientState.value
+            repository.publishLiveSnapshot(
+                ignitionOn = latest.ignitionOn,
+                lockModeAman = latest.lockModeAman,
+                remoteFisikOn = latest.remoteFisikOn,
+                engineStartedInCycle = if (latest.ignitionOn) engineStartedInCycle else false
+            )
+
+            val seq = event.autoEventSeq
+            val autoEv = event.autoEvent
+            if (seq != null) {
+                if (lastHandledAutoEventSeq < 0L) {
+                    lastHandledAutoEventSeq = seq
+                } else if (seq > lastHandledAutoEventSeq) {
+                    lastHandledAutoEventSeq = seq
+                    when (autoEv) {
+                        "auto_on" -> {
+                            engineStartedInCycle = true
+                            repository.notifyAutoStartEvent(motorName = motorName, turnedOn = true)
+                            emitCommandFeedback(
+                                message = "Auto Start: $motorName dihidupkan otomatis saat Anda mendekat",
+                                isError = false
+                            )
+                            transientState.update {
+                                it.copy(
+                                    engineStartedInCycle = true,
+                                    pendingTtsAnnouncement = "Auto Start menyalakan $motorName karena Anda mendekat."
+                                )
+                            }
+                        }
+                        "auto_off" -> {
+                            engineStartedInCycle = false
+                            repository.notifyAutoStartEvent(motorName = motorName, turnedOn = false)
+                            emitCommandFeedback(
+                                message = "Auto Start: Kontak $motorName dimatikan otomatis karena Anda menjauh",
+                                isError = false
+                            )
+                            transientState.update {
+                                it.copy(
+                                    engineStartedInCycle = false,
+                                    pendingTtsAnnouncement = "Auto Start mematikan $motorName karena Anda menjauh."
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        is WsModuleEvent.HandshakePush -> {
+            lastWsStatusPushAtMs = System.currentTimeMillis()
+            repository.persistDetectedHandshake(event.config)
+            transientState.update {
+                it.copy(
+                    dynamicOverrides = emptyMap(),
+                    handshakeStatusNote = "Perangkat tersambung: v${event.config.firmwareVersion}"
+                )
+            }
+        }
+        is WsModuleEvent.Error -> {
+            val isAuthRejection = event.message.startsWith("UNAUTHORIZED", ignoreCase = true) ||
+                event.message.startsWith("RATE_LIMITED", ignoreCase = true)
+            if (isAuthRejection) {
+                val isAuthTimeout = event.message.contains("Timeout verifikasi", ignoreCase = true)
+                if (isAuthTimeout) {
+                    transientState.update { it.copy(isWebSocketConnected = false) }
+                } else {
+                    stopAutoReconnectLoop()
+                    val msg = if (event.message.startsWith("RATE_LIMITED", ignoreCase = true)) {
+                        "Terlalu banyak percobaan Kode salah — tunggu 20 detik."
+                    } else {
+                        buildSerialMismatchMessage()
+                    }
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = false,
+                            isWebSocketConnected = false,
+                            isWebSocketReconnecting = false,
+                            isAutoReconnecting = false,
+                            connectionState = ConnectionBannerState.Offline(msg)
+                        )
+                    }
+                    emitCommandFeedback(message = msg, isError = true)
+                }
+            } else {
+                transientState.update { it.copy(isWebSocketConnected = false) }
+            }
+        }
+        is WsModuleEvent.Disconnected -> {
+            val wasModuleConnected = transientState.value.isModuleConnected
+            transientState.update {
+                if (wasModuleConnected) {
+                    it.copy(isWebSocketConnected = false)
+                } else {
+                    it.copy(
+                        isWebSocketConnected = false,
+                        moduleRssi = null,
+                        lastCommandLatencyMs = null
+                    )
+                }
+            }
+            if (wasModuleConnected && activeCommandCount == 0) {
+                verifyDisconnectAfterWsDrop()
+            }
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.ensureWebSocketConnected(ip: String? = null) {
+    viewModelScope.launch {
+        val settings = repository.getSettingsOnce()
+        val motor = repository.getSelectedMotorOnce()
+        val targetIp = ip ?: if (settings.autoIpMode) settings.activeIp else motor?.ipAddress ?: settings.activeIp
+        val targetSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
+        val wsPort = uiState.value.espHandshakeConfig?.wsPort ?: MotorWebSocketClient.DEFAULT_WS_PORT
+        if (NetworkValidator.isPrivateLanIp(targetIp) && !repository.isWebSocketConnectedTo(targetIp, wsPort)) {
+            repository.connectWebSocket(ip = targetIp, wsPort = wsPort, serialNumber = targetSerial)
+        }
+    }
+}
+
+internal suspend fun WifiMotorViewModel.refreshLocalNetworkNow(): LocalNetworkSnapshot {
+    val snapshot = withContext(Dispatchers.IO) {
+        repository.inspectLocalNetwork()
+    }
+    transientState.update { it.copy(localNetwork = snapshot) }
+    return snapshot
+}
+
+internal suspend fun WifiMotorViewModel.probeAndConnectFirstCandidate(
+    candidates: List<Pair<String, Int>>,
+    settings: AppSettings,
+    probeTimeoutMs: Int,
+    bannerPrefix: String,
+    connectWebSocket: Boolean,
+    isBackgroundPoll: Boolean = false
+): MotorCommandResult.Success? {
+    for ((candidateIp, candidatePort) in candidates) {
+        val host = repository.probeSingleHost(
+            ip = candidateIp,
+            port = candidatePort,
+            timeoutMs = probeTimeoutMs,
+            isLastConnected = candidateIp == settings.lastConnectedIp
+        )
+        if (host != null) {
+            val statusResult = probeStatusFlexible(candidateIp, candidatePort, isBackgroundPoll = isBackgroundPoll)
+            if (statusResult is MotorCommandResult.Success) {
+                if (candidateIp != settings.activeIp || candidatePort != settings.activePort) {
+                    repository.updateActiveIpAndPort(candidateIp, candidatePort)
+                }
+                hadActiveConnection = true
+                consecutivePollFailures = 0
+                if (connectWebSocket) {
+                    ensureWebSocketConnected(candidateIp)
+                }
+                applyParsedStatus(
+                    statusResult.parsedStatus,
+                    statusResult.latencyMs,
+                    bannerPrefix
+                )
+                if (connectWebSocket) {
+                    transientState.update {
+                        it.copy(isAutoReconnecting = false, autoReconnectAttempt = 0)
+                    }
+                }
+                return statusResult
+            }
+        }
+    }
+    return null
+}
+
+internal suspend fun WifiMotorViewModel.probeStatusFlexible(
+    ip: String,
+    port: Int,
+    isBackgroundPoll: Boolean = false
+): MotorCommandResult {
+    return repository.executeAction(
+        action = MotorAction.STATUS,
+        triggerHaptic = false,
+        overrideIp = ip,
+        overridePort = port,
+        overrideTimeoutMs = 1200,
+        allowMdnsFallback = false,
+        isBackgroundPoll = isBackgroundPoll
+    )
+}
+
+internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean) {
+    if (transientState.value.isQuickReconnecting) return
+    viewModelScope.launch {
+        val snapshot = refreshLocalNetworkNow()
+        val settings = repository.getSettingsOnce()
+        val motor = repository.getSelectedMotorOnce()
+        val livePrefix = snapshot.subnetPrefix
+        val allCandidates = buildReconnectCandidates(settings, snapshot, motor)
+        val fastCandidates = if (snapshot.isHotspotActive && !livePrefix.isNullOrBlank()) {
+            allCandidates.filter { (ip, _) -> ip.startsWith("$livePrefix.") }
+        } else {
+            allCandidates
+        }
+
+        transientState.update {
+            it.copy(
+                isQuickReconnecting = true,
+                connectionState = ConnectionBannerState.Sending(
+                    "Mencari perangkat motor..."
+                )
+            )
+        }
+
+        val matched = if (fastCandidates.isNotEmpty()) {
+            probeAndConnectFirstCandidate(
+                candidates = fastCandidates,
+                settings = settings,
+                probeTimeoutMs = 450,
+                bannerPrefix = "Terhubung ke perangkat",
+                connectWebSocket = false
+            )
+        } else {
+            null
+        }
+        val connected = matched != null
+        val sawHandshake = matched?.parsedHandshake != null
+
+        transientState.update { it.copy(isQuickReconnecting = false) }
+
+        if (!connected) {
+            var discoveredMatched = false
+            if (autoFallbackScan && snapshot.hasLocalLan) {
+                val udpHosts = repository.discoverUdpModules(
+                    snapshot = snapshot,
+                    timeoutMs = 550L,
+                    stopOnFirst = true
+                )
+                if (udpHosts.isNotEmpty()) {
+                    val udpRes = probeAndConnectFirstCandidate(
+                        candidates = udpHosts.map { it.ip to it.port },
+                        settings = settings,
+                        probeTimeoutMs = 500,
+                        bannerPrefix = "Terhubung otomatis",
+                        connectWebSocket = true
+                    )
+                    if (udpRes != null) {
+                        discoveredMatched = true
+                        hadActiveConnection = true
+                        consecutivePollFailures = 0
+                        stopAutoReconnectLoop()
+                        if (udpRes.parsedHandshake == null && motor?.lastHandshakeJson.isNullOrBlank()) {
+                            viewModelScope.launch {
+                                delay(600L)
+                                if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
+                                    syncEspHandshake(silent = true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!discoveredMatched && autoFallbackScan && snapshot.hasLocalLan) {
+                val mdnsHost = repository.discoverMdnsModule(750L)
+                if (mdnsHost != null) {
+                    val mdnsRes = probeAndConnectFirstCandidate(
+                        candidates = listOf(mdnsHost.ip to mdnsHost.port),
+                        settings = settings,
+                        probeTimeoutMs = 500,
+                        bannerPrefix = "Terhubung otomatis",
+                        connectWebSocket = true
+                    )
+                    if (mdnsRes != null) {
+                        discoveredMatched = true
+                        hadActiveConnection = true
+                        consecutivePollFailures = 0
+                        stopAutoReconnectLoop()
+                        if (mdnsRes.parsedHandshake == null && motor?.lastHandshakeJson.isNullOrBlank()) {
+                            viewModelScope.launch {
+                                delay(600L)
+                                if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
+                                    syncEspHandshake(silent = true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!discoveredMatched && autoFallbackScan && snapshot.hasLocalLan) {
+                transientState.update {
+                    it.copy(
+                        connectionState = ConnectionBannerState.Sending(
+                            "Mencari perangkat di Hotspot HP..."
+                        )
+                    )
+                }
+                autoScanAndSaveModuleIp()
+            } else if (!discoveredMatched) {
+                transientState.update {
+                    it.copy(
+                        isModuleConnected = false,
+                        isStarterPressed = false,
+                        connectionState = ConnectionBannerState.Offline(
+                            "Perangkat motor belum merespons. Pastikan Hotspot HP aktif dan perangkat menyala."
+                        )
+                    )
+                }
+                if (settings.autoReconnectEnabled &&
+                    hadActiveConnection &&
+                    transientState.value.localNetwork.hasLocalLan
+                ) {
+                    startAutoReconnectLoop(immediate = false)
+                }
+            }
+        } else {
+            hadActiveConnection = true
+            consecutivePollFailures = 0
+            stopAutoReconnectLoop()
+            ensureWebSocketConnected()
+            if (!sawHandshake && motor?.lastHandshakeJson.isNullOrBlank()) {
+                viewModelScope.launch {
+                    delay(600L)
+                    if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
+                        syncEspHandshake(silent = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.performSyncEspHandshake(silent: Boolean) {
+    if (transientState.value.isSyncingHandshake) return
+    if (silent && activeCommandCount > 0) return
+    viewModelScope.launch {
+        if (!silent) {
+            transientState.update {
+                it.copy(
+                    isSyncingHandshake = true,
+                    handshakeStatusNote = "Memeriksa fitur perangkat motor..."
+                )
+            }
+        } else {
+            transientState.update { it.copy(isSyncingHandshake = true) }
+        }
+
+        when (val result = repository.performEspHandshake()) {
+            is EspHandshakeFetchResult.Detected -> {
+                transientState.update {
+                    it.copy(
+                        isSyncingHandshake = false,
+                        dynamicOverrides = emptyMap(),
+                        handshakeStatusNote = "Tersinkron: v${result.config.firmwareVersion} (${result.config.features.size} fitur)"
+                    )
+                }
+            }
+            is EspHandshakeFetchResult.NotSupportedOrOffline -> {
+                transientState.update {
+                    it.copy(
+                        isSyncingHandshake = false,
+                        handshakeStatusNote = if (silent) it.handshakeStatusNote else "Daftar fitur perangkat belum terbaca (${result.message})"
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.applyTelemetryFromResponse(rawBody: String) {
+    if (rawBody.isBlank()) return
+    val currentConfig = uiState.value.espHandshakeConfig ?: return
+    val merged = EspHandshakeParser.mergeTelemetryUpdate(currentConfig, rawBody)
+    if (merged != currentConfig) {
+        val newOverrides = mutableMapOf<String, DynamicFeatureOverride>()
+        merged.features.forEach { item ->
+            newOverrides[item.id] = DynamicFeatureOverride(
+                boolState = if (item.type == DynamicControlType.SWITCH) item.boolState else null,
+                currentValue = if (item.type != DynamicControlType.SWITCH) item.currentValue else null
+            )
+        }
+        transientState.update { it.copy(dynamicOverrides = it.dynamicOverrides + newOverrides) }
+    }
+}
+
+internal suspend fun WifiMotorViewModel.isModuleStillReachable(settings: AppSettings): Boolean {
+    val motor = repository.getSelectedMotorOnce()
+    val ip = motor?.ipAddress ?: settings.activeIp
+    val port = motor?.port ?: settings.activePort
+    if (!NetworkValidator.isPrivateLanIp(ip)) return false
+    return repository.probeSingleHost(
+        ip = ip,
+        port = port,
+        timeoutMs = 500,
+        isLastConnected = ip == settings.lastConnectedIp
+    ) != null
+}
+
+internal fun WifiMotorViewModel.performPollStatusSilently() {
+    val local = transientState.value
+    // Saat WebSocket aktif & terhubung, tidak perlu polling HTTP latar belakang
+    // supaya tampilan aplikasi tetap tenang dan tidak merefresh terus-menerus.
+    if (activeCommandCount > 0 ||
+        repository.isCommandPipelineBusy() ||
+        local.isQuickReconnecting ||
+        local.scanState.isScanning ||
+        (local.isModuleConnected && local.isWebSocketConnected)
+    ) {
+        return
+    }
+    viewModelScope.launch {
+        val result = repository.executeAction(
+            action = MotorAction.STATUS,
+            triggerHaptic = false,
+            isBackgroundPoll = true
+        )
+        when (result) {
+            is MotorCommandResult.Success -> {
+                hadActiveConnection = true
+                consecutivePollFailures = 0
+                stopAutoReconnectLoop()
+                ensureWebSocketConnected()
+                applyParsedStatus(result.parsedStatus, result.latencyMs, "Status tersinkron")
+            }
+            is MotorCommandResult.Failure -> {
+                if (result.message.startsWith("Lewati sinkron latar")) return@launch
+                if (result.statusCode == 401 || result.statusCode == 404 || result.statusCode == 429) {
+                    consecutivePollFailures = 0
+                    stopAutoReconnectLoop()
+                    val authMsg = if (result.statusCode == 429) {
+                        "Perangkat mengunci sementara (terlalu banyak percobaan Kode salah)."
+                    } else {
+                        buildSerialMismatchMessage()
+                    }
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = false,
+                            isWebSocketConnected = false,
+                            isStarterPressed = false,
+                            connectionState = ConnectionBannerState.Offline(authMsg)
+                        )
+                    }
+                    return@launch
+                }
+                consecutivePollFailures += 1
+                val snapshot = refreshLocalNetworkNow()
+                val settings = repository.getSettingsOnce()
+                val hasLan = snapshot.isHotspotActive || snapshot.isWifiConnected
+                val reachable = if (hasLan) isModuleStillReachable(settings) else false
+                val networkDropped = !hasLan && !reachable
+                val confirmedDisconnected = networkDropped ||
+                    (consecutivePollFailures >= WifiMotorViewModel.DISCONNECT_FAILURE_THRESHOLD && !reachable)
+
+                if (confirmedDisconnected) {
+                    handleConfirmedDisconnect(
+                        networkDropped = networkDropped,
+                        settings = settings
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.verifyDisconnectAfterWsDrop() {
+    disconnectVerifyJob?.cancel()
+    disconnectVerifyJob = viewModelScope.launch {
+        delay(650L)
+        if (activeCommandCount > 0 ||
+            repository.isCommandPipelineBusy() ||
+            transientState.value.isWebSocketConnected
+        ) {
+            return@launch
+        }
+        val snapshot = refreshLocalNetworkNow()
+        val settings = repository.getSettingsOnce()
+        val hasLan = snapshot.hasLocalLan
+        val reachable = if (hasLan) isModuleStillReachable(settings) else false
+        if (reachable) {
+            if (settings.autoReconnectEnabled && !transientState.value.isWebSocketConnected) {
+                if (!repository.retryWebSocketNow(resetBackoff = false)) {
+                    ensureWebSocketConnected()
+                }
+            }
+        } else if (transientState.value.isModuleConnected) {
+            handleConfirmedDisconnect(
+                networkDropped = !hasLan,
+                settings = settings
+            )
+        }
+    }
+}
+
+internal suspend fun WifiMotorViewModel.handleConfirmedDisconnect(
+    networkDropped: Boolean,
+    settings: AppSettings
+) {
+    val prev = transientState.value
+    consecutivePollFailures = 0
+    transientState.update {
+        it.copy(
+            isModuleConnected = false,
+            isWebSocketConnected = false,
+            isStarterPressed = false,
+            connectionState = ConnectionBannerState.Offline(
+                when {
+                    networkDropped ->
+                        "Koneksi WiFi/Hotspot terputus — akan menyambung otomatis saat tersambung kembali."
+                    settings.autoReconnectEnabled ->
+                        "Sinyal perangkat terputus — menyambung ulang otomatis..."
+                    else ->
+                        "Sinyal perangkat terputus."
+                }
+            )
+        )
+    }
+    triggerWalkAwayCheckIfNeeded(
+        wasConnected = prev.isModuleConnected,
+        wasIgnitionOn = prev.ignitionOn,
+        wasLockedAman = prev.lockModeAman,
+        settings = settings
+    )
+    if (networkDropped) {
+        stopAutoReconnectLoop()
+        repository.suspendWebSocketForNetworkLoss("WiFi/Hotspot terputus")
+    } else if (settings.autoReconnectEnabled) {
+        startAutoReconnectLoop(immediate = true)
+    }
+}
+
+internal fun WifiMotorViewModel.performOnNetworkAvailabilityChanged(available: Boolean) {
+    viewModelScope.launch {
+        val snapshot = refreshLocalNetworkNow()
+        val settings = repository.getSettingsOnce()
+        if (available) {
+            if (settings.autoReconnectEnabled) {
+                if (!transientState.value.isWebSocketConnected) {
+                    if (!repository.retryWebSocketNow(resetBackoff = true) && transientState.value.isModuleConnected) {
+                        ensureWebSocketConnected()
+                    }
+                }
+                if (!transientState.value.isModuleConnected && snapshot.hasLocalLan) {
+                    startAutoReconnectLoop(immediate = true)
+                }
+            }
+        } else {
+            val stillHasLocalNet = snapshot.hasLocalLan
+            if (!stillHasLocalNet && !isModuleStillReachable(settings)) {
+                stopAutoReconnectLoop()
+                repository.suspendWebSocketForNetworkLoss("WiFi/Hotspot terputus")
+                if (transientState.value.isModuleConnected || transientState.value.isWebSocketReconnecting) {
+                    val prev = transientState.value
+                    consecutivePollFailures = 0
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = false,
+                            isWebSocketConnected = false,
+                            isWebSocketReconnecting = false,
+                            wsReconnectAttempt = 0,
+                            moduleRssi = null,
+                            lastCommandLatencyMs = null,
+                            isStarterPressed = false,
+                            connectionState = ConnectionBannerState.Offline(
+                                "Koneksi WiFi/Hotspot terputus — menunggu sinyal kembali..."
+                            )
+                        )
+                    }
+                    triggerWalkAwayCheckIfNeeded(
+                        wasConnected = prev.isModuleConnected,
+                        wasIgnitionOn = prev.ignitionOn,
+                        wasLockedAman = prev.lockModeAman,
+                        settings = settings
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.performResumeConnectionOnForeground() {
+    viewModelScope.launch {
+        val current = transientState.value
+        val settings = repository.getSettingsOnce()
+        if (!settings.autoReconnectEnabled) return@launch
+
+        // Jika sudah terhubung penuh via WebSocket, jangan memicu refresh jaringan atau UI.
+        if (current.isModuleConnected && current.isWebSocketConnected) {
+            repository.resumeWebSocketAutoReconnect(retryImmediately = false)
+            return@launch
+        }
+
+        val snapshot = refreshLocalNetworkNow()
+        if (!transientState.value.isWebSocketConnected) {
+            if (!repository.resumeWebSocketAutoReconnect(retryImmediately = true) &&
+                transientState.value.isModuleConnected
+            ) {
+                ensureWebSocketConnected()
+            }
+        }
+        if (!transientState.value.isModuleConnected && snapshot.hasLocalLan) {
+            val livePrefix = snapshot.subnetPrefix
+            val savedOnDifferentSubnet = !livePrefix.isNullOrBlank() &&
+                !settings.activeIp.startsWith("$livePrefix.")
+            if (savedOnDifferentSubnet || snapshot.isHotspotActive) {
+                quickReconnect(autoFallbackScan = true)
+            } else if (hadActiveConnection) {
+                startAutoReconnectLoop(immediate = true)
+            }
+        }
+    }
+}
+
+internal suspend fun WifiMotorViewModel.triggerWalkAwayCheckIfNeeded(
+    wasConnected: Boolean,
+    wasIgnitionOn: Boolean,
+    wasLockedAman: Boolean,
+    settings: AppSettings
+) {
+    if (!settings.walkAwayAlertEnabled || !wasConnected) return
+    if (!wasIgnitionOn && wasLockedAman) return
+
+    val motorName = repository.getSelectedMotorOnce()?.name ?: "Bikora SmartKey"
+    val reason = when {
+        wasIgnitionOn -> "Sinyal $motorName terputus saat KONTAK masih menyala!"
+        else -> "Sinyal $motorName terputus — Mode Aman belum dikunci!"
+    }
+    transientState.update { it.copy(walkAwayAlertMessage = reason) }
+    repository.notifyWalkAwayAlert(motorName = motorName, reason = reason)
+}
+
+internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean) {
+    if (!uiState.value.settings.autoReconnectEnabled) return
+    if (transientState.value.isModuleConnected) {
+        stopAutoReconnectLoop()
+        return
+    }
+    if (autoReconnectJob?.isActive == true && !immediate) return
+
+    autoReconnectJob?.cancel()
+    autoReconnectJob = viewModelScope.launch {
+        val initialNet = refreshLocalNetworkNow()
+        if (!initialNet.hasLocalLan) {
+            stopAutoReconnectLoop()
+            return@launch
+        }
+        var attempt = 0
+        while (!transientState.value.isModuleConnected) {
+            val settings = repository.getSettingsOnce()
+            if (!settings.autoReconnectEnabled) break
+
+            val preNet = refreshLocalNetworkNow()
+            if (!preNet.hasLocalLan) break
+
+            if (attempt > 0 || !immediate) {
+                val waitMs = WifiMotorViewModel.computeAutoReconnectDelayMs(attempt)
+                transientState.update {
+                    it.copy(
+                        isAutoReconnecting = true,
+                        autoReconnectAttempt = attempt
+                    )
+                }
+                delay(waitMs)
+            }
+
+            if (transientState.value.isModuleConnected) break
+            if (transientState.value.isQuickReconnecting || transientState.value.scanState.isScanning) {
+                delay(1500L)
+                continue
+            }
+
+            val snapshot = refreshLocalNetworkNow()
+            if (!snapshot.hasLocalLan) break
+
+            attempt += 1
+            transientState.update {
+                it.copy(
+                    isAutoReconnecting = true,
+                    autoReconnectAttempt = attempt
+                )
+            }
+
+            // Coba sambungkan ulang WebSocket langsung ke target terakhir terlebih dahulu
+            repository.retryWebSocketNow(resetBackoff = false)
+
+            val motor = repository.getSelectedMotorOnce()
+            val candidates = buildReconnectCandidates(settings, snapshot, motor)
+            var reconnected = probeAndConnectFirstCandidate(
+                candidates = candidates,
+                settings = settings,
+                probeTimeoutMs = 500,
+                bannerPrefix = "Tersambung kembali otomatis",
+                connectWebSocket = true,
+                isBackgroundPoll = true
+            ) != null
+            if (!reconnected) {
+                val udpHosts = repository.discoverUdpModules(
+                    snapshot = snapshot,
+                    timeoutMs = 500L,
+                    stopOnFirst = true
+                ).filter { host -> candidates.none { it.first == host.ip && it.second == host.port } }
+                if (udpHosts.isNotEmpty()) {
+                    reconnected = probeAndConnectFirstCandidate(
+                        candidates = udpHosts.map { it.ip to it.port },
+                        settings = settings,
+                        probeTimeoutMs = 500,
+                        bannerPrefix = "Tersambung kembali otomatis",
+                        connectWebSocket = true,
+                        isBackgroundPoll = true
+                    ) != null
+                }
+            }
+            if (!reconnected) {
+                val mdnsHost = repository.discoverMdnsModule(600L)
+                if (mdnsHost != null && candidates.none { it.first == mdnsHost.ip && it.second == mdnsHost.port }) {
+                    reconnected = probeAndConnectFirstCandidate(
+                        candidates = listOf(mdnsHost.ip to mdnsHost.port),
+                        settings = settings,
+                        probeTimeoutMs = 500,
+                        bannerPrefix = "Tersambung kembali otomatis",
+                        connectWebSocket = true,
+                        isBackgroundPoll = true
+                    ) != null
+                }
+            }
+            if (!reconnected && (attempt == 2 || attempt % 4 == 0)) {
+                val hotspotPrefix = snapshot.subnetPrefix
+                if (!hotspotPrefix.isNullOrBlank()) {
+                    var sweepFound = false
+                    repository.scanSubnet(
+                        subnetPrefix = hotspotPrefix,
+                        port = motor?.port ?: settings.activePort,
+                        excludeIps = snapshot.ownIps,
+                        priorityIps = candidates.map { it.first },
+                        lastConnectedIp = settings.lastConnectedIp
+                    ).collect { progress ->
+                        if (!sweepFound) {
+                            for (host in progress.discoveredHosts) {
+                                val cmdResult = repository.executeAction(
+                                    action = MotorAction.STATUS,
+                                    triggerHaptic = false,
+                                    overrideIp = host.ip,
+                                    overridePort = host.port,
+                                    overrideTimeoutMs = 1200,
+                                    allowMdnsFallback = false,
+                                    isBackgroundPoll = true
+                                )
+                                if (cmdResult is MotorCommandResult.Success) {
+                                    saveVerifiedIpToDataStore(host.ip, host.port, cmdResult)
+                                    sweepFound = true
+                                    reconnected = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (reconnected) break
+        }
+
+        transientState.update {
+            it.copy(isAutoReconnecting = false, autoReconnectAttempt = 0)
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.performStopAutoReconnectLoop() {
+    autoReconnectJob?.cancel()
+    autoReconnectJob = null
+    transientState.update {
+        if (it.isAutoReconnecting || it.autoReconnectAttempt != 0) {
+            it.copy(isAutoReconnecting = false, autoReconnectAttempt = 0)
+        } else it
+    }
+}

@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Bikora</string>
+    <string name="widget_description">Kontrol cepat Mode Aman/Normal, Buka Jok, Mati, Kontak, dan Starter Bikora SmartKey langsung dari layar utama.</string>
+    <string name="widget_title">Bikora SmartKey</string>
+    <string name="widget_default_ip">192.168.4.1</string>
+    <string name="widget_ignition_on">Kontak</string>
+    <string name="widget_ignition_off">Mati</string>
+    <string name="widget_starter">Starter</string>
+    <string name="widget_mode_aman">Aman</string>
+    <string name="widget_mode_normal">Normal</string>
+    <string name="widget_seat">Jok</string>
+    <string name="notif_channel_floating">Kontrol Melayang Bikora SmartKey</string>
+    <string name="notif_floating_title">Kontrol Melayang Aktif</string>
+    <string name="notif_floating_text">Ketuk untuk membuka aplikasi atau gunakan panel cepat melayang.</string>
+    <string name="notif_channel_discovery">Pencarian Otomatis Motor</string>
+    <string name="notif_discovery_title">Bikora SmartKey Siaga</string>
+    <string name="notif_discovery_scanning">Mencari perangkat motor secara otomatis…</string>
+    <string name="action_scan_now">Cari</string>
+    <string name="action_stop_service">Hentikan</string>
+    <string name="action_close">Tutup</string>
+    <string name="toast_wifi_connected_title">Terhubung ke Motor</string>
+    <string name="toast_wifi_disconnected_title">Koneksi Motor Terputus</string>
+    <string name="toast_wifi_connected_fallback_subtitle">Motor siap dikendalikan</string>
+    <string name="toast_wifi_disconnected_fallback_subtitle">Koneksi ke perangkat motor terputus</string>
+    <string name="toast_wifi_action_reconnect">Sambung</string>
+    <string name="toast_wifi_dismiss_desc">Tutup notifikasi koneksi</string>
+    <string name="toast_wifi_connected_icon_desc">Ikon koneksi terhubung</string>
+    <string name="toast_wifi_disconnected_icon_desc">Ikon koneksi terputus</string>
+</resources>

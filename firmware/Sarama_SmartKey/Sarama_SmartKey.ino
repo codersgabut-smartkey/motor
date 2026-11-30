@@ -1,0 +1,158 @@
+/*
+ * ============================================================================
+ *  Sarama_SmartKey Firmware FINAL PRODUKSI (Wemos D1 Mini / ESP8266)
+ *  Hardware : PCB Sarama Controller | Kendaraan : Yamaha NMAX 155
+ *  Kontrol  : WebSocket (Port 81) + HTTP REST (Port 80) + Remote RF 433MHz
+ *
+ *  Struktur Tab Modular (Semua file berada di folder Sarama_SmartKey/):
+ *  1. Sarama_SmartKey.ino -> Entry point utama (setup & loop)
+ *  2. config.h            -> Konfigurasi produksi (WiFi, Serial, RF, Pin, Timing)
+ *  3. state_globals.h     -> Objek layanan, struktur EEPROM & state runtime
+ *  4. relay_storage.h     -> Driver relay, EEPROM debounce, buzzer & sleep hemat aki
+ *  5. motor_actions.h     -> Aksi motor (Kontak, Starter, Langsung Hidup, Mode Aman, Jok)
+ *  6. ws_protocol.h       -> Status 5-bit, autentikasi Serial, Handshake & WebSocket
+ *  7. web_ota_routes.h    -> Endpoint HTTP REST, WiFi OTA & Web Pairing Remote RF
+ *  8. wifi_manager.h      -> WiFi Stealth STA, mDNS, Failsafe 10 dtk & Auto-Start RSSI
+ *  9. inputs_rf_serial.h  -> Receiver RF 433MHz, input fisik D2/A0, timer & Serial Monitor
+ *
+ *  LIBRARY WAJIB (Arduino IDE -> Manage Libraries):
+ *  1. "WebSockets" oleh Markus Sattler (Links2004)
+ *  2. "rc-switch"  oleh sui77
+ *
+ *  EXPORT OTA:
+ *  Sketch -> Export Compiled Binary -> file Sarama_SmartKey.ino.bin otomatis
+ *  menggabungkan seluruh tab .h dan siap dikirim via OTA dari aplikasi Android.
+ * ============================================================================
+ */
+
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+#include <ESP8266mDNS.h>
+#include <WiFiUdp.h>
+#include <EEPROM.h>
+#include <WebSocketsServer.h>
+#include <RCSwitch.h>
+#include <Updater.h>
+
+// Urutan include modul internal (jangan diubah)
+#include "config.h"
+#include "state_globals.h"
+#include "relay_storage.h"
+#include "motor_actions.h"
+#include "ws_protocol.h"
+#include "web_ota_routes.h"
+#include "wifi_manager.h"
+#include "inputs_rf_serial.h"
+
+void setup() {
+  // Amankan seluruh pin output sebelum delay agar tidak ada relay berkedip saat boot
+  digitalWrite(PIN_RELAY_BEEP, HIGH); // Active-LOW: HIGH = Diam
+  pinMode(PIN_RELAY_BEEP, OUTPUT);
+  digitalWrite(PIN_RELAY_JOK, LOW);
+  pinMode(PIN_RELAY_JOK, OUTPUT);
+  digitalWrite(PIN_RELAY_KONTAK, LOW);
+  pinMode(PIN_RELAY_KONTAK, OUTPUT);
+  digitalWrite(PIN_RELAY_STARTER, LOW);
+  pinMode(PIN_RELAY_STARTER, OUTPUT);
+  digitalWrite(PIN_RELAY_STANDAR, LOW);
+  pinMode(PIN_RELAY_STANDAR, OUTPUT);
+
+  pinMode(PIN_KONTAK_FISIK, INPUT);
+  pinMode(PIN_VIBRATION_SENSOR, INPUT_PULLDOWN_16); // GPIO16 wajib pull-down internal agar D0 stabil LOW saat diam/belum terpasang
+
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_OFF);
+
+  Serial.begin(115200);
+  delay(40);
+
+  loadConfig();
+  allRelaysOffSafe();
+
+  Serial.println();
+  Serial.print(F("=== Sarama_SmartKey | SN: "));
+  Serial.print(activeSerialPrefix());
+  Serial.println(cfg.wifiProvisioned ? F(" | Mode Produksi Aktif ===") : F(" | Mode Setup AP Pertama ==="));
+
+  // Baca kondisi awal kunci kontak fisik D2 (jika diaktifkan) & starter fisik (A0 <350) saat boot
+  delay(5);
+  bool keyOnAtBoot = readPhysicalKontakOn();
+  physicalKeyLastRaw = keyOnAtBoot;
+  physicalKeyStable = keyOnAtBoot;
+  physicalKeyChangedMs = millis();
+  if (keyOnAtBoot) {
+    if (!cfg.modeAman) {
+      physicalKeyOwnsKontak = true;
+      actionKontakOnPhysicalFactory();
+    } else {
+      alarmTriggered = true;
+      alarmTriggeredMs = millis();
+      alarmLastBlinkMs = millis();
+      alarmHornPulse = true;
+      setRelay(PIN_RELAY_BEEP, true);
+    }
+  }
+
+  calibrateStarterA0Baseline();
+  bool starterAtBoot = (analogRead(PIN_STARTER_FISIK) < starterA0PressThreshold);
+  physicalStarterLastRaw = starterAtBoot;
+  physicalStarterStable = starterAtBoot;
+  physicalStarterChangedMs = millis();
+  lastStarterA0PollMs = millis();
+
+  setupWebRoutes();
+  startWifiServices();
+
+  // Aktifkan interrupt receiver RF 433MHz SETELAH WiFi & server siap agar stabil di D1 (GPIO5)
+  pinMode(PIN_RF_RECEIVER, INPUT);
+  rfSwitch.setReceiveTolerance(RF_TOLERANCE_NORMAL);
+  rfSwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RECEIVER));
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  if (otaRebootPending && (long)(now - otaRebootAtMs) >= 0) {
+    delay(40);
+    ESP.restart();
+    return;
+  }
+
+  if (wifiSwitchPending && (long)(now - wifiActionPendingAtMs) >= 0) {
+    wifiSwitchPending = false;
+    String targetSsid = pendingWifiSsid;
+    String targetPass = pendingWifiPass;
+    pendingWifiSsid = "";
+    pendingWifiPass = "";
+    applyProvisionedWifiCredentials(targetSsid, targetPass);
+    return;
+  }
+
+  updateRf433Receiver(now);
+
+  if (!sleepModeActive) {
+    updateWifiStation(millis());
+    server.handleClient();
+    if (mdnsRunning) {
+      MDNS.update();
+    }
+    if (udpDiscoveryRunning) {
+      handleUdpDiscovery();
+    }
+    if (wsServerRunning) {
+      webSocket.loop();
+      updatePeriodicWsTelemetry(millis());
+    }
+    processSerialCommand();
+    if (!inSetupApMode) {
+      updateAutoStartRssi(millis());
+    }
+  } else {
+    delay(2);
+  }
+
+  now = millis();
+  updateTimersAndSafety(now);
+  updatePhysicalInputsAndTamper(now);
+  updateEepromDebounce(now);
+}

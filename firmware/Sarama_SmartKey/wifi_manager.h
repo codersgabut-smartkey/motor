@@ -1,0 +1,395 @@
+#pragma once
+
+// ============================================================================
+// WIFI CLIENT (STEALTH STA), mDNS, AUTO-LOCK 10 DTK & AUTO-START RSSI
+// ============================================================================
+
+String buildDeviceHostname() {
+  return String(DEVICE_HOSTNAME);
+}
+
+void startSetupApService() {
+  unsigned long now = millis();
+  WiFi.forceSleepWake();
+  delay(10);
+  if (wsServerRunning) {
+    webSocket.close();
+    wsServerRunning = false;
+  }
+  if (mdnsRunning) {
+    MDNS.end();
+    mdnsRunning = false;
+  }
+  stopUdpDiscoveryService();
+  setupApSsid = buildSetupApSsid();
+  inSetupApMode = true;
+  wifiWasConnected = false;
+  hotspotEverConnected = false;
+  wifiConnectBeepDone = false;
+  wifiDisconnectBeepDone = false;
+  disconnectStartedMs = 0;
+  failSafeTriggered = false;
+  hotspotCountdownWarnActive = false;
+  hotspotWarnPulse = false;
+  lastConnectedActivityMs = now;
+
+  char apPass[64];
+  bool usesSerialPass = buildSetupApPassword(apPass, sizeof(apPass));
+
+  WiFi.persistent(false);
+  WiFi.disconnect(false);
+  WiFi.mode(WIFI_AP);
+  IPAddress apIp(192, 168, 4, 1);
+  IPAddress subnet(255, 255, 255, 0);
+  WiFi.softAPConfig(apIp, apIp, subnet);
+  WiFi.softAP(setupApSsid.c_str(), apPass, 6, false, 2);
+
+  Serial.print(F("[SETUP AP] Aktif -> SSID: "));
+  Serial.print(setupApSsid);
+  Serial.print(F(" | Sandi: "));
+  Serial.print(apPass);
+  Serial.print(usesSerialPass ? F(" (Serial Unit)") : F(" (Default)"));
+  Serial.println(F(" | IP: 192.168.4.1"));
+}
+
+void enterWifiSetupApMode(bool clearCredentials, bool withBeep) {
+  if (cfg.modeAman || kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
+    return;
+  }
+  sleepModeActive = false;
+  stopFinderSequenceCompletely();
+  if (clearCredentials) {
+    cfg.wifiProvisioned = false;
+    cfg.wifiSsid[0] = '\0';
+    cfg.wifiPass[0] = '\0';
+    saveConfig();
+    flushConfigNow();
+  }
+  startSetupApService();
+  if (withBeep) {
+    forceBeepCount(4);
+  }
+}
+
+void applyProvisionedWifiCredentials(const String& ssid, const String& pass) {
+  copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), ssid.c_str());
+  copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), pass.c_str());
+  cfg.wifiProvisioned = true;
+  saveConfig();
+  flushConfigNow();
+
+  inSetupApMode = false;
+  WiFi.softAPdisconnect(true);
+  delay(50);
+  startWifiServices();
+  Serial.print(F("[PROVISION] Hotspot tersimpan -> SSID: "));
+  Serial.println(activeWifiSsid());
+}
+
+void startWifiServices() {
+  if (!cfg.wifiProvisioned || strlen(activeWifiSsid()) == 0) {
+    startSetupApService();
+    return;
+  }
+  inSetupApMode = false;
+  unsigned long now = millis();
+  WiFi.forceSleepWake();
+  delay(10);
+  WiFi.persistent(false);
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect(false);
+  delay(50);
+  WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+  WiFi.setOutputPower(17.5f);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.hostname(buildDeviceHostname());
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(activeWifiSsid(), activeWifiPass());
+
+  lastWifiAttemptMs       = now;
+  lastConnectedActivityMs = now;
+  wifiWasConnected        = false;
+  disconnectStartedMs     = 0;
+  failSafeTriggered       = false;
+
+  startWebSocketService();
+}
+
+void startMdnsService() {
+  if (inSetupApMode) return;
+  if (mdnsRunning) {
+    MDNS.end();
+    mdnsRunning = false;
+  }
+  static String mdnsHost = buildDeviceHostname();
+  if (MDNS.begin(mdnsHost.c_str())) {
+    MDNS.addService("sarama", "tcp", HTTP_PORT);
+    MDNS.addServiceTxt("sarama", "tcp", "device", DEVICE_NAME);
+    MDNS.addServiceTxt("sarama", "tcp", "ws", String(WS_PORT).c_str());
+    mdnsRunning = true;
+  }
+}
+
+void stopUdpDiscoveryService() {
+  if (udpDiscoveryRunning) {
+    discoveryUdp.stop();
+    udpDiscoveryRunning = false;
+  }
+}
+
+void startUdpDiscoveryService() {
+  if (inSetupApMode) return;
+  stopUdpDiscoveryService();
+  if (discoveryUdp.begin(UDP_DISCOVERY_PORT)) {
+    udpDiscoveryRunning = true;
+    Serial.print(F("[UDP] Auto-discovery aktif di port "));
+    Serial.println(UDP_DISCOVERY_PORT);
+  }
+}
+
+void handleUdpDiscovery() {
+  if (!udpDiscoveryRunning || inSetupApMode || WiFi.status() != WL_CONNECTED) return;
+  for (uint8_t processed = 0; processed < 3; processed++) {
+    int packetSize = discoveryUdp.parsePacket();
+    if (packetSize <= 0) break;
+
+    char buf[64];
+    int readLen = discoveryUdp.read(buf, sizeof(buf) - 1);
+    if (readLen <= 0) continue;
+    buf[readLen] = '\0';
+
+    while (readLen > 0 && (buf[readLen - 1] == '\r' || buf[readLen - 1] == '\n' ||
+                           buf[readLen - 1] == ' '  || buf[readLen - 1] == '\t')) {
+      buf[--readLen] = '\0';
+    }
+
+    bool matched = (strcmp(buf, UDP_DISCOVERY_MAGIC) == 0) ||
+                   (strcmp(buf, "SARAMA_DISCOVER") == 0);
+    if (!matched) continue;
+
+    IPAddress remoteIp = discoveryUdp.remoteIP();
+    uint16_t remotePort = discoveryUdp.remotePort();
+    if (remotePort == 0) continue;
+
+    // Kirim metadata discovery aman saja (Serial Number penuh tidak pernah dikirim lewat UDP)
+    char reply[160];
+    int replyLen = snprintf(
+      reply,
+      sizeof(reply),
+      "{\"ok\":true,\"device\":\"%s\",\"host\":\"%s\",\"port\":%u,\"wsPort\":%u,\"setupMode\":false}",
+      DEVICE_NAME,
+      DEVICE_HOSTNAME,
+      (unsigned int)HTTP_PORT,
+      (unsigned int)WS_PORT
+    );
+    if (replyLen > 0 && replyLen < (int)sizeof(reply)) {
+      discoveryUdp.beginPacket(remoteIp, remotePort);
+      discoveryUdp.write((const uint8_t*)reply, (size_t)replyLen);
+      discoveryUdp.endPacket();
+    }
+  }
+}
+
+void updateWifiStation(unsigned long now) {
+  if (inSetupApMode) {
+    return;
+  }
+  bool connected = (WiFi.status() == WL_CONNECTED);
+
+  if (connected) {
+    lastConnectedActivityMs    = now;
+    disconnectStartedMs        = 0;
+    failSafeTriggered          = false;
+    wifiDisconnectBeepDone     = false;
+    if (hotspotCountdownWarnActive) {
+      hotspotCountdownWarnActive = false;
+      hotspotWarnPulse           = false;
+      if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
+        setRelay(PIN_RELAY_BEEP, false);
+      }
+    }
+
+    if (!wifiWasConnected) {
+      wifiWasConnected     = true;
+      hotspotEverConnected = true;
+      Serial.print(F("[WiFi] Terhubung! IP: "));
+      Serial.println(WiFi.localIP());
+      startMdnsService();
+      startUdpDiscoveryService();
+      autoRssiInit = false;
+      autoDeadbandTicks = 0;
+      if (cfg.autoStartOn && cfg.modeAman && autoStartLockedAway) {
+        autoStartLockedAway = false;
+        cfg.modeAman = false;
+        alarmTriggered = false;
+        alarmHornPulse = false;
+        saveConfig();
+      }
+      if (cfg.autoStartOn && !cfg.modeAman && !kontakOn) {
+        autoStartReady = true;
+        nearCount = 0;
+        awayCount = 0;
+      }
+      if (!wifiConnectBeepDone) {
+        wifiConnectBeepDone = true;
+        forceBeepCount(2); // 2x beep pendek (abaikan silent mode) konfirmasi Hotspot HP terhubung
+      }
+      broadcastWsStatus();
+    }
+    return;
+  }
+
+  if (wifiWasConnected) {
+    wifiWasConnected    = false;
+    disconnectStartedMs = now;
+    wifiConnectBeepDone = false;
+    autoRssiInit        = false;
+    nearCount           = 0;
+    awayCount           = 0;
+    autoDeadbandTicks   = 0;
+    if (mdnsRunning) {
+      MDNS.end();
+      mdnsRunning = false;
+    }
+    stopUdpDiscoveryService();
+    // 1x beep panjang (450 ms) langsung saat hotspot/WiFi terputus (kontras dari Unlock 2x pendek)
+    if (hotspotEverConnected && !wifiDisconnectBeepDone) {
+      wifiDisconnectBeepDone = true;
+      forceLongBeepCount(1);
+    }
+  }
+
+  unsigned long lostMs = (disconnectStartedMs > 0) ? elapsedSince(now, disconnectStartedMs) : 0UL;
+
+  // Peringatan buzzer cepat pada 4 detik terakhir (detik 6..10) jika kontak masih ON dari kontrol WiFi App
+  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2 atau Remote Fisik RF Tombol 4)
+  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak;
+  if (hotspotEverConnected &&
+      !failSafeTriggered &&
+      disconnectStartedMs > 0 &&
+      wifiOwnedIgnition &&
+      lostMs >= HOTSPOT_LOSS_WARN_START_MS &&
+      lostMs < HOTSPOT_LOSS_TIMEOUT_MS) {
+    if (!hotspotCountdownWarnActive) {
+      hotspotCountdownWarnActive = true;
+      hotspotWarnLastBlinkMs = now;
+      hotspotWarnPulse = true;
+      if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
+        setRelay(PIN_RELAY_BEEP, true);
+      }
+    } else if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive() &&
+               (elapsedSince(now, hotspotWarnLastBlinkMs) >= HOTSPOT_LOSS_WARN_BLINK_MS)) {
+      hotspotWarnLastBlinkMs = now;
+      hotspotWarnPulse = !hotspotWarnPulse;
+      setRelay(PIN_RELAY_BEEP, hotspotWarnPulse);
+    }
+  } else if (hotspotCountdownWarnActive) {
+    hotspotCountdownWarnActive = false;
+    hotspotWarnPulse = false;
+    if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
+      setRelay(PIN_RELAY_BEEP, false);
+    }
+  }
+
+  // Failsafe 10 detik putus hotspot -> matikan motor & aktifkan Mode Aman
+  // (Jika motor dihidupkan menggunakan Remote Fisik RF / Kunci Fisik, jangan matikan mesin saat tanpa Hotspot HP)
+  if (hotspotEverConnected &&
+      !failSafeTriggered &&
+      disconnectStartedMs > 0 &&
+      !rfAuthorizedStart &&
+      !physicalKeyOwnsKontak &&
+      lostMs >= HOTSPOT_LOSS_TIMEOUT_MS) {
+    bool wasEngineOrKontakActive = kontakOn || dsPhase != DS_IDLE || starterOn || starterPreDelayActive;
+    bool shouldAutoRearmOnReturn = cfg.autoStartOn && !cfg.modeAman;
+    failSafeTriggered = true;
+    hotspotCountdownWarnActive = false;
+    hotspotWarnPulse = false;
+    if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
+      setRelay(PIN_RELAY_BEEP, false);
+    }
+    applyModeAman(wasEngineOrKontakActive || !cfg.autoStartOn);
+    autoStartLockedAway = shouldAutoRearmOnReturn;
+  }
+
+  // 24 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing untuk membangunkan WiFi) -> otomatis kunci Mode Aman & masuk Mode Hemat Aki
+  if (!kontakOn &&
+      cfg.rfNormal != 0 &&
+      (elapsedSince(now, lastConnectedActivityMs) >= IDLE_SLEEP_TIMEOUT_MS)) {
+    enterPowerSaveSleep();
+    return;
+  }
+
+  if (elapsedSince(now, lastWifiAttemptMs) >= WIFI_RECONNECT_MS) {
+    lastWifiAttemptMs = now;
+    WiFi.disconnect(false);
+    delay(40);
+    WiFi.hostname(buildDeviceHostname());
+    WiFi.begin(activeWifiSsid(), activeWifiPass());
+  }
+}
+
+void updateAutoStartRssi(unsigned long now) {
+  if (!cfg.autoStartOn || cfg.modeAman || sleepModeActive) return;
+  if (elapsedSince(now, lastAutoCheckMs) < AUTO_START_CHECK_MS) return;
+  lastAutoCheckMs = now;
+
+  if (WiFi.status() == WL_CONNECTED) {
+    int rawRssi = WiFi.RSSI();
+    if (rawRssi >= 0 || rawRssi < -100) return;
+
+    // Filter EMA + batasi lonjakan sesaat (+/- 8 dBm) agar pembacaan jarak jauh/dekat stabil
+    if (!autoRssiInit) {
+      autoRssiFiltered = (float)rawRssi;
+      autoRssiInit = true;
+    } else {
+      int prev = roundRssiFloat(autoRssiFiltered);
+      int delta = rawRssi - prev;
+      if (delta > 8) delta = 8;
+      if (delta < -8) delta = -8;
+      float clamped = (float)(prev + delta);
+      autoRssiFiltered = (autoRssiFiltered * 0.60f) + (clamped * 0.40f);
+    }
+
+    int smoothRssi = roundRssiFloat(autoRssiFiltered);
+    int offCutoff = (int)cfg.rssiThreshold - (int)AUTO_START_HYSTERESIS_DBM;
+
+    if (smoothRssi >= cfg.rssiThreshold) {
+      awayCount = 0;
+      autoDeadbandTicks = 0;
+      if (!kontakOn && dsPhase == DS_IDLE && autoStartReady) {
+        nearCount++;
+        if (nearCount >= 2) {
+          nearCount = 0;
+          autoStartReady = false;
+          lastAutoEvent = "auto_on";
+          autoEventSeq++;
+          actionLangsungHidup();
+        }
+      } else {
+        nearCount = 0;
+      }
+    } else if (smoothRssi < offCutoff) {
+      nearCount = 0;
+      autoDeadbandTicks = 0;
+      awayCount++;
+      if (awayCount >= 3) {
+        awayCount = 0;
+        if (kontakOn && !physicalKeyOwnsKontak && !rfAuthorizedStart) {
+          lastAutoEvent = "auto_off";
+          autoEventSeq++;
+          actionKontakOff();
+          autoStartReady = true;
+        } else if (!kontakOn) {
+          autoStartReady = true;
+        }
+      }
+    } else {
+      autoDeadbandTicks++;
+      if (autoDeadbandTicks >= 2) {
+        awayCount = 0;
+        nearCount = 0;
+      }
+    }
+  }
+}
