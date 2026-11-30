@@ -93,6 +93,14 @@ class MotorQuickTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        if (isLocked) {
+            unlockAndRun { executeTileClick() }
+        } else {
+            executeTileClick()
+        }
+    }
+
+    private fun executeTileClick() {
         val nowMs = System.currentTimeMillis()
         if (isClickInFlight.get() || (nowMs - lastTileClickAtMs) < 900L) return
         if (!isClickInFlight.compareAndSet(false, true)) return

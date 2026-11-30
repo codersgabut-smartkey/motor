@@ -2,7 +2,9 @@ package com.example.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,6 +22,7 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Immutable
 data class LocalNetworkSnapshot(
@@ -63,17 +66,44 @@ data class IpScanProgress(
 
 class LocalIpScanner(private val context: Context) {
 
+    private val trackedNetworks = ConcurrentHashMap.newKeySet<Network>()
+    private val callbackRegistered = AtomicBoolean(false)
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            trackedNetworks.add(network)
+        }
+
+        override fun onLost(network: Network) {
+            trackedNetworks.remove(network)
+        }
+    }
+
+    private fun ensureNetworkCallbackRegistered(cm: ConnectivityManager?) {
+        if (cm == null || !callbackRegistered.compareAndSet(false, true)) return
+        runCatching {
+            val request = NetworkRequest.Builder()
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            cm.registerNetworkCallback(request, networkCallback)
+        }.onFailure {
+            callbackRegistered.set(false)
+        }
+    }
+
     fun inspectLocalNetwork(): LocalNetworkSnapshot {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ensureNetworkCallbackRegistered(cm)
         val activeNetwork = cm?.activeNetwork
-        val allNetworks = runCatching { cm?.allNetworks.orEmpty() }.getOrDefault(emptyArray())
+        val observedNetworks = LinkedHashSet<Network>(trackedNetworks).apply {
+            if (activeNetwork != null) add(activeNetwork)
+        }
 
         val hasWifiTransport = runCatching {
-            allNetworks.any { net ->
+            observedNetworks.any { net ->
                 cm?.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            } || activeNetwork?.let {
-                cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            } == true
+            }
         }.getOrDefault(false)
 
         val activeIsWifi = runCatching {
@@ -87,7 +117,7 @@ class LocalIpScanner(private val context: Context) {
         val cellularOrVpnIps = linkedSetOf<String>()
         val wifiClientIps = linkedSetOf<String>()
         runCatching {
-            for (net in allNetworks) {
+            for (net in observedNetworks) {
                 val caps = cm?.getNetworkCapabilities(net) ?: continue
                 val isCellOrVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
