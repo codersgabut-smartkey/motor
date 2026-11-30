@@ -125,6 +125,41 @@ enum class NavMenuPosition(
     }
 }
 
+enum class MenuLayoutStyle(
+    val label: String,
+    val badge: String,
+    val description: String
+) {
+    CLASSIC(
+        label = "Klasik",
+        badge = "5 Tab",
+        description = "Tampilan asli 5 tab dengan seluruh tombol kokpit langsung terbuka"
+    ),
+    MODERN_COMPACT(
+        label = "Modern",
+        badge = "4 Tab",
+        description = "Kapsul melayang 4 tab, fokus 4 aksi harian & laci kontrol modul"
+    ),
+    SPORT_HUD(
+        label = "Sport HUD",
+        badge = "HUD",
+        description = "Gaya instrumen balap dengan strip telemetri live & tombol taktis"
+    ),
+    MINIMAL_ZEN(
+        label = "Minimalis",
+        badge = "Fokus",
+        description = "Bar ikon kapsul bersih & kokpit satu tangan super lapang"
+    );
+
+    val usesCompactFourTabs: Boolean
+        get() = this != CLASSIC
+
+    companion object {
+        fun fromStored(value: String?): MenuLayoutStyle =
+            entries.firstOrNull { it.name == value } ?: CLASSIC
+    }
+}
+
 @Immutable
 data class AppSettings(
     val activeIp: String = "192.168.43.100",
@@ -161,6 +196,7 @@ data class AppSettings(
     val darkTheme: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val navMenuPosition: NavMenuPosition = NavMenuPosition.BOTTOM,
+    val menuLayoutStyle: MenuLayoutStyle = MenuLayoutStyle.CLASSIC,
     val accentTheme: AccentTheme = AccentTheme.DYNAMIC,
     val keepScreenOn: Boolean = false,
     val autoReconnectEnabled: Boolean = true,
@@ -251,6 +287,7 @@ class SettingsDataStore(private val context: Context) {
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val NAV_MENU_POSITION = stringPreferencesKey("nav_menu_position")
+        val MENU_LAYOUT_STYLE = stringPreferencesKey("menu_layout_style")
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val AUTO_RECONNECT_ENABLED = booleanPreferencesKey("auto_reconnect_enabled")
@@ -334,6 +371,7 @@ class SettingsDataStore(private val context: Context) {
                     null -> AppThemeMode.SYSTEM
                 },
             navMenuPosition = NavMenuPosition.fromStored(prefs[Keys.NAV_MENU_POSITION]),
+            menuLayoutStyle = MenuLayoutStyle.fromStored(prefs[Keys.MENU_LAYOUT_STYLE]),
             accentTheme = AccentTheme.fromStored(prefs[Keys.ACCENT_THEME]),
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             autoReconnectEnabled = prefs[Keys.AUTO_RECONNECT_ENABLED] ?: true,
@@ -592,6 +630,12 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateNavMenuPosition(position: NavMenuPosition) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.NAV_MENU_POSITION] = position.name
+        }
+    }
+
+    suspend fun updateMenuLayoutStyle(style: MenuLayoutStyle) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.MENU_LAYOUT_STYLE] = style.name
         }
     }
 

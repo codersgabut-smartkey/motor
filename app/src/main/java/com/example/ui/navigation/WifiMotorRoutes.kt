@@ -68,3 +68,10 @@ val topLevelDestinations = listOf(
         testTag = "nav_guide"
     )
 )
+
+val compactTopLevelDestinations = topLevelDestinations.filter {
+    it.route != WifiMotorRoutes.ROUTE_GUIDE_ABOUT
+}
+
+fun destinationsForMenuLayout(style: com.example.data.MenuLayoutStyle): List<TopLevelDestination> =
+    if (style.usesCompactFourTabs) compactTopLevelDestinations else topLevelDestinations

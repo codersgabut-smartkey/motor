@@ -231,4 +231,19 @@ class SaramaSecurityAndLivenessTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun `MenuLayoutStyle supports Classic plus 3 new layouts and maps 4-tab vs 5-tab destinations`() {
+        assertEquals(4, com.example.data.MenuLayoutStyle.entries.size)
+        assertEquals(com.example.data.MenuLayoutStyle.CLASSIC, com.example.data.MenuLayoutStyle.fromStored(null))
+        assertEquals(com.example.data.MenuLayoutStyle.CLASSIC, com.example.data.MenuLayoutStyle.fromStored("UNKNOWN"))
+        assertEquals(com.example.data.MenuLayoutStyle.MODERN_COMPACT, com.example.data.MenuLayoutStyle.fromStored("MODERN_COMPACT"))
+        assertEquals(com.example.data.MenuLayoutStyle.SPORT_HUD, com.example.data.MenuLayoutStyle.fromStored("SPORT_HUD"))
+        assertEquals(com.example.data.MenuLayoutStyle.MINIMAL_ZEN, com.example.data.MenuLayoutStyle.fromStored("MINIMAL_ZEN"))
+
+        assertEquals(5, com.example.ui.navigation.destinationsForMenuLayout(com.example.data.MenuLayoutStyle.CLASSIC).size)
+        assertEquals(4, com.example.ui.navigation.destinationsForMenuLayout(com.example.data.MenuLayoutStyle.MODERN_COMPACT).size)
+        assertEquals(4, com.example.ui.navigation.destinationsForMenuLayout(com.example.data.MenuLayoutStyle.SPORT_HUD).size)
+        assertEquals(4, com.example.ui.navigation.destinationsForMenuLayout(com.example.data.MenuLayoutStyle.MINIMAL_ZEN).size)
+    }
 }

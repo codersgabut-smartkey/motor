@@ -180,6 +180,8 @@ fun SettingsHubScreen(
     onToggleDarkTheme: (Boolean) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = { mode -> onToggleDarkTheme(mode == AppThemeMode.DARK) },
     onSelectNavMenuPosition: (NavMenuPosition) -> Unit = {},
+    onSelectMenuLayoutStyle: (com.example.data.MenuLayoutStyle) -> Unit = {},
+    onOpenGuideScreen: () -> Unit = {},
     onSelectAccentTheme: (AccentTheme) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onPickCustomBackground: () -> Unit = {},
@@ -306,6 +308,18 @@ fun SettingsHubScreen(
                     title = "Setelan",
                     subtitle = "Koneksi, keamanan PIN, tampilan kokpit, dan suara."
                 )
+            }
+
+            if (settings.menuLayoutStyle.usesCompactFourTabs) {
+                item(key = "settings_quick_status_banner") {
+                    com.example.ui.components.SettingsQuickStatusBanner(
+                        isModuleConnected = uiState.isModuleConnected,
+                        isSerialConfigured = settings.isSerialConfigured,
+                        hasSecurityLock = settings.hasAnyAppLockCredential || settings.anyBiometricEnabled,
+                        menuLayoutStyle = settings.menuLayoutStyle,
+                        onOpenGuide = onOpenGuideScreen
+                    )
+                }
             }
 
             // Segmented Category Tabs (consistent with Jaringan screen, zero ambiguity vs multi-select filter chips)
@@ -1388,6 +1402,11 @@ fun SettingsHubScreen(
                                     }
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            com.example.ui.components.MenuLayoutStyleSelectorBlock(
+                                selectedStyle = settings.menuLayoutStyle,
+                                onSelectStyle = onSelectMenuLayoutStyle
+                            )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Column(
                                 modifier = Modifier

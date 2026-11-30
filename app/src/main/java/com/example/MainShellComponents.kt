@@ -215,127 +215,418 @@ internal fun CockpitFloatingNavBar(
     isModuleConnected: Boolean,
     isAutoReconnecting: Boolean,
     isSerialConfigured: Boolean,
+    menuLayoutStyle: com.example.data.MenuLayoutStyle = com.example.data.MenuLayoutStyle.CLASSIC,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
-    val navSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val destinations = remember(menuLayoutStyle) {
+        com.example.ui.navigation.destinationsForMenuLayout(menuLayoutStyle)
+    }
 
-    Surface(
-        color = navSurfaceColor,
-        tonalElevation = 3.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("floating_cockpit_nav_bar")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            topLevelDestinations.forEach { dest ->
-                val selected = currentRoute == dest.route
-                val onItemClick = remember(onNavigate, dest.route, context) {
-                    {
-                        HapticHelper.vibrateTick(context, strong = false)
-                        onNavigate(dest.route)
-                    }
-                }
-                val interactionSource = remember { MutableInteractionSource() }
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(180, easing = FastOutSlowInEasing),
-                    label = "nav_pill_${dest.route}"
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = tween(160, easing = FastOutSlowInEasing),
-                    label = "nav_icon_${dest.route}"
-                )
-                val labelColor by animateColorAsState(
-                    targetValue = if (selected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = tween(160, easing = FastOutSlowInEasing),
-                    label = "nav_label_${dest.route}"
-                )
-                val iconScaleState = animateFloatAsState(
-                    targetValue = if (selected) 1.04f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = 0.84f,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "nav_scale_${dest.route}"
-                )
-
-                Column(
+    when (menuLayoutStyle) {
+        com.example.data.MenuLayoutStyle.CLASSIC -> {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 3.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("floating_cockpit_nav_bar")
+            ) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = ripple(bounded = true),
-                            onClick = onItemClick
-                        )
-                        .padding(vertical = 4.dp)
-                        .testTag(dest.testTag),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .widthIn(max = 560.dp)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(64.dp)
-                            .height(32.dp)
-                            .clip(CircleShape)
-                            .background(pillColor),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier.graphicsLayer {
-                                val s = iconScaleState.value
-                                scaleX = s
-                                scaleY = s
+                    destinations.forEach { dest ->
+                        val selected = currentRoute == dest.route
+                        val onItemClick = remember(onNavigate, dest.route, context) {
+                            {
+                                HapticHelper.vibrateTick(context, strong = false)
+                                onNavigate(dest.route)
                             }
+                        }
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pillColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            label = "nav_pill_${dest.route}"
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = tween(160, easing = FastOutSlowInEasing),
+                            label = "nav_icon_${dest.route}"
+                        )
+                        val labelColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = tween(160, easing = FastOutSlowInEasing),
+                            label = "nav_label_${dest.route}"
+                        )
+                        val iconScaleState = animateFloatAsState(
+                            targetValue = if (selected) 1.04f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.84f,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "nav_scale_${dest.route}"
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = ripple(bounded = true),
+                                    onClick = onItemClick
+                                )
+                                .padding(vertical = 4.dp)
+                                .testTag(dest.testTag),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            NavIconWithStatusDot(
-                                route = dest.route,
-                                icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                contentDescription = dest.label,
-                                tint = iconTint,
-                                isModuleConnected = isModuleConnected,
-                                isAutoReconnecting = isAutoReconnecting,
-                                isSerialConfigured = isSerialConfigured,
-                                isDark = isDark
+                            Box(
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .height(32.dp)
+                                    .clip(CircleShape)
+                                    .background(pillColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        val s = iconScaleState.value
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                ) {
+                                    NavIconWithStatusDot(
+                                        route = dest.route,
+                                        icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label,
+                                        tint = iconTint,
+                                        isModuleConnected = isModuleConnected,
+                                        isAutoReconnecting = isAutoReconnecting,
+                                        isSerialConfigured = isSerialConfigured,
+                                        isDark = isDark
+                                    )
+                                }
+                            }
+                            Text(
+                                text = dest.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.sp
+                                ),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    Text(
-                        text = dest.label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 14.sp
-                        ),
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = labelColor,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                }
+            }
+        }
+
+        com.example.data.MenuLayoutStyle.MODERN_COMPACT -> {
+            // Tampilan Baru #1: Kapsul Melayang 4 Tab dengan glass border halus
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("floating_cockpit_nav_bar"),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.94f else 0.96f),
+                    shape = RoundedCornerShape(28.dp),
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.35f),
+                            shape = RoundedCornerShape(28.dp)
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            val pillColor by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                label = "modern_pill_${dest.route}"
+                            )
+                            val tintColor by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(160, easing = FastOutSlowInEasing),
+                                label = "modern_tint_${dest.route}"
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(pillColor)
+                                    .clickable {
+                                        HapticHelper.vibrateTick(context, strong = false)
+                                        onNavigate(dest.route)
+                                    }
+                                    .padding(vertical = 6.dp)
+                                    .testTag(dest.testTag),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                NavIconWithStatusDot(
+                                    route = dest.route,
+                                    icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                    contentDescription = dest.label,
+                                    tint = tintColor,
+                                    isModuleConnected = isModuleConnected,
+                                    isAutoReconnecting = isAutoReconnecting,
+                                    isSerialConfigured = isSerialConfigured,
+                                    isDark = isDark
+                                )
+                                Text(
+                                    text = dest.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = tintColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        com.example.data.MenuLayoutStyle.SPORT_HUD -> {
+            // Tampilan Baru #2: Sport HUD Instrumen Balap dengan garis indikator menyala
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("floating_cockpit_nav_bar"),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = if (isDark) Color(0xEE0D121B) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(18.dp),
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 540.dp)
+                        .border(
+                            width = 1.2.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.30f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            val accent = MaterialTheme.colorScheme.primary
+                            val tintColor by animateColorAsState(
+                                targetValue = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = tween(160),
+                                label = "sport_tint_${dest.route}"
+                            )
+                            val bgColor by animateColorAsState(
+                                targetValue = if (selected) accent.copy(alpha = 0.14f) else Color.Transparent,
+                                animationSpec = tween(160),
+                                label = "sport_bg_${dest.route}"
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(bgColor)
+                                    .clickable {
+                                        HapticHelper.vibrateTick(context, strong = false)
+                                        onNavigate(dest.route)
+                                    }
+                                    .padding(top = 6.dp, bottom = 5.dp)
+                                    .testTag(dest.testTag),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                NavIconWithStatusDot(
+                                    route = dest.route,
+                                    icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                    contentDescription = dest.label,
+                                    tint = tintColor,
+                                    isModuleConnected = isModuleConnected,
+                                    isAutoReconnecting = isAutoReconnecting,
+                                    isSerialConfigured = isSerialConfigured,
+                                    isDark = isDark
+                                )
+                                Text(
+                                    text = dest.label.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.7.sp
+                                    ),
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = tintColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (selected) 26.dp else 0.dp)
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) accent else Color.Transparent)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        com.example.data.MenuLayoutStyle.MINIMAL_ZEN -> {
+            // Tampilan Baru #3: Minimalis Expandable Pill (tab aktif melebar dengan label, non-aktif ikon bersih)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .testTag("floating_cockpit_nav_bar"),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.94f else 0.97f),
+                    shape = CircleShape,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .widthIn(max = 460.dp)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            shape = CircleShape
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            val pillBg by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.Transparent
+                                },
+                                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                label = "zen_bg_${dest.route}"
+                            )
+                            val contentTint by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                label = "zen_tint_${dest.route}"
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .background(pillBg)
+                                    .clickable {
+                                        HapticHelper.vibrateTick(context, strong = false)
+                                        onNavigate(dest.route)
+                                    }
+                                    .padding(
+                                        horizontal = if (selected) 16.dp else 12.dp,
+                                        vertical = 10.dp
+                                    )
+                                    .testTag(dest.testTag),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                NavIconWithStatusDot(
+                                    route = dest.route,
+                                    icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                    contentDescription = dest.label,
+                                    tint = contentTint,
+                                    isModuleConnected = isModuleConnected,
+                                    isAutoReconnecting = isAutoReconnecting,
+                                    isSerialConfigured = isSerialConfigured,
+                                    isDark = isDark
+                                )
+                                AnimatedVisibility(visible = selected) {
+                                    Text(
+                                        text = dest.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = contentTint,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -348,11 +639,28 @@ internal fun CockpitTopNavBar(
     isModuleConnected: Boolean,
     isAutoReconnecting: Boolean,
     isSerialConfigured: Boolean,
+    menuLayoutStyle: com.example.data.MenuLayoutStyle = com.example.data.MenuLayoutStyle.CLASSIC,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
-    val navSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val destinations = remember(menuLayoutStyle) {
+        com.example.ui.navigation.destinationsForMenuLayout(menuLayoutStyle)
+    }
+    val navSurfaceColor = when (menuLayoutStyle) {
+        com.example.data.MenuLayoutStyle.SPORT_HUD ->
+            if (isDark) Color(0xEE0D121B) else MaterialTheme.colorScheme.surfaceContainerHighest
+        com.example.data.MenuLayoutStyle.MODERN_COMPACT,
+        com.example.data.MenuLayoutStyle.MINIMAL_ZEN ->
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.94f else 0.96f)
+        com.example.data.MenuLayoutStyle.CLASSIC ->
+            MaterialTheme.colorScheme.surfaceContainer
+    }
+    val barShape = if (menuLayoutStyle == com.example.data.MenuLayoutStyle.SPORT_HUD) {
+        RoundedCornerShape(16.dp)
+    } else {
+        RoundedCornerShape(24.dp)
+    }
 
     Box(
         modifier = Modifier
@@ -363,12 +671,27 @@ internal fun CockpitTopNavBar(
     ) {
         Surface(
             color = navSurfaceColor,
-            shape = RoundedCornerShape(24.dp),
+            shape = barShape,
             tonalElevation = 3.dp,
             shadowElevation = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .then(
+                    if (menuLayoutStyle != com.example.data.MenuLayoutStyle.CLASSIC) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = if (menuLayoutStyle == com.example.data.MenuLayoutStyle.SPORT_HUD) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+                            },
+                            shape = barShape
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -377,7 +700,7 @@ internal fun CockpitTopNavBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                topLevelDestinations.forEach { dest ->
+                destinations.forEach { dest ->
                     val selected = currentRoute == dest.route
                     val onItemClick = remember(onNavigate, dest.route, context) {
                         {
@@ -388,7 +711,11 @@ internal fun CockpitTopNavBar(
                     val interactionSource = remember { MutableInteractionSource() }
                     val pillColor by animateColorAsState(
                         targetValue = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
+                            if (menuLayoutStyle == com.example.data.MenuLayoutStyle.MINIMAL_ZEN) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
                         } else {
                             Color.Transparent
                         },
@@ -397,7 +724,12 @@ internal fun CockpitTopNavBar(
                     )
                     val iconTint by animateColorAsState(
                         targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                            when (menuLayoutStyle) {
+                                com.example.data.MenuLayoutStyle.MINIMAL_ZEN -> MaterialTheme.colorScheme.onPrimary
+                                com.example.data.MenuLayoutStyle.SPORT_HUD,
+                                com.example.data.MenuLayoutStyle.MODERN_COMPACT -> MaterialTheme.colorScheme.primary
+                                com.example.data.MenuLayoutStyle.CLASSIC -> MaterialTheme.colorScheme.onSecondaryContainer
+                            }
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -448,18 +780,24 @@ internal fun CockpitTopNavBar(
                                 isDark = isDark
                             )
                         }
-                        Text(
-                            text = dest.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp
-                            ),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = labelColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (menuLayoutStyle != com.example.data.MenuLayoutStyle.MINIMAL_ZEN || selected) {
+                            Text(
+                                text = if (menuLayoutStyle == com.example.data.MenuLayoutStyle.SPORT_HUD) {
+                                    dest.label.uppercase()
+                                } else {
+                                    dest.label
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.sp
+                                ),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -473,12 +811,20 @@ internal fun CockpitSideNavRail(
     isModuleConnected: Boolean,
     isAutoReconnecting: Boolean,
     isSerialConfigured: Boolean,
+    menuLayoutStyle: com.example.data.MenuLayoutStyle = com.example.data.MenuLayoutStyle.CLASSIC,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
+    val destinations = remember(menuLayoutStyle) {
+        com.example.ui.navigation.destinationsForMenuLayout(menuLayoutStyle)
+    }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (menuLayoutStyle == com.example.data.MenuLayoutStyle.SPORT_HUD && isDark) {
+            Color(0xEE0D121B)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
         shape = RoundedCornerShape(24.dp),
         tonalElevation = 3.dp,
         modifier = Modifier
@@ -490,52 +836,53 @@ internal fun CockpitSideNavRail(
             containerColor = Color.Transparent,
             windowInsets = WindowInsets(0, 0, 0, 0)
         ) {
-        Spacer(modifier = Modifier.weight(1f))
-        topLevelDestinations.forEach { dest ->
-            val selected = currentRoute == dest.route
-            NavigationRailItem(
-                selected = selected,
-                onClick = {
-                    HapticHelper.vibrateTick(context, strong = false)
-                    onNavigate(dest.route)
-                },
-                colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                icon = {
-                    NavIconWithStatusDot(
-                        route = dest.route,
-                        icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = dest.label,
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        isModuleConnected = isModuleConnected,
-                        isAutoReconnecting = isAutoReconnecting,
-                        isSerialConfigured = isSerialConfigured,
-                        isDark = isDark
-                    )
-                },
-                label = {
-                    Text(
-                        text = dest.label,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag(dest.testTag)
-            )
-        }
-        Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
+            destinations.forEach { dest ->
+                val selected = currentRoute == dest.route
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = {
+                        HapticHelper.vibrateTick(context, strong = false)
+                        onNavigate(dest.route)
+                    },
+                    alwaysShowLabel = menuLayoutStyle != com.example.data.MenuLayoutStyle.MINIMAL_ZEN,
+                    colors = NavigationRailItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    icon = {
+                        NavIconWithStatusDot(
+                            route = dest.route,
+                            icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            contentDescription = dest.label,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            isModuleConnected = isModuleConnected,
+                            isAutoReconnecting = isAutoReconnecting,
+                            isSerialConfigured = isSerialConfigured,
+                            isDark = isDark
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = dest.label,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag(dest.testTag)
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }

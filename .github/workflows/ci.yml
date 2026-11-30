@@ -73,7 +73,7 @@ jobs:
       - name: Upload Bikora Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bikora-v3.2-release-apk
+          name: Bikora-release-apk
           path: app/build/outputs/apk/release/Bikora-release.apk
           retention-days: 30
 
@@ -120,7 +120,7 @@ jobs:
       - name: Download APK Artifact
         uses: actions/download-artifact@v4
         with:
-          name: Bikora-v3.2-release-apk
+          name: Bikora-release-apk
           path: release-assets
 
       - name: Download Firmware Artifact

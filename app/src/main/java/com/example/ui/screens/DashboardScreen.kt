@@ -618,41 +618,101 @@ fun DashboardScreen(
                     )
                 }
 
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = DashboardDockCardShape,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        DynamicEspSection(
-                            config = uiState.espHandshakeConfig,
-                            wemosSecondaryIcons = wemosPermanentIcons,
-                            appUtilityIcons = appUtilityIcons,
+                when (uiState.settings.menuLayoutStyle) {
+                    com.example.data.MenuLayoutStyle.CLASSIC -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = DashboardDockCardShape,
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                DynamicEspSection(
+                                    config = uiState.espHandshakeConfig,
+                                    wemosSecondaryIcons = wemosPermanentIcons,
+                                    appUtilityIcons = appUtilityIcons,
+                                    rssiThresholdDbm = uiState.rssiThresholdDbm,
+                                    liveRssiDbm = uiState.moduleRssi,
+                                    autoStartEnabled = uiState.settings.autoStartEnabled,
+                                    isModuleConnected = uiState.isModuleConnected,
+                                    onToggleSwitch = onToggleDynamicSwitch,
+                                    onPreviewSlider = onPreviewDynamicSlider,
+                                    onCommitSlider = onCommitDynamicSlider
+                                )
+
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+                                )
+
+                                SmartVoiceAssistantBanner(
+                                    smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
+                                    volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
+                                    onLaunchMic = onLaunchVoiceCommand
+                                )
+                            }
+                        }
+                    }
+
+                    com.example.data.MenuLayoutStyle.MODERN_COMPACT -> {
+                        com.example.ui.components.ModernCompactCockpitDock(
+                            wemosIcons = wemosPermanentIcons,
+                            utilityIcons = appUtilityIcons,
+                            espConfig = uiState.espHandshakeConfig,
                             rssiThresholdDbm = uiState.rssiThresholdDbm,
                             liveRssiDbm = uiState.moduleRssi,
                             autoStartEnabled = uiState.settings.autoStartEnabled,
                             isModuleConnected = uiState.isModuleConnected,
-                            onToggleSwitch = onToggleDynamicSwitch,
-                            onPreviewSlider = onPreviewDynamicSlider,
-                            onCommitSlider = onCommitDynamicSlider
-                        )
-
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
-                        )
-
-                        SmartVoiceAssistantBanner(
                             smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
                             volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
-                            onLaunchMic = onLaunchVoiceCommand
+                            onLaunchVoiceCommand = onLaunchVoiceCommand,
+                            onToggleDynamicSwitch = onToggleDynamicSwitch,
+                            onPreviewDynamicSlider = onPreviewDynamicSlider,
+                            onCommitDynamicSlider = onCommitDynamicSlider
+                        )
+                    }
+
+                    com.example.data.MenuLayoutStyle.SPORT_HUD -> {
+                        com.example.ui.components.SportHudCockpitDock(
+                            wemosIcons = wemosPermanentIcons,
+                            utilityIcons = appUtilityIcons,
+                            espConfig = uiState.espHandshakeConfig,
+                            rssiThresholdDbm = uiState.rssiThresholdDbm,
+                            liveRssiDbm = uiState.moduleRssi,
+                            latencyMs = latestLatencyMs,
+                            ignitionOn = uiState.ignitionOn,
+                            lockModeAman = uiState.lockModeAman,
+                            remoteFisikOn = uiState.remoteFisikOn,
+                            autoStartEnabled = uiState.settings.autoStartEnabled,
+                            isModuleConnected = uiState.isModuleConnected,
+                            smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
+                            volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
+                            onLaunchVoiceCommand = onLaunchVoiceCommand,
+                            onToggleDynamicSwitch = onToggleDynamicSwitch,
+                            onPreviewDynamicSlider = onPreviewDynamicSlider,
+                            onCommitDynamicSlider = onCommitDynamicSlider
+                        )
+                    }
+
+                    com.example.data.MenuLayoutStyle.MINIMAL_ZEN -> {
+                        com.example.ui.components.MinimalZenCockpitDock(
+                            wemosIcons = wemosPermanentIcons,
+                            utilityIcons = appUtilityIcons,
+                            espConfig = uiState.espHandshakeConfig,
+                            rssiThresholdDbm = uiState.rssiThresholdDbm,
+                            liveRssiDbm = uiState.moduleRssi,
+                            autoStartEnabled = uiState.settings.autoStartEnabled,
+                            isModuleConnected = uiState.isModuleConnected,
+                            onLaunchVoiceCommand = onLaunchVoiceCommand,
+                            onToggleDynamicSwitch = onToggleDynamicSwitch,
+                            onPreviewDynamicSlider = onPreviewDynamicSlider,
+                            onCommitDynamicSlider = onCommitDynamicSlider
                         )
                     }
                 }

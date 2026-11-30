@@ -1290,6 +1290,11 @@ class WifiMotorViewModel(
         viewModelScope.launch { repository.updateNavMenuPosition(position) }
     }
 
+    fun setMenuLayoutStyle(style: com.example.data.MenuLayoutStyle) {
+        if (uiState.value.settings.menuLayoutStyle == style) return
+        viewModelScope.launch { repository.updateMenuLayoutStyle(style) }
+    }
+
     fun setAccentTheme(accent: AccentTheme) {
         if (uiState.value.settings.accentTheme == accent) return
         viewModelScope.launch { repository.updateAccentTheme(accent) }

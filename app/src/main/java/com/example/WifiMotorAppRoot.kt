@@ -789,6 +789,7 @@ internal fun WifiMotorAppRoot(
     val systemInDark = isSystemInDarkTheme()
     val effectiveDarkTheme = uiState.settings.resolvedDarkTheme(systemInDark)
     val navMenuPosition = uiState.settings.navMenuPosition
+    val menuLayoutStyle = uiState.settings.menuLayoutStyle
     val showAutoReconnectBar = !uiState.isModuleConnected &&
         (uiState.isAutoReconnecting || uiState.isWebSocketReconnecting)
 
@@ -821,6 +822,7 @@ internal fun WifiMotorAppRoot(
                             isModuleConnected = uiState.isModuleConnected,
                             isAutoReconnecting = uiState.isAutoReconnecting,
                             isSerialConfigured = uiState.settings.isSerialConfigured,
+                            menuLayoutStyle = menuLayoutStyle,
                             onNavigate = navigateTopLevel
                         )
                     }
@@ -833,6 +835,7 @@ internal fun WifiMotorAppRoot(
                         isModuleConnected = uiState.isModuleConnected,
                         isAutoReconnecting = uiState.isAutoReconnecting,
                         isSerialConfigured = uiState.settings.isSerialConfigured,
+                        menuLayoutStyle = menuLayoutStyle,
                         onNavigate = navigateTopLevel
                     )
                 }
@@ -849,6 +852,7 @@ internal fun WifiMotorAppRoot(
                         isModuleConnected = uiState.isModuleConnected,
                         isAutoReconnecting = uiState.isAutoReconnecting,
                         isSerialConfigured = uiState.settings.isSerialConfigured,
+                        menuLayoutStyle = menuLayoutStyle,
                         onNavigate = navigateTopLevel
                     )
                 }
@@ -1011,6 +1015,8 @@ internal fun WifiMotorAppRoot(
                                 onToggleDarkTheme = viewModel::toggleDarkTheme,
                                 onSelectThemeMode = viewModel::setThemeMode,
                                 onSelectNavMenuPosition = viewModel::setNavMenuPosition,
+                                onSelectMenuLayoutStyle = viewModel::setMenuLayoutStyle,
+                                onOpenGuideScreen = { navigateTopLevel(WifiMotorRoutes.ROUTE_GUIDE_ABOUT) },
                                 onSelectAccentTheme = viewModel::setAccentTheme,
                                 onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
                                 onPickCustomBackground = onPickCustomBackgroundStable,

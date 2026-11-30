@@ -590,6 +590,11 @@ class WifiMotorRepository(
         settingsStore.updateNavMenuPosition(position)
     }
 
+    suspend fun updateMenuLayoutStyle(style: MenuLayoutStyle) {
+        cachedSettings = cachedSettings?.copy(menuLayoutStyle = style)
+        settingsStore.updateMenuLayoutStyle(style)
+    }
+
     suspend fun updateAccentTheme(accent: AccentTheme) {
         cachedSettings = cachedSettings?.copy(accentTheme = accent)
         settingsStore.updateAccentTheme(accent)
