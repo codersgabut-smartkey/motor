@@ -582,8 +582,8 @@ internal fun OwnerSecurityAuthGateDialog(
 ) {
     val isDark = isCockpitDarkTheme()
     val dangerTint = if (isDark) StatusDanger else StatusDangerLight
-    val hasAppPin = expectedPin.length == 4
-    val hasAppPattern = expectedPattern.split('-').count { it.isNotEmpty() } >= 4
+    val hasAppPin = com.example.data.LocalCryptoHelper.isValidStoredPin(expectedPin)
+    val hasAppPattern = com.example.data.LocalCryptoHelper.isValidStoredPattern(expectedPattern)
     val hasAnyCredential = hasAppPin || hasAppPattern
     var verifyMethod by remember(hasAppPin, hasAppPattern, preferredLockMethod) {
         mutableStateOf(
@@ -666,7 +666,7 @@ internal fun OwnerSecurityAuthGateDialog(
                         )
                         PatternLockPad(
                             onPatternCompleted = { drawn ->
-                                if (drawn == expectedPattern) {
+                                if (com.example.data.LocalCryptoHelper.verifySecret(drawn, expectedPattern)) {
                                     patternFeedback = PatternPadFeedback.SUCCESS
                                     onVerified()
                                 } else {
@@ -694,7 +694,7 @@ internal fun OwnerSecurityAuthGateDialog(
                                 enteredPin = digits
                                 authError = null
                                 if (digits.length == 4) {
-                                    if (digits == expectedPin) {
+                                    if (com.example.data.LocalCryptoHelper.verifySecret(digits, expectedPin)) {
                                         onVerified()
                                     } else {
                                         authError = "PIN 4 digit salah. Coba lagi."
@@ -758,7 +758,7 @@ internal fun OwnerSecurityAuthGateDialog(
                 hasAnyCredential && verifyMethod == AppLockMethod.PIN && hasAppPin -> {
                     Button(
                         onClick = {
-                            if (enteredPin == expectedPin) {
+                            if (com.example.data.LocalCryptoHelper.verifySecret(enteredPin, expectedPin)) {
                                 onVerified()
                             } else {
                                 authError = "PIN 4 digit salah. Coba lagi."

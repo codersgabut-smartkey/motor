@@ -156,7 +156,7 @@ class WifiMotorRepository(
                         val settings = cachedSettings ?: runCatching { getSettingsOnce() }.getOrNull()
                         val motorName = cachedSelectedMotor?.name
                             ?: runCatching { getSelectedMotorOnce()?.name }.getOrNull()
-                            ?: context.getString(com.example.R.string.widget_title)
+                            ?: context.getString(com.sarama.motor.R.string.widget_title)
                         if (settings != null) {
                             triggerVibrationAlertNotification(settings, motorName, event.ip)
                         }
@@ -376,29 +376,30 @@ class WifiMotorRepository(
     }
 
     suspend fun updateAppPin(pin: String, requireOnLaunch: Boolean) {
-        val cleanPin = pin.filter { it.isDigit() }.take(6)
+        val storedPin = LocalCryptoHelper.hashPinIfNeeded(pin)
+        val hasPin = LocalCryptoHelper.isValidStoredPin(storedPin)
         val hasPattern = cachedSettings?.hasAppPattern == true
-        val effectiveRequire = if (cleanPin.isEmpty()) {
+        val effectiveRequire = if (!hasPin) {
             if (hasPattern) (cachedSettings?.requireAppPin ?: false) else false
         } else {
             requireOnLaunch
         }
         val nextPreferred = when {
-            cleanPin.isEmpty() && hasPattern -> AppLockMethod.PATTERN
-            cleanPin.length >= 4 && !hasPattern -> AppLockMethod.PIN
+            !hasPin && hasPattern -> AppLockMethod.PATTERN
+            hasPin && !hasPattern -> AppLockMethod.PIN
             else -> cachedSettings?.preferredLockMethod ?: AppLockMethod.PIN
         }
         cachedSettings = cachedSettings?.copy(
-            appPin = cleanPin,
+            appPin = storedPin,
             requireAppPin = effectiveRequire,
             preferredLockMethod = nextPreferred
         )
-        settingsStore.updateAppPin(pin, requireOnLaunch)
+        settingsStore.updateAppPin(storedPin, requireOnLaunch)
     }
 
     suspend fun updateAppPattern(pattern: String, requireOnLaunch: Boolean) {
-        val cleanPattern = pattern.trim()
-        val validPattern = cleanPattern.split('-').count { it.isNotEmpty() } >= 4
+        val storedPattern = LocalCryptoHelper.hashPatternIfNeeded(pattern)
+        val validPattern = LocalCryptoHelper.isValidStoredPattern(storedPattern)
         val hasPin = cachedSettings?.hasAppPin == true
         val effectiveRequire = if (!validPattern) {
             if (hasPin) (cachedSettings?.requireAppPin ?: false) else false
@@ -411,11 +412,11 @@ class WifiMotorRepository(
             else -> AppLockMethod.PIN
         }
         cachedSettings = cachedSettings?.copy(
-            appPattern = if (validPattern) cleanPattern else "",
+            appPattern = storedPattern,
             requireAppPin = effectiveRequire,
             preferredLockMethod = nextPreferred
         )
-        settingsStore.updateAppPattern(cleanPattern, requireOnLaunch)
+        settingsStore.updateAppPattern(storedPattern, requireOnLaunch)
     }
 
     suspend fun updatePreferredLockMethod(method: AppLockMethod) {
@@ -1091,7 +1092,7 @@ class WifiMotorRepository(
         if (!MotorWidgetProvider.hasActiveWidgets(context)) return
         val motor = cachedSelectedMotor
         val settings = cachedSettings
-        val title = motor?.name ?: context.getString(com.example.R.string.widget_title)
+        val title = motor?.name ?: context.getString(com.sarama.motor.R.string.widget_title)
         val ipLabel = motor?.ipAddress?.takeIf { it.isNotBlank() }
             ?: settings?.activeIp
             ?: DEFAULT_SETUP_AP_IP

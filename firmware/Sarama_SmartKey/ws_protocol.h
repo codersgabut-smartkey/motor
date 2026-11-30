@@ -112,11 +112,18 @@ void resetAuthFailures() {
   authLockedUntilMs = 0;
 }
 
-bool checkHttpAuthAllowed() {
+bool checkHttpNotLocked() {
   unsigned long now = millis();
   if (isAuthLocked(now)) {
     server.sendHeader(F("Connection"), F("close"));
     server.send(429, F("text/plain"), F("Terlalu banyak percobaan Serial salah. Tunggu 20 detik."));
+    return false;
+  }
+  return true;
+}
+
+bool checkHttpAuthAllowed() {
+  if (!checkHttpNotLocked()) {
     return false;
   }
   resetAuthFailures();
@@ -128,10 +135,10 @@ String buildHandshakeJson() {
   snprintf(portBuf, sizeof(portBuf), "%u", (unsigned int)WS_PORT);
 
   String json;
-  json.reserve(400);
+  json.reserve(420);
   json += F("{\"signal\":\"handshake\",\"device\":\"");
   json += DEVICE_NAME;
-  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.3.0-sarama-ota\",\"wsAck\":true,\"requireSerial\":");
+  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.4.0-sarama-ota\",\"wsAck\":true,\"wsChallengeAuth\":true,\"requireSerial\":");
   json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
   json += F(",\"provisioned\":");
   json += (cfg.wifiProvisioned ? F("true") : F("false"));
@@ -172,7 +179,8 @@ void broadcastWsStatus() {
 void sendWsStatusTo(uint8_t num, const String& ackId) {
   if (!wsServerRunning || num >= WEBSOCKETS_SERVER_CLIENT_MAX || !wsClientVerified[num]) return;
   static char wsReplyBuf[448];
-  size_t payloadLen = formatWsStatusJson(wsReplyBuf, sizeof(wsReplyBuf), ackId.length() > 0 ? ackId.c_str() : nullptr);
+  String safeAck = sanitizeAckIdToken(ackId);
+  size_t payloadLen = formatWsStatusJson(wsReplyBuf, sizeof(wsReplyBuf), safeAck.length() > 0 ? safeAck.c_str() : nullptr);
   if (payloadLen > 0) {
     webSocket.sendTXT(num, (const char*)wsReplyBuf, payloadLen);
   }
@@ -190,13 +198,31 @@ bool startsWithIgnoreCase(const String& text, const String& prefix) {
   return true;
 }
 
+void sendWsChallengeTo(uint8_t num) {
+  if (!wsServerRunning || num >= WEBSOCKETS_SERVER_CLIENT_MAX) return;
+  generateRandomNonceHex(wsClientNonce[num]);
+  char challengeBuf[112];
+  int len = snprintf_P(
+    challengeBuf,
+    sizeof(challengeBuf),
+    PSTR("{\"type\":\"challenge\",\"alg\":\"hmac-sha256\",\"nonce\":\"%s\"}"),
+    wsClientNonce[num]
+  );
+  if (len > 0 && len < (int)sizeof(challengeBuf)) {
+    webSocket.sendTXT(num, (const char*)challengeBuf, (size_t)len);
+  }
+}
+
 bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSocket) {
   unsigned long now = millis();
   if (isAuthLocked(now)) {
     if (fromWebSocket) {
       String errPayload = F("{\"type\":\"error\",\"code\":\"RATE_LIMITED\",\"message\":\"Terlalu banyak percobaan Serial salah. Tunggu 20 detik.\"}");
       webSocket.sendTXT(wsClientNum, errPayload);
-      if (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) wsClientVerified[wsClientNum] = false;
+      if (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) {
+        wsClientVerified[wsClientNum] = false;
+        wsClientSessionAuthed[wsClientNum] = false;
+      }
       webSocket.disconnect(wsClientNum);
     }
     return false;
@@ -207,37 +233,79 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
   cmd.replace("%20", " ");
 
   const char* serialActive = activeSerialPrefix();
+  const bool slotValid = fromWebSocket && (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX);
+
+  // 1) Autentikasi Challenge-Response HMAC-SHA256: "auth:<64-hex-hmac>"
+  if (slotValid && startsWithIgnoreCase(cmd, "auth:")) {
+    String token = cmd.substring(5);
+    token.trim();
+    if (!REQUIRE_SERIAL_LOCK || strlen(serialActive) == 0) {
+      resetAuthFailures();
+      wsClientVerified[wsClientNum] = true;
+      wsClientSessionAuthed[wsClientNum] = true;
+      lastConnectedActivityMs = now;
+      sendWsStatusTo(wsClientNum, "");
+      return true;
+    }
+    char expectedHex[65];
+    computeHmacSha256HexUpperKey(serialActive, wsClientNonce[wsClientNum], expectedHex);
+    if (wsClientNonce[wsClientNum][0] != '\0' &&
+        token.length() == 64 &&
+        constantTimeEqualsIgnoreCaseHex(token.c_str(), expectedHex, 64)) {
+      resetAuthFailures();
+      wsClientVerified[wsClientNum] = true;
+      wsClientSessionAuthed[wsClientNum] = true;
+      wsClientNonce[wsClientNum][0] = '\0'; // Nonce sekali pakai (anti replay)
+      lastConnectedActivityMs = now;
+      sendWsStatusTo(wsClientNum, "");
+      return true;
+    }
+    recordAuthFailure(now);
+    wsClientVerified[wsClientNum] = false;
+    wsClientSessionAuthed[wsClientNum] = false;
+    String errPayload = F("{\"type\":\"error\",\"code\":\"UNAUTHORIZED\",\"message\":\"Verifikasi tantangan keamanan gagal.\"}");
+    webSocket.sendTXT(wsClientNum, errPayload);
+    webSocket.disconnect(wsClientNum);
+    return false;
+  }
+
+  // 2) Verifikasi sesi (HMAC-authed session bebas prefix Serial; fallback legacy prefix tetap didukung)
   if (REQUIRE_SERIAL_LOCK && strlen(serialActive) > 0) {
     String prefix = String(serialActive);
-    if (!startsWithIgnoreCase(cmd, prefix)) {
+    bool hasSerialPrefix = startsWithIgnoreCase(cmd, prefix);
+    bool sessionAuthed = slotValid && wsClientSessionAuthed[wsClientNum];
+
+    if (hasSerialPrefix) {
+      cmd.remove(0, prefix.length());
+      while (cmd.startsWith(":") || cmd.startsWith("/")) {
+        cmd.remove(0, 1);
+      }
+      cmd.trim();
+    } else if (!sessionAuthed) {
       recordAuthFailure(now);
       if (fromWebSocket) {
-        if (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) wsClientVerified[wsClientNum] = false;
+        if (wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) {
+          wsClientVerified[wsClientNum] = false;
+          wsClientSessionAuthed[wsClientNum] = false;
+        }
         String errPayload = F("{\"type\":\"error\",\"code\":\"UNAUTHORIZED\",\"message\":\"Serial Number modul wajib valid.\"}");
         webSocket.sendTXT(wsClientNum, errPayload);
         webSocket.disconnect(wsClientNum);
       }
       return false;
     }
-    cmd.remove(0, prefix.length());
-    while (cmd.startsWith(":") || cmd.startsWith("/")) {
-      cmd.remove(0, 1);
-    }
-    cmd.trim();
   }
 
   String ackId = "";
   int sepIdx = cmd.indexOf('|');
   if (sepIdx >= 0) {
-    ackId = cmd.substring(sepIdx + 1);
-    ackId.trim();
-    if (ackId.length() > 16) ackId = ackId.substring(0, 16);
+    ackId = sanitizeAckIdToken(cmd.substring(sepIdx + 1));
     cmd = cmd.substring(0, sepIdx);
     cmd.trim();
   }
 
   resetAuthFailures();
-  if (fromWebSocket && wsClientNum < WEBSOCKETS_SERVER_CLIENT_MAX) {
+  if (slotValid) {
     wsClientVerified[wsClientNum] = true;
   }
   lastConnectedActivityMs = now;
@@ -321,17 +389,23 @@ void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t lengt
     case WStype_CONNECTED:
       lastConnectedActivityMs = millis();
       if (num < WEBSOCKETS_SERVER_CLIENT_MAX) {
-        // Wajib terverifikasi Serial terlebih dahulu sebelum menerima status/kontrol WebSocket
+        // Wajib terverifikasi Serial / HMAC terlebih dahulu sebelum menerima status/kontrol WebSocket
         wsClientVerified[num] = !REQUIRE_SERIAL_LOCK;
+        wsClientSessionAuthed[num] = !REQUIRE_SERIAL_LOCK;
+        wsClientNonce[num][0] = '\0';
         wsClientConnectedMs[num] = millis();
       }
       if (!REQUIRE_SERIAL_LOCK) {
         sendWsStatusTo(num);
+      } else {
+        sendWsChallengeTo(num);
       }
       break;
     case WStype_DISCONNECTED:
       if (num < WEBSOCKETS_SERVER_CLIENT_MAX) {
         wsClientVerified[num] = false;
+        wsClientSessionAuthed[num] = false;
+        wsClientNonce[num][0] = '\0';
         wsClientConnectedMs[num] = 0;
       }
       break;

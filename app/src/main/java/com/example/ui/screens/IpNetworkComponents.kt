@@ -422,7 +422,7 @@ internal fun WifiProvisioningDialog(
                     }
                 } else {
                     Text(
-                        text = "1. Sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" (sandi: srmkey1234), lalu ketuk Cek Perangkat agar Kode Perangkat terisi otomatis.",
+                        text = "1. Sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" (sandi bawaan: srmkey1234 atau Serial unit), lalu ketuk Cek Perangkat agar Kode Perangkat terisi otomatis. Setup AP otomatis tutup jika idle 10 menit.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -4,6 +4,8 @@
 // HTTP REST API, UPDATE FIRMWARE OTA & HALAMAN PAIRING REMOTE RF
 // ============================================================================
 
+String jsonEscapeSimple(const String& src);
+
 void sendStatusResponse() {
   lastConnectedActivityMs = millis();
   String titleVal = alarmTriggered ? String(F("2")) : buildStatusCode5Bit();
@@ -97,7 +99,7 @@ void handleOtaInfo() {
   if (!checkHttpAuthAllowed()) return;
   lastConnectedActivityMs = millis();
   server.sendHeader(F("Connection"), F("close"));
-  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.3.0-sarama-ota\"}"));
+  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Supported\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.4.0-sarama-ota\"}"));
 }
 
 void handleOtaUploadChunk() {
@@ -119,6 +121,16 @@ void handleOtaUploadChunk() {
       return;
     }
 
+    String expectedMd5 = server.hasHeader("X-Firmware-MD5")
+      ? server.header("X-Firmware-MD5")
+      : (server.hasArg("md5") ? server.arg("md5") : "");
+    expectedMd5.trim();
+    expectedMd5.toLowerCase();
+    if (expectedMd5.length() > 0 && !isValidMd5Hex32(expectedMd5)) {
+      otaErrorMessage = "Format checksum MD5 firmware tidak valid.";
+      return;
+    }
+
     flushConfigNow();
     allRelaysOffSafe();
     rfSwitch.disableReceive();
@@ -129,6 +141,10 @@ void handleOtaUploadChunk() {
       otaUpdateAuthorized = false;
       rfSwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RECEIVER));
       otaErrorMessage = "Memori flash tidak mencukupi (err=" + String(Update.getError()) + ").";
+      return;
+    }
+    if (expectedMd5.length() == 32) {
+      Update.setMD5(expectedMd5.c_str());
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (otaUpdateAuthorized && !Update.hasError()) {
@@ -157,7 +173,7 @@ void handleOtaUploadChunk() {
         if (Update.end(true)) {
           otaUpdateSucceeded = true;
         } else {
-          otaErrorMessage = "Validasi firmware gagal (err=" + String(Update.getError()) + ", bytes=" + String(upload.totalSize) + ").";
+          otaErrorMessage = "Validasi checksum/firmware gagal (err=" + String(Update.getError()) + ", bytes=" + String(upload.totalSize) + ").";
         }
       } else {
         Update.end(false);
@@ -187,7 +203,7 @@ void handleOtaFinished() {
     String errMsg = otaErrorMessage.length() > 0 ? otaErrorMessage : String(F("Update firmware OTA gagal."));
     int httpCode = (errMsg.indexOf(F("kontak")) >= 0) ? 409 : 400;
     String json = F("{\"ok\":false,\"message\":\"");
-    json += errMsg;
+    json += jsonEscapeSimple(errMsg);
     json += F("\"}");
     server.send(httpCode, F("application/json"), json);
   }
@@ -482,17 +498,19 @@ String jsonEscapeSimple(const String& src) {
 }
 
 void handleSetupInfo() {
-  if (!checkHttpAuthAllowed()) return;
+  if (!checkHttpNotLocked()) return;
   lastConnectedActivityMs = millis();
   char serialHint[16];
   formatMaskedSerialHint(serialHint, sizeof(serialHint));
   String apName = setupApSsid.length() > 0 ? setupApSsid : buildSetupApSsid();
+  char tmpApPass[64];
+  bool usesSerialPass = buildSetupApPassword(tmpApPass, sizeof(tmpApPass));
 
   String json;
-  json.reserve(310);
+  json.reserve(320);
   json += F("{\"ok\":true,\"device\":\"");
   json += DEVICE_NAME;
-  json += F("\",\"firmware\":\"5.3.0-sarama-ota\",\"setupMode\":");
+  json += F("\",\"firmware\":\"5.4.0-sarama-ota\",\"setupMode\":");
   json += (inSetupApMode ? F("true") : F("false"));
   json += F(",\"provisioned\":");
   json += (cfg.wifiProvisioned ? F("true") : F("false"));
@@ -508,13 +526,16 @@ void handleSetupInfo() {
   json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
   json += F(",\"apSsid\":\"");
   json += jsonEscapeSimple(apName);
-  json += F("\",\"apPassMode\":\"default\",\"apIp\":\"192.168.4.1\"}");
+  json += F("\",\"apPassMode\":\"");
+  json += (usesSerialPass ? F("serial") : F("default"));
+  json += F("\",\"apIp\":\"192.168.4.1\"}");
 
   server.sendHeader(F("Connection"), F("close"));
   server.send(200, F("application/json"), json);
 }
 
 void handleSetupPortalPage() {
+  if (!checkHttpNotLocked()) return;
   if (!inSetupApMode) {
     server.sendHeader(F("Connection"), F("close"));
     server.send(404, F("text/plain"), F("Akses ditolak / perintah tidak dikenali."));
@@ -525,8 +546,12 @@ void handleSetupPortalPage() {
   server.send_P(200, PSTR("text/html"), SETUP_WIFI_HTML);
 }
 
-void handleSetupWifiSubmit() {
-  if (!checkHttpAuthAllowed()) return;
+void handleSetupWifiSubmitInternal(bool authenticatedWithSerial) {
+  if (authenticatedWithSerial) {
+    if (!checkHttpAuthAllowed()) return;
+  } else {
+    if (!checkHttpNotLocked()) return;
+  }
   lastConnectedActivityMs = millis();
   if (kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
     server.sendHeader(F("Connection"), F("close"));
@@ -601,6 +626,10 @@ void handleSetupWifiSubmit() {
   }
 }
 
+void handleSetupWifiSubmit() {
+  handleSetupWifiSubmitInternal(true);
+}
+
 void registerSerialCaseVariants(const char* serialActive, const char* suffix, HTTPMethod method, void (*fn)()) {
   if (strlen(serialActive) == 0) return;
   String upperPath = String("/") + serialActive + suffix;
@@ -637,6 +666,8 @@ void registerRoute(const char* cmdPath, void (*fn)()) {
 
 void setupWebRoutes() {
   const char* serialActive = activeSerialPrefix();
+  static const char* COLLECTED_HEADERS[] = { "X-Firmware-MD5" };
+  server.collectHeaders(COLLECTED_HEADERS, static_cast<size_t>(1));
 
   // Endpoint informasi provisioning (tanpa membocorkan plaintext Serial) + Portal Web Setup AP
   server.on("/setup/info", HTTP_GET, handleSetupInfo);
@@ -784,7 +815,7 @@ void setupWebRoutes() {
       while (cleanPath.startsWith("/")) cleanPath.remove(0, 1);
       cleanPath.trim();
       if (cleanPath.equalsIgnoreCase("setup/wifi") || cleanPath.endsWith("setup/wifi")) {
-        handleSetupWifiSubmit();
+        handleSetupWifiSubmitInternal(false);
         return;
       }
     }

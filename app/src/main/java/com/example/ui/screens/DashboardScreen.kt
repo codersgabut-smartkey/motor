@@ -58,7 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.sarama.motor.R
 import com.example.data.MotorAction
 import com.example.data.MotorEntity
 import com.example.network.DynamicFeatureItem

@@ -81,8 +81,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.BuildConfig
-import com.example.R
+import com.sarama.motor.BuildConfig
+import com.sarama.motor.R
 import com.example.data.rememberBundledDrawableBitmap
 import com.example.ui.components.SaramaPageHeader
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -114,7 +114,7 @@ private val usageGuideSteps = listOf(
         summary = "Hubungkan perangkat motor ke Hotspot HP dengan cepat tanpa kabel",
         icon = Icons.Filled.WifiTethering,
         points = listOf(
-            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi: srmkey1234.",
+            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi bawaan \"srmkey1234\" (atau Serial unit bila stiker pabrik mengaktifkan sandi unik). Mode Setup AP otomatis menutup demi keamanan jika idle 10 menit.",
             "Buka menu Jaringan → Pasangkan Perangkat / Ganti HP, lalu ketuk Cek Perangkat — Kode Perangkat akan otomatis terisi di layar (bisa Anda ubah sesuai keinginan).",
             "Masukkan Nama & Sandi Hotspot HP lalu simpan. Untuk pemakaian harian berikutnya, cukup nyalakan Hotspot HP dan tunggu 3–5 detik hingga motor terhubung otomatis."
         )

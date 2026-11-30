@@ -1,7 +1,7 @@
 package com.example.network
 
 import androidx.compose.runtime.Immutable
-import com.example.BuildConfig
+import com.sarama.motor.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
@@ -367,6 +367,7 @@ class MotorHttpClient(
             )
         }
 
+        val firmwareMd5 = computeMd5Hex(firmwareBytes)
         val cleanSerial = sanitizePathToken(serialNumber)
         val otaSegment = "${cleanSerial}ota"
         val url = try {
@@ -375,6 +376,7 @@ class MotorHttpClient(
                 .host(cleanIp)
                 .port(port)
                 .addPathSegment(otaSegment)
+                .addQueryParameter("md5", firmwareMd5)
                 .build()
         } catch (_: IllegalArgumentException) {
             return@withContext OtaUploadResult.Failure("Alamat pembaruan tidak valid.")
@@ -422,6 +424,7 @@ class MotorHttpClient(
             .url(url)
             .post(rawMultipartBody)
             .header("Connection", "close")
+            .header("X-Firmware-MD5", firmwareMd5)
             .header("User-Agent", "Sarama_SmartKey-Android/${BuildConfig.VERSION_NAME}")
             .build()
 
@@ -793,6 +796,15 @@ class MotorHttpClient(
     companion object {
         const val DEFAULT_TIMEOUT_MS = 3200
         private const val MAX_RESPONSE_BYTES = 64L * 1024L
+
+        fun computeMd5Hex(bytes: ByteArray): String {
+            val digest = java.security.MessageDigest.getInstance("MD5").digest(bytes)
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                sb.append(String.format(java.util.Locale.US, "%02x", b.toInt() and 0xFF))
+            }
+            return sb.toString()
+        }
 
         fun createDefaultSharedClient(): OkHttpClient = OkHttpClient.Builder()
             .connectionPool(ConnectionPool(2, 5L, TimeUnit.SECONDS))

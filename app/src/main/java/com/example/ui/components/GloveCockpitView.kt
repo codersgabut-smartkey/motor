@@ -76,7 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.sarama.motor.R
 import com.example.data.MotorAction
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusDangerLight

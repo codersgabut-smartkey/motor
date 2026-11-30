@@ -73,7 +73,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.sarama.motor.R
 import com.example.data.LocalPhotoHelper
 import com.example.data.MotorEntity
 import com.example.data.rememberBundledDrawableBitmap

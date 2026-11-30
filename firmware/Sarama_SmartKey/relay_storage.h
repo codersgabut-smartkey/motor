@@ -142,13 +142,25 @@ String buildSetupApSsid() {
 
 bool buildSetupApPassword(char* outBuf, size_t outSize) {
   if (outSize == 0) return false;
+#if SETUP_AP_USE_SERIAL_PASS
+  const char* sn = activeSerialPrefix();
+  if (sn != nullptr && strlen(sn) >= 8) {
+    copySafeCString(outBuf, outSize, sn);
+    return true;
+  }
+#endif
   copySafeCString(outBuf, outSize, SETUP_AP_PASS);
   return false;
+}
+
+inline uint16_t computePersistStateCrc16(const PersistState& state) {
+  return computeCrc16Ccitt(reinterpret_cast<const uint8_t*>(&state), offsetof(PersistState, crc16));
 }
 
 void flushConfigNow() {
   if (!eepromDirty) return;
   cfg.magic = EEPROM_MAGIC;
+  cfg.crc16 = computePersistStateCrc16(cfg);
   EEPROM.put(0, cfg);
   EEPROM.commit();
   eepromDirty = false;
@@ -171,17 +183,41 @@ void loadConfig() {
   EEPROM.get(0, cfg);
   bool changed = false;
 
-  if (cfg.magic != EEPROM_MAGIC) {
+  bool crcValid = (cfg.magic == EEPROM_MAGIC) && (cfg.crc16 == computePersistStateCrc16(cfg));
+
+  if (!crcValid) {
+    if (cfg.magic == EEPROM_MAGIC) {
+      Serial.println(F("[EEPROM] Checksum CRC16 tidak cocok — memulihkan konfigurasi aman."));
+    }
+    LegacyPersistStateV3 legacyV3;
+    EEPROM.get(0, legacyV3);
     LegacyPersistStateV2 legacyV2;
     EEPROM.get(0, legacyV2);
     LegacyPersistStateV1 legacyV1;
     EEPROM.get(0, legacyV1);
+
     memset(&cfg, 0, sizeof(cfg));
     cfg.magic           = EEPROM_MAGIC;
     cfg.starterCrankMs  = (uint16_t)AUTO_CRANK_MS;
     cfg.fuelPumpDelayMs = (uint16_t)FUEL_PUMP_DELAY_MS;
 
-    if (legacyV2.magic == EEPROM_MAGIC_V2) {
+    if (legacyV3.magic == EEPROM_MAGIC_V3) {
+      cfg.modeAman        = legacyV3.modeAman;
+      cfg.silentMode      = legacyV3.silentMode;
+      cfg.remoteFisikOn   = legacyV3.remoteFisikOn;
+      cfg.autoStartOn     = legacyV3.autoStartOn;
+      cfg.rssiThreshold   = legacyV3.rssiThreshold;
+      cfg.rfNormal        = legacyV3.rfNormal;
+      cfg.rfAman          = legacyV3.rfAman;
+      cfg.rfBeep          = legacyV3.rfBeep;
+      cfg.rfStartStop     = legacyV3.rfStartStop;
+      cfg.wifiProvisioned = legacyV3.wifiProvisioned;
+      copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), legacyV3.wifiSsid);
+      copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), legacyV3.wifiPass);
+      copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), legacyV3.deviceSerial);
+      cfg.starterCrankMs  = legacyV3.starterCrankMs;
+      cfg.fuelPumpDelayMs = legacyV3.fuelPumpDelayMs;
+    } else if (legacyV2.magic == EEPROM_MAGIC_V2) {
       cfg.modeAman        = legacyV2.modeAman;
       cfg.silentMode      = legacyV2.silentMode;
       cfg.remoteFisikOn   = legacyV2.remoteFisikOn;

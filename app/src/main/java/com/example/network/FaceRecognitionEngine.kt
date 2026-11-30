@@ -39,13 +39,72 @@ enum class FaceFrameStatus {
 
 data class FaceAnalysisOutput(
     val status: FaceFrameStatus,
-    val extraction: FaceExtractionResult? = null
+    val extraction: FaceExtractionResult? = null,
+    val leftEyeOpenProb: Float? = null,
+    val rightEyeOpenProb: Float? = null,
+    val headEulerAngleY: Float = 0f
 )
 
 /**
- * 100% on-device offline Face Detection + Eye-Open Liveness + Illumination-Invariant Descriptor.
- * Uses ML Kit on-device FaceDetection (landmarks + eye-open probability) so closed eyes are rejected
- * when eye-open verification is required, then extracts a 164-dim unit vector (luminance + HOG).
+ * Active anti-spoofing liveness tracker that defeats static printed photos or phone screens.
+ * Requires either:
+ * 1) A natural blink cycle (eyes open -> eyes closed -> eyes open), OR
+ * 2) Natural subtle 3D head yaw movement (>= 10 degrees range) while eyes are open.
+ */
+class FaceLivenessTracker(
+    private val minOpenProb: Float = 0.55f,
+    private val maxClosedProb: Float = 0.25f,
+    private val minYawSpanDeg: Float = 10f
+) {
+    private var sawEyesOpenBeforeBlink = false
+    private var sawEyesClosed = false
+    private var minYawSeen = Float.POSITIVE_INFINITY
+    private var maxYawSeen = Float.NEGATIVE_INFINITY
+    var isLivenessConfirmed: Boolean = false
+        private set
+
+    fun reset() {
+        sawEyesOpenBeforeBlink = false
+        sawEyesClosed = false
+        minYawSeen = Float.POSITIVE_INFINITY
+        maxYawSeen = Float.NEGATIVE_INFINITY
+        isLivenessConfirmed = false
+    }
+
+    fun observeFrame(
+        leftEyeOpenProb: Float?,
+        rightEyeOpenProb: Float?,
+        headEulerAngleY: Float
+    ): Boolean {
+        if (isLivenessConfirmed) return true
+        if (leftEyeOpenProb == null || rightEyeOpenProb == null) return false
+
+        val bothOpen = leftEyeOpenProb >= minOpenProb && rightEyeOpenProb >= minOpenProb
+        val bothClosed = leftEyeOpenProb <= maxClosedProb && rightEyeOpenProb <= maxClosedProb
+
+        if (bothOpen) {
+            if (sawEyesOpenBeforeBlink && sawEyesClosed) {
+                isLivenessConfirmed = true
+                return true
+            }
+            sawEyesOpenBeforeBlink = true
+            if (headEulerAngleY < minYawSeen) minYawSeen = headEulerAngleY
+            if (headEulerAngleY > maxYawSeen) maxYawSeen = headEulerAngleY
+            if ((maxYawSeen - minYawSeen) >= minYawSpanDeg) {
+                isLivenessConfirmed = true
+                return true
+            }
+        } else if (bothClosed && sawEyesOpenBeforeBlink) {
+            sawEyesClosed = true
+        }
+        return isLivenessConfirmed
+    }
+}
+
+/**
+ * 100% on-device offline Face Detection + Active Blink/Yaw Liveness + Illumination-Invariant Descriptor.
+ * Uses ML Kit on-device FaceDetection (landmarks + eye-open probability + head pose) so static photos
+ * and closed eyes are rejected when liveness verification is required, then extracts a 164-dim unit vector.
  */
 object FaceRecognitionEngine {
     const val EMBEDDING_DIM = 164
@@ -171,14 +230,20 @@ object FaceRecognitionEngine {
         }
 
         // Eye-openness liveness check: closed or obscured eyes cannot unlock
+        val leftOpen = face.leftEyeOpenProbability
+        val rightOpen = face.rightEyeOpenProbability
+        val headYaw = face.headEulerAngleY
         if (requireEyesOpen) {
-            val leftOpen = face.leftEyeOpenProbability
-            val rightOpen = face.rightEyeOpenProbability
             if (leftOpen == null || rightOpen == null ||
                 leftOpen < MIN_EYE_OPEN_PROBABILITY ||
                 rightOpen < MIN_EYE_OPEN_PROBABILITY
             ) {
-                return FaceAnalysisOutput(FaceFrameStatus.EYES_CLOSED)
+                return FaceAnalysisOutput(
+                    status = FaceFrameStatus.EYES_CLOSED,
+                    leftEyeOpenProb = leftOpen,
+                    rightEyeOpenProb = rightOpen,
+                    headEulerAngleY = headYaw
+                )
             }
         }
 
@@ -218,13 +283,18 @@ object FaceRecognitionEngine {
         }
         meanLuma /= gray.size
         if (meanLuma < 26f) {
-            return FaceAnalysisOutput(FaceFrameStatus.TOO_DARK)
+            return FaceAnalysisOutput(
+                status = FaceFrameStatus.TOO_DARK,
+                leftEyeOpenProb = leftOpen,
+                rightEyeOpenProb = rightOpen,
+                headEulerAngleY = headYaw
+            )
         }
 
         val embedding = computeDescriptor(gray, CROP_SIZE)
         val minEyeConf = min(
-            face.leftEyeOpenProbability ?: 0.85f,
-            face.rightEyeOpenProbability ?: 0.85f
+            leftOpen ?: 0.85f,
+            rightOpen ?: 0.85f
         )
         return FaceAnalysisOutput(
             status = FaceFrameStatus.EXTRACTED,
@@ -232,7 +302,10 @@ object FaceRecognitionEngine {
                 embedding = embedding,
                 confidence = minEyeConf,
                 eyesDistanceRatio = eyesRatio
-            )
+            ),
+            leftEyeOpenProb = leftOpen,
+            rightEyeOpenProb = rightOpen,
+            headEulerAngleY = headYaw
         )
     }
 

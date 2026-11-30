@@ -7,13 +7,14 @@
  *  Struktur Tab Modular (Semua file berada di folder Sarama_SmartKey/):
  *  1. Sarama_SmartKey.ino -> Entry point utama (setup & loop)
  *  2. config.h            -> Konfigurasi produksi (WiFi, Serial, RF, Pin, Timing)
- *  3. state_globals.h     -> Objek layanan, struktur EEPROM & state runtime
- *  4. relay_storage.h     -> Driver relay, EEPROM debounce, buzzer & sleep hemat aki
- *  5. motor_actions.h     -> Aksi motor (Kontak, Starter, Langsung Hidup, Mode Aman, Jok)
- *  6. ws_protocol.h       -> Status 5-bit, autentikasi Serial, Handshake & WebSocket
- *  7. web_ota_routes.h    -> Endpoint HTTP REST, WiFi OTA & Web Pairing Remote RF
- *  8. wifi_manager.h      -> WiFi Stealth STA, mDNS, Failsafe 10 dtk & Auto-Start RSSI
- *  9. inputs_rf_serial.h  -> Receiver RF 433MHz, input fisik D2/A0, timer & Serial Monitor
+ *  3. state_globals.h     -> Objek layanan, struktur EEPROM (CRC16) & state runtime
+ *  4. crypto_auth.h       -> BearSSL HMAC-SHA256, nonce, CRC16-CCITT & sanitasi token
+ *  5. relay_storage.h     -> Driver relay, EEPROM debounce, buzzer & sleep hemat aki
+ *  6. motor_actions.h     -> Aksi motor (Kontak, Starter, Langsung Hidup, Mode Aman, Jok)
+ *  7. ws_protocol.h       -> Status 5-bit, Challenge-Response HMAC WebSocket & Handshake
+ *  8. web_ota_routes.h    -> Endpoint HTTP REST, WiFi OTA (MD5) & Web Pairing Remote RF
+ *  9. wifi_manager.h      -> WiFi Stealth STA, Setup AP timeout, mDNS, Failsafe & Auto-Start RSSI
+ * 10. inputs_rf_serial.h  -> Receiver RF 433MHz, input fisik D2/A0, timer & Serial Monitor
  *
  *  LIBRARY WAJIB (Arduino IDE -> Manage Libraries):
  *  1. "WebSockets" oleh Markus Sattler (Links2004)
@@ -37,6 +38,7 @@
 // Urutan include modul internal (jangan diubah)
 #include "config.h"
 #include "state_globals.h"
+#include "crypto_auth.h"
 #include "relay_storage.h"
 #include "motor_actions.h"
 #include "ws_protocol.h"

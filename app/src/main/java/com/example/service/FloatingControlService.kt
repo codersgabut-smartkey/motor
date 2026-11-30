@@ -33,7 +33,7 @@ import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
-import com.example.R
+import com.sarama.motor.R
 import com.example.WifiMotorApp
 import com.example.data.AccentTheme
 import com.example.data.AppSettings

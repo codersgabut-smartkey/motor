@@ -23,6 +23,7 @@ void startSetupApService() {
   stopUdpDiscoveryService();
   setupApSsid = buildSetupApSsid();
   inSetupApMode = true;
+  setupApStartedMs = now;
   wifiWasConnected = false;
   hotspotEverConnected = false;
   wifiConnectBeepDone = false;
@@ -193,6 +194,18 @@ void handleUdpDiscovery() {
 
 void updateWifiStation(unsigned long now) {
   if (inSetupApMode) {
+    if (WiFi.softAPgetStationNum() == 0 &&
+        elapsedSince(now, lastConnectedActivityMs) >= SETUP_AP_IDLE_TIMEOUT_MS) {
+      Serial.println(F("[SETUP AP] Idle 10 menit tanpa perangkat — menutup Setup AP demi keamanan."));
+      inSetupApMode = false;
+      WiFi.softAPdisconnect(true);
+      delay(40);
+      if (cfg.wifiProvisioned && strlen(activeWifiSsid()) > 0) {
+        startWifiServices();
+      } else {
+        enterPowerSaveSleep();
+      }
+    }
     return;
   }
   bool connected = (WiFi.status() == WL_CONNECTED);

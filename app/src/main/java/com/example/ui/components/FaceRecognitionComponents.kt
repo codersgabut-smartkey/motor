@@ -154,6 +154,7 @@ fun FaceLiveScannerRing(
         val lastAnalyzeMs = AtomicLong(0L)
         var consecutiveMatches = 0
         var consecutiveMismatches = 0
+        val livenessTracker = com.example.network.FaceLivenessTracker()
         var boundProvider: ProcessCameraProvider? = null
         val faceDetector = FaceRecognitionEngine.createDetector()
 
@@ -176,7 +177,7 @@ fun FaceLiveScannerRing(
                     try {
                         if (matchedOnce.get()) return@setAnalyzer
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastAnalyzeMs.get() < 190L) return@setAnalyzer
+                        if (now - lastAnalyzeMs.get() < 150L) return@setAnalyzer
                         lastAnalyzeMs.set(now)
 
                         val bmp = imageProxy.toBitmap()
@@ -189,6 +190,14 @@ fun FaceLiveScannerRing(
                         )
                         bmp.recycle()
 
+                        if (requireEyesOpen) {
+                            livenessTracker.observeFrame(
+                                leftEyeOpenProb = result.leftEyeOpenProb,
+                                rightEyeOpenProb = result.rightEyeOpenProb,
+                                headEulerAngleY = result.headEulerAngleY
+                            )
+                        }
+
                         when (result.status) {
                             FaceFrameStatus.EXTRACTED -> {
                                 val extraction = result.extraction ?: return@setAnalyzer
@@ -196,12 +205,21 @@ fun FaceLiveScannerRing(
                                 if (score >= FaceRecognitionEngine.MATCH_THRESHOLD) {
                                     consecutiveMatches++
                                     consecutiveMismatches = 0
-                                    if (consecutiveMatches >= 2 && matchedOnce.compareAndSet(false, true)) {
+                                    val livenessOk = !requireEyesOpen || livenessTracker.isLivenessConfirmed
+                                    if (consecutiveMatches >= 2 && livenessOk && matchedOnce.compareAndSet(false, true)) {
                                         mainHandler.post {
                                             scanState = FaceScanUiState.RECOGNIZED
                                             HapticHelper.vibrateTick(context, strong = false)
                                             latestOnStatus(FaceScanUiState.RECOGNIZED, "Wajah dikenali")
                                             latestOnMatched()
+                                        }
+                                    } else if (consecutiveMatches >= 2 && !livenessOk) {
+                                        mainHandler.post {
+                                            scanState = FaceScanUiState.SCANNING
+                                            latestOnStatus(
+                                                FaceScanUiState.SCANNING,
+                                                "Kedipkan mata / gerakkan kepala"
+                                            )
                                         }
                                     }
                                 } else {
@@ -219,12 +237,12 @@ fun FaceLiveScannerRing(
                                 }
                             }
                             FaceFrameStatus.EYES_CLOSED -> {
-                                consecutiveMatches = 0
+                                // Do not reset consecutiveMatches while user blinks for liveness confirmation
                                 mainHandler.post {
                                     scanState = FaceScanUiState.SCANNING
                                     latestOnStatus(
                                         FaceScanUiState.SCANNING,
-                                        "Buka mata"
+                                        if (consecutiveMatches >= 1) "Buka mata kembali" else "Buka mata"
                                     )
                                 }
                             }
@@ -244,6 +262,7 @@ fun FaceLiveScannerRing(
                             }
                             else -> {
                                 consecutiveMatches = 0
+                                livenessTracker.reset()
                                 if (scanState != FaceScanUiState.SCANNING) {
                                     mainHandler.post {
                                         scanState = FaceScanUiState.SCANNING

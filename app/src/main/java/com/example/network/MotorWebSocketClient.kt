@@ -1,6 +1,6 @@
 package com.example.network
 
-import com.example.BuildConfig
+import com.sarama.motor.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +91,7 @@ class MotorWebSocketClient(
     private var isAuthenticated: Boolean = false
     private var isConnecting: Boolean = false
     private var supportsAckCorrelation: Boolean = false
+    private var sessionUsesChallengeAuth: Boolean = false
     private var autoReconnectEnabled: Boolean = true
     private var isAutoReconnectPaused: Boolean = false
     private var manualDisconnectRequested: Boolean = false
@@ -102,6 +103,7 @@ class MotorWebSocketClient(
     private var openedAtMs: Long = 0L
     private var reconnectJob: Job? = null
     private var authTimeoutJob: Job? = null
+    private var legacyAuthFallbackJob: Job? = null
     private var lastSerial: String = ""
     private var pendingReply: CompletableDeferred<WsReplyOutcome>? = null
     private var pendingReplyReqId: String? = null
@@ -230,6 +232,8 @@ class MotorWebSocketClient(
             reconnectJob = null
             authJobToCancel = authTimeoutJob
             authTimeoutJob = null
+            val fallbackToCancel = legacyAuthFallbackJob
+            legacyAuthFallbackJob = null
             reconnectGeneration++
             if (resetBackoff) {
                 reconnectAttempt = 0
@@ -240,8 +244,10 @@ class MotorWebSocketClient(
             activePort = targetPort
             isOpen = false
             isAuthenticated = false
+            sessionUsesChallengeAuth = false
             isConnecting = true
             myConnSeq = ++connectionSeq
+            fallbackToCancel?.cancel()
         }
         jobToCancel?.cancel()
         authJobToCancel?.cancel()
@@ -283,12 +289,15 @@ class MotorWebSocketClient(
         val pending: CompletableDeferred<WsReplyOutcome>?
         val jobToCancel: Job?
         val authJobToCancel: Job?
+        val fallbackJobToCancel: Job?
         synchronized(lock) {
             isAutoReconnectPaused = true
             jobToCancel = reconnectJob
             reconnectJob = null
             authJobToCancel = authTimeoutJob
             authTimeoutJob = null
+            fallbackJobToCancel = legacyAuthFallbackJob
+            legacyAuthFallbackJob = null
             reconnectGeneration++
             reconnectAttempt = 0
             connectionSeq++
@@ -296,6 +305,7 @@ class MotorWebSocketClient(
             activeSocket = null
             isOpen = false
             isAuthenticated = false
+            sessionUsesChallengeAuth = false
             isConnecting = false
             pending = pendingReply
             pendingReply = null
@@ -303,6 +313,7 @@ class MotorWebSocketClient(
         }
         jobToCancel?.cancel()
         authJobToCancel?.cancel()
+        fallbackJobToCancel?.cancel()
         pending?.cancel()
         toClose?.close(1000, reason)
     }
@@ -312,6 +323,7 @@ class MotorWebSocketClient(
         val pending: CompletableDeferred<WsReplyOutcome>?
         val jobToCancel: Job?
         val authJobToCancel: Job?
+        val fallbackJobToCancel: Job?
         synchronized(lock) {
             manualDisconnectRequested = true
             isAutoReconnectPaused = false
@@ -319,6 +331,8 @@ class MotorWebSocketClient(
             reconnectJob = null
             authJobToCancel = authTimeoutJob
             authTimeoutJob = null
+            fallbackJobToCancel = legacyAuthFallbackJob
+            legacyAuthFallbackJob = null
             reconnectGeneration++
             reconnectAttempt = 0
             connectionSeq++
@@ -329,6 +343,7 @@ class MotorWebSocketClient(
             activeSocket = null
             isOpen = false
             isAuthenticated = false
+            sessionUsesChallengeAuth = false
             isConnecting = false
             supportsAckCorrelation = false
             pending = pendingReply
@@ -337,6 +352,7 @@ class MotorWebSocketClient(
         }
         jobToCancel?.cancel()
         authJobToCancel?.cancel()
+        fallbackJobToCancel?.cancel()
         pending?.cancel()
         toClose?.close(1000, reason)
     }
@@ -365,6 +381,7 @@ class MotorWebSocketClient(
                         activeSocket = webSocket
                         isOpen = true
                         isAuthenticated = false
+                        sessionUsesChallengeAuth = false
                         openedAtMs = System.currentTimeMillis()
                         isConnecting = false
                         reconnectAttempt = 0
@@ -380,9 +397,9 @@ class MotorWebSocketClient(
                     webSocket.close(1000, "Stale socket")
                     return
                 }
-                // Wajib verifikasi Serial via /status terlebih dahulu sebelum menyatakan WebSocket Connected
-                val statusCmd = if (serialToQuery.isNotEmpty()) "${serialToQuery}status" else "status"
-                webSocket.send(statusCmd)
+                // Firmware v5.4+ langsung mengirim {"type":"challenge","nonce":"..."} begitu terhubung.
+                // Jika dalam 220ms belum ada challenge (firmware lama), kirim fallback legacy "<serial>status".
+                scheduleLegacyAuthFallback(webSocket, myConnSeq, serialToQuery)
                 scheduleAuthTimeoutWatchdog(webSocket, myConnSeq)
             }
 
@@ -546,7 +563,6 @@ class MotorWebSocketClient(
         val cleanSerial = sanitizeToken(serialNumber)
         val cleanCmd = sanitizeToken(encodedCommand.removePrefix("/")).replace("%20", " ")
         if (cleanCmd.isBlank() || cleanCmd.contains("..")) return@withContext null
-        val basePayload = "$cleanSerial$cleanCmd"
 
         return@withContext commandMutex.withLock {
             val deferred = CompletableDeferred<WsReplyOutcome>()
@@ -556,6 +572,7 @@ class MotorWebSocketClient(
                 if (!isOpen || activeSocket == null || activeIp != cleanIp || activePort != wsPort) {
                     return@withLock null
                 }
+                val basePayload = if (sessionUsesChallengeAuth) cleanCmd else "$cleanSerial$cleanCmd"
                 socket = activeSocket
                 pendingReply = deferred
                 if (supportsAckCorrelation) {
@@ -648,6 +665,33 @@ class MotorWebSocketClient(
         }
     }
 
+    private fun scheduleLegacyAuthFallback(
+        webSocket: WebSocket,
+        myConnSeq: Long,
+        serialToQuery: String
+    ) {
+        val prevFallbackJob: Job?
+        val job = scope.launch {
+            delay(LEGACY_AUTH_FALLBACK_DELAY_MS)
+            val shouldSendLegacy = synchronized(lock) {
+                activeSocket === webSocket &&
+                    isOpen &&
+                    !isAuthenticated &&
+                    !sessionUsesChallengeAuth &&
+                    connectionSeq == myConnSeq
+            }
+            if (shouldSendLegacy) {
+                val statusCmd = if (serialToQuery.isNotEmpty()) "${serialToQuery}status" else "status"
+                webSocket.send(statusCmd)
+            }
+        }
+        synchronized(lock) {
+            prevFallbackJob = legacyAuthFallbackJob
+            legacyAuthFallbackJob = job
+        }
+        prevFallbackJob?.cancel()
+    }
+
     private fun scheduleAuthTimeoutWatchdog(webSocket: WebSocket, myConnSeq: Long) {
         val prevAuthJob: Job?
         val job = scope.launch {
@@ -672,6 +716,7 @@ class MotorWebSocketClient(
     private fun clearIfCurrent(socket: WebSocket, expectedConnSeq: Long? = null): Boolean {
         val pending: CompletableDeferred<WsReplyOutcome>?
         val authJobToCancel: Job?
+        val fallbackJobToCancel: Job?
         val matched: Boolean
         synchronized(lock) {
             matched = activeSocket === socket ||
@@ -680,19 +725,24 @@ class MotorWebSocketClient(
                 activeSocket = null
                 isOpen = false
                 isAuthenticated = false
+                sessionUsesChallengeAuth = false
                 isConnecting = false
                 connectionSeq++
                 authJobToCancel = authTimeoutJob
                 authTimeoutJob = null
+                fallbackJobToCancel = legacyAuthFallbackJob
+                legacyAuthFallbackJob = null
                 pending = pendingReply
                 pendingReply = null
                 pendingReplyReqId = null
             } else {
                 authJobToCancel = null
+                fallbackJobToCancel = null
                 pending = null
             }
         }
         authJobToCancel?.cancel()
+        fallbackJobToCancel?.cancel()
         pending?.cancel()
         return matched
     }
@@ -707,6 +757,26 @@ class MotorWebSocketClient(
 
         if (jsonObj != null) {
             val type = (jsonObj["type"] as? String)?.trim()?.lowercase()
+            if (type == "challenge") {
+                val nonce = (jsonObj["nonce"] as? String)?.trim().orEmpty()
+                if (nonce.isNotEmpty()) {
+                    val socketToReply: WebSocket?
+                    val serialForHmac: String
+                    val fallbackToCancel: Job?
+                    synchronized(lock) {
+                        socketToReply = activeSocket
+                        serialForHmac = lastSerial
+                        sessionUsesChallengeAuth = true
+                        fallbackToCancel = legacyAuthFallbackJob
+                        legacyAuthFallbackJob = null
+                    }
+                    fallbackToCancel?.cancel()
+                    val hmacHex = computeHmacSha256Hex(serialForHmac, nonce)
+                    socketToReply?.send("auth:$hmacHex")
+                }
+                return
+            }
+
             if (type == "error") {
                 val code = (jsonObj["code"] as? String)?.trim().orEmpty().ifEmpty { "ERROR" }
                 val message = (jsonObj["message"] as? String)?.trim().orEmpty().ifEmpty { "Perintah ditolak perangkat" }
@@ -812,18 +882,23 @@ class MotorWebSocketClient(
 
     private fun markAuthenticatedAndNotify(ip: String, wsPort: Int) {
         val authJobToCancel: Job?
+        val fallbackJobToCancel: Job?
         val becameAuthenticated = synchronized(lock) {
             if (!isAuthenticated && isOpen) {
                 isAuthenticated = true
                 authJobToCancel = authTimeoutJob
                 authTimeoutJob = null
+                fallbackJobToCancel = legacyAuthFallbackJob
+                legacyAuthFallbackJob = null
                 true
             } else {
                 authJobToCancel = null
+                fallbackJobToCancel = null
                 false
             }
         }
         authJobToCancel?.cancel()
+        fallbackJobToCancel?.cancel()
         if (becameAuthenticated) {
             _events.tryEmit(WsModuleEvent.Connected(ip, wsPort))
         }
@@ -872,9 +947,26 @@ class MotorWebSocketClient(
         const val DEFAULT_WS_PORT = 81
         const val DEFAULT_CMD_TIMEOUT_MS = 2600L
         const val AUTH_HANDSHAKE_TIMEOUT_MS = 3_500L
+        const val LEGACY_AUTH_FALLBACK_DELAY_MS = 220L
         const val BASE_RECONNECT_DELAY_MS = 1_000L
         const val HOTSPOT_RECONNECT_CAP_MS = 10_000L
         const val MAX_RECONNECT_DELAY_MS = 30_000L
+
+        /**
+         * Computes RFC 2104 HMAC-SHA256 hex digest using the uppercase Serial Number as key,
+         * matching firmware `computeHmacSha256HexUpperKey()` in `crypto_auth.h`.
+         */
+        fun computeHmacSha256Hex(rawKey: String, message: String): String {
+            val upperKeyBytes = rawKey.trim().uppercase(java.util.Locale.US).toByteArray(Charsets.UTF_8)
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+            mac.init(javax.crypto.spec.SecretKeySpec(upperKeyBytes, "HmacSHA256"))
+            val digest = mac.doFinal(message.toByteArray(Charsets.UTF_8))
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                sb.append(String.format(java.util.Locale.US, "%02x", b.toInt() and 0xFF))
+            }
+            return sb.toString()
+        }
 
         fun computeReconnectDelayMs(
             attempt: Int,

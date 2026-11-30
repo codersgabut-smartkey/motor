@@ -27,7 +27,9 @@ const uint32_t RF_CODE_STARTSTOP = 0;           // Tombol 4: Start / Stop Mesin 
 const char*    DEVICE_NAME       = "Sarama_SmartKey";
 const char*    DEVICE_HOSTNAME   = "SaramaSmartKey";
 const char*    SETUP_AP_PREFIX   = "SmartKey_Setup_";
-const char*    SETUP_AP_PASS     = "srmkey1234"; // Minimal 8 karakter WPA2 untuk SoftAP provisioning
+const char*    SETUP_AP_PASS     = "srmkey1234"; // Sandi cadangan WPA2 minimal 8 karakter bila SETUP_AP_USE_SERIAL_PASS = false
+#define        SETUP_AP_USE_SERIAL_PASS false    // Set true untuk produksi massal berstiker agar sandi Setup AP unik memakai Serial unit (>=8 karakter)
+const unsigned long SETUP_AP_IDLE_TIMEOUT_MS = 600000UL; // 10 menit tanpa aktivitas di Setup AP -> keluar otomatis demi keamanan
 const uint16_t HTTP_PORT          = 80;
 const uint16_t WS_PORT            = 81;
 const uint16_t UDP_DISCOVERY_PORT = 4210;
@@ -104,7 +106,8 @@ const uint8_t       FINDER_TOTAL_BURSTS        = 3;           // 3 siklus Finder
 // --- Parameter Sistem Internal ---
 const uint8_t       EEPROM_MAGIC_V1                  = 0xC4;
 const uint8_t       EEPROM_MAGIC_V2                  = 0xC5;
-const uint8_t       EEPROM_MAGIC                     = 0xC6;
+const uint8_t       EEPROM_MAGIC_V3                  = 0xC6;
+const uint8_t       EEPROM_MAGIC                     = 0xC7;
 const unsigned long EEPROM_DEBOUNCE_MS               = 4500UL;
 const unsigned long WS_TELEMETRY_PUSH_MS             = 3500UL;
 const unsigned long WS_TELEMETRY_MIN_GAP_MS          = 1500UL;

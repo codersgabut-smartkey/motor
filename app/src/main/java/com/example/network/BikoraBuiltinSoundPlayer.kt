@@ -6,7 +6,7 @@ import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
-import com.example.R
+import com.sarama.motor.R
 
 /**
  * Pemutar audio mandiri untuk suara peringatan dan pengingat bawaan aplikasi Bikora SmartKey.

@@ -183,10 +183,10 @@ data class AppSettings(
         get() = hasValidSerial
 
     val hasAppPin: Boolean
-        get() = appPin.length == 4
+        get() = LocalCryptoHelper.isValidStoredPin(appPin)
 
     val hasAppPattern: Boolean
-        get() = appPattern.split('-').count { it.isNotEmpty() } >= 4
+        get() = LocalCryptoHelper.isValidStoredPattern(appPattern)
 
     val hasAnyAppLockCredential: Boolean
         get() = hasAppPin || hasAppPattern
@@ -285,13 +285,14 @@ class SettingsDataStore(private val context: Context) {
             )
         } else null
 
-        val storedSerial = prefs[Keys.DEVICE_SERIAL] ?: ""
+        val storedSerial = LocalCryptoHelper.decryptAtRest(prefs[Keys.DEVICE_SERIAL] ?: "")
         val storedPin = prefs[Keys.APP_PIN] ?: ""
         val storedPattern = prefs[Keys.APP_PATTERN] ?: ""
-        val storedFaceTemplate = prefs[Keys.FACE_TEMPLATE_DATA] ?: ""
+        val storedFaceTemplate = LocalCryptoHelper.decryptAtRest(prefs[Keys.FACE_TEMPLATE_DATA] ?: "")
         val fingerprintEnabled = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
         val faceEnabled = (prefs[Keys.FACE_UNLOCK] ?: false) && storedFaceTemplate.isNotBlank()
-        val hasPatternCredential = storedPattern.split('-').count { it.isNotEmpty() } >= 4
+        val hasPinCredential = LocalCryptoHelper.isValidStoredPin(storedPin)
+        val hasPatternCredential = LocalCryptoHelper.isValidStoredPattern(storedPattern)
         AppSettings(
             activeIp = prefs[Keys.ACTIVE_IP] ?: "192.168.43.100",
             activePort = prefs[Keys.ACTIVE_PORT] ?: 80,
@@ -314,7 +315,7 @@ class SettingsDataStore(private val context: Context) {
             alarmNotificationEnabled = prefs[Keys.ALARM_NOTIFICATION] ?: true,
             walkAwayAlertEnabled = prefs[Keys.WALK_AWAY_ALERT] ?: true,
             firstRunSetupCompleted = prefs[Keys.FIRST_RUN_SETUP_COMPLETED]
-                ?: (storedSerial.length >= 6 || storedPin.length >= 4 || hasPatternCredential),
+                ?: (storedSerial.length >= 6 || hasPinCredential || hasPatternCredential),
             voiceStartCommand = prefs[Keys.VOICE_START_CMD] ?: "hidupkan motor",
             voiceStopCommand = prefs[Keys.VOICE_STOP_CMD] ?: "matikan motor",
             voiceStartReply = prefs[Keys.VOICE_START_REPLY] ?: "ok, motor akan dihidupkan",
@@ -373,8 +374,9 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateDeviceSerial(serial: String) {
+        val clean = serial.trim()
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.DEVICE_SERIAL] = serial.trim()
+            prefs[Keys.DEVICE_SERIAL] = LocalCryptoHelper.encryptAtRest(clean)
         }
     }
 
@@ -384,22 +386,24 @@ class SettingsDataStore(private val context: Context) {
         serial: String,
         autoIpMode: Boolean? = null
     ) {
+        val cleanSerial = serial.trim()
         context.wifiMotorDataStore.edit { prefs ->
             if (autoIpMode != null) {
                 prefs[Keys.AUTO_IP_MODE] = autoIpMode
             }
             prefs[Keys.ACTIVE_IP] = ip.trim()
             prefs[Keys.ACTIVE_PORT] = port.coerceIn(1, 65535)
-            prefs[Keys.DEVICE_SERIAL] = serial.trim()
+            prefs[Keys.DEVICE_SERIAL] = LocalCryptoHelper.encryptAtRest(cleanSerial)
         }
     }
 
     suspend fun updateAppPin(pin: String, requireOnLaunch: Boolean) {
-        val cleanPin = pin.trim()
+        val storedPin = LocalCryptoHelper.hashPinIfNeeded(pin)
+        val hasPin = LocalCryptoHelper.isValidStoredPin(storedPin)
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.APP_PIN] = cleanPin
-            val hasPattern = (prefs[Keys.APP_PATTERN] ?: "").split('-').count { it.isNotEmpty() } >= 4
-            if (cleanPin.length >= 4) {
+            prefs[Keys.APP_PIN] = storedPin
+            val hasPattern = LocalCryptoHelper.isValidStoredPattern(prefs[Keys.APP_PATTERN] ?: "")
+            if (hasPin) {
                 prefs[Keys.REQUIRE_APP_PIN] = requireOnLaunch
                 if (!hasPattern) {
                     prefs[Keys.PREFERRED_LOCK_METHOD] = AppLockMethod.PIN.name
@@ -414,11 +418,11 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateAppPattern(pattern: String, requireOnLaunch: Boolean) {
-        val cleanPattern = pattern.trim()
-        val validPattern = cleanPattern.split('-').count { it.isNotEmpty() } >= 4
+        val storedPattern = LocalCryptoHelper.hashPatternIfNeeded(pattern)
+        val validPattern = LocalCryptoHelper.isValidStoredPattern(storedPattern)
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.APP_PATTERN] = if (validPattern) cleanPattern else ""
-            val hasPin = (prefs[Keys.APP_PIN] ?: "").length >= 4
+            prefs[Keys.APP_PATTERN] = storedPattern
+            val hasPin = LocalCryptoHelper.isValidStoredPin(prefs[Keys.APP_PIN] ?: "")
             if (validPattern) {
                 prefs[Keys.REQUIRE_APP_PIN] = requireOnLaunch
                 prefs[Keys.PREFERRED_LOCK_METHOD] = AppLockMethod.PATTERN.name
@@ -454,7 +458,7 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateFingerprintUnlock(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.FINGERPRINT_UNLOCK] = enabled
-            val hasFace = (prefs[Keys.FACE_TEMPLATE_DATA] ?: "").isNotBlank()
+            val hasFace = LocalCryptoHelper.decryptAtRest(prefs[Keys.FACE_TEMPLATE_DATA] ?: "").isNotBlank()
             val face = (prefs[Keys.FACE_UNLOCK] ?: false) && hasFace
             prefs[Keys.BIOMETRIC_UNLOCK] = enabled || face
         }
@@ -462,7 +466,7 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateFaceUnlock(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
-            val hasFace = (prefs[Keys.FACE_TEMPLATE_DATA] ?: "").isNotBlank()
+            val hasFace = LocalCryptoHelper.decryptAtRest(prefs[Keys.FACE_TEMPLATE_DATA] ?: "").isNotBlank()
             val effectiveFace = enabled && hasFace
             prefs[Keys.FACE_UNLOCK] = effectiveFace
             val fp = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
@@ -474,7 +478,7 @@ class SettingsDataStore(private val context: Context) {
         val clean = templateData.trim()
         val effectiveFace = enableFaceUnlock && clean.isNotBlank()
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.FACE_TEMPLATE_DATA] = clean
+            prefs[Keys.FACE_TEMPLATE_DATA] = LocalCryptoHelper.encryptAtRest(clean)
             prefs[Keys.FACE_UNLOCK] = effectiveFace
             val fp = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
             prefs[Keys.BIOMETRIC_UNLOCK] = fp || effectiveFace

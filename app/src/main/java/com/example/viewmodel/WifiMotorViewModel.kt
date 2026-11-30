@@ -1048,8 +1048,11 @@ class WifiMotorViewModel(
             }
             return true
         }
-        if (clean1.length != 4 || clean1.any { !it.isDigit() }) return false
-        if (clean1 != clean2) return false
+        val keepingExistingHash = com.example.data.LocalCryptoHelper.isHashedSecret(clean1) && clean1 == clean2
+        if (!keepingExistingHash) {
+            if (clean1.length != 4 || clean1.any { !it.isDigit() }) return false
+            if (clean1 != clean2) return false
+        }
         viewModelScope.launch {
             repository.updateAppPin(clean1, requireOnLaunch)
             transientState.update { it.copy(pinUnlockedSession = true) }
@@ -1066,13 +1069,17 @@ class WifiMotorViewModel(
             }
             return true
         }
-        val nodes = clean.split('-').mapNotNull { it.toIntOrNull() }
-        if (nodes.size < 4 || nodes.any { it !in 0..8 } || nodes.distinct().size != nodes.size) {
-            return false
+        val targetPattern = if (com.example.data.LocalCryptoHelper.isHashedSecret(clean)) {
+            clean
+        } else {
+            val nodes = clean.split('-').mapNotNull { it.toIntOrNull() }
+            if (nodes.size < 4 || nodes.any { it !in 0..8 } || nodes.distinct().size != nodes.size) {
+                return false
+            }
+            nodes.joinToString("-")
         }
-        val normalized = nodes.joinToString("-")
         viewModelScope.launch {
-            repository.updateAppPattern(normalized, requireOnLaunch)
+            repository.updateAppPattern(targetPattern, requireOnLaunch)
             transientState.update { it.copy(pinUnlockedSession = true) }
         }
         return true
@@ -1197,8 +1204,13 @@ class WifiMotorViewModel(
     fun verifyAppPin(enteredPin: String): Boolean {
         val nowMs = SystemClock.elapsedRealtime()
         if (nowMs < transientState.value.lockoutUntilElapsedMs) return false
-        val valid = enteredPin == uiState.value.settings.appPin
+        val storedPin = uiState.value.settings.appPin
+        val valid = com.example.data.LocalCryptoHelper.verifySecret(enteredPin, storedPin)
         if (valid) {
+            if (!com.example.data.LocalCryptoHelper.isHashedSecret(storedPin)) {
+                val requireOnLaunch = uiState.value.settings.requireAppPin
+                viewModelScope.launch { repository.updateAppPin(enteredPin, requireOnLaunch) }
+            }
             transientState.update {
                 it.copy(
                     pinUnlockedSession = true,
@@ -1217,8 +1229,12 @@ class WifiMotorViewModel(
         val nowMs = SystemClock.elapsedRealtime()
         if (nowMs < transientState.value.lockoutUntilElapsedMs) return false
         val expected = uiState.value.settings.appPattern
-        val valid = expected.isNotBlank() && enteredPattern.trim() == expected
+        val valid = com.example.data.LocalCryptoHelper.verifySecret(enteredPattern, expected)
         if (valid) {
+            if (!com.example.data.LocalCryptoHelper.isHashedSecret(expected)) {
+                val requireOnLaunch = uiState.value.settings.requireAppPin
+                viewModelScope.launch { repository.updateAppPattern(enteredPattern, requireOnLaunch) }
+            }
             transientState.update {
                 it.copy(
                     pinUnlockedSession = true,

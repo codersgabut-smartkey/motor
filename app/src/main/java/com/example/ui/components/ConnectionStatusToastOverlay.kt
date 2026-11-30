@@ -68,7 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.sarama.motor.R
 import com.example.ui.theme.CrimsonContainer
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.StatusDanger

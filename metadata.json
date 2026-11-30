@@ -2,5 +2,5 @@
   "name": "Bikora",
   "description": "Aplikasi kontrol dan diagnostik modul IoT sepeda motor berbasis Hotspot HP & WebSocket 2-arah dengan Auto Scan IP otomatis, profil motor, kontrol melayang, dan widget layar utama.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

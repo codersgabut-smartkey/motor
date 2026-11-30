@@ -1,5 +1,7 @@
 package com.example
 
+import com.sarama.motor.R
+
 import android.Manifest
 import android.app.Activity
 import android.app.StatusBarManager

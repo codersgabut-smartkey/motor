@@ -39,6 +39,25 @@ struct LegacyPersistStateV2 {
   char     deviceSerial[24];
 };
 
+struct LegacyPersistStateV3 {
+  uint8_t  magic;
+  bool     modeAman;
+  bool     silentMode;
+  bool     remoteFisikOn;
+  bool     autoStartOn;
+  int8_t   rssiThreshold;
+  uint32_t rfNormal;
+  uint32_t rfAman;
+  uint32_t rfBeep;
+  uint32_t rfStartStop;
+  bool     wifiProvisioned;
+  char     wifiSsid[33];
+  char     wifiPass[65];
+  char     deviceSerial[24];
+  uint16_t starterCrankMs;
+  uint16_t fuelPumpDelayMs;
+};
+
 struct PersistState {
   uint8_t  magic;
   bool     modeAman;
@@ -56,6 +75,7 @@ struct PersistState {
   char     deviceSerial[24];
   uint16_t starterCrankMs;  // Durasi crank otomatis (400..2500 ms, default 1000 ms)
   uint16_t fuelPumpDelayMs; // Jeda pompa injeksi (0..4000 ms, 0 = karburator, default 2500 ms)
+  uint16_t crc16;           // Checksum CRC16-CCITT untuk validasi integritas EEPROM
 };
 
 PersistState cfg;
@@ -88,6 +108,7 @@ bool wifiSwitchPending          = false;
 unsigned long lastWifiAttemptMs       = 0;
 unsigned long disconnectStartedMs     = 0;
 unsigned long lastConnectedActivityMs = 0;
+unsigned long setupApStartedMs        = 0;
 unsigned long starterStartMs          = 0;
 unsigned long starterPreDelayMs       = 0;
 unsigned long jokStartMs              = 0;
@@ -105,11 +126,13 @@ String        pendingWifiSsid         = "";
 String        pendingWifiPass         = "";
 String        setupApSsid             = "";
 
-// --- Autentikasi WebSocket & Rate Limit ---
-bool          wsClientVerified[WEBSOCKETS_SERVER_CLIENT_MAX]    = { false };
-unsigned long wsClientConnectedMs[WEBSOCKETS_SERVER_CLIENT_MAX] = { 0 };
-uint8_t       authFailCount                                     = 0;
-unsigned long authLockedUntilMs                                 = 0;
+// --- Autentikasi WebSocket (Challenge-Response HMAC-SHA256) & Rate Limit ---
+bool          wsClientVerified[WEBSOCKETS_SERVER_CLIENT_MAX]      = { false };
+bool          wsClientSessionAuthed[WEBSOCKETS_SERVER_CLIENT_MAX] = { false };
+char          wsClientNonce[WEBSOCKETS_SERVER_CLIENT_MAX][33]     = { { 0 } };
+unsigned long wsClientConnectedMs[WEBSOCKETS_SERVER_CLIENT_MAX]   = { 0 };
+uint8_t       authFailCount                                       = 0;
+unsigned long authLockedUntilMs                                   = 0;
 
 // --- Direct Start & Buzzer ---
 enum DirectStartPhase { DS_IDLE, DS_WAIT_PUMP, DS_CRANKING };

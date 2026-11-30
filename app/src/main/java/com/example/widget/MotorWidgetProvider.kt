@@ -10,7 +10,7 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
-import com.example.R
+import com.sarama.motor.R
 import com.example.WifiMotorApp
 import com.example.data.LiveMotorButtonSnapshot
 import com.example.data.MotorAction
