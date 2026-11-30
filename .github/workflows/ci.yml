@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   android-build-and-test:
-    name: Android Test & Build APK
+    name: Android Test & Build Release APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -27,23 +27,54 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate debug keystore for CI APK
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore my-upload-key.jks -storepass bikora2026 \
+              -alias upload -keypass bikora2026 -keyalg RSA -sigalg SHA256withRSA -keysize 2048 \
+              -validity 10000 -dname "CN=Bikora,O=Sarama,C=ID"
+            echo "STORE_PASSWORD=bikora2026" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=bikora2026" >> "$GITHUB_ENV"
+          fi
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
 
       - name: Run Debug Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Upload Bikora APK Artifact
+      - name: Sign Release APK with v1+v2+v3 schemes and verify
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/apk/release/app-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias upload \
+            --ks-pass "pass:$STORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out app/build/outputs/apk/release/Bikora-release.apk \
+            app/build/outputs/apk/release/app-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose app/build/outputs/apk/release/Bikora-release.apk
+
+      - name: Upload Bikora Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bikora-v3.2-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Bikora-v3.2-release-apk
+          path: app/build/outputs/apk/release/Bikora-release.apk
           retention-days: 30
 
   firmware-esp8266-compile:
@@ -61,7 +92,13 @@ jobs:
           arduino-cli config init --overwrite
           arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
           arduino-cli core update-index
-          arduino-cli core install esp8266:esp8266
+          for attempt in 1 2 3; do
+            if arduino-cli core install esp8266:esp8266; then
+              break
+            fi
+            echo "Retry $attempt installing esp8266 core..."
+            sleep 5
+          done
           arduino-cli lib install "WebSockets" "rc-switch"
 
       - name: Compile Sarama_SmartKey (Wemos D1 Mini)
@@ -83,7 +120,7 @@ jobs:
       - name: Download APK Artifact
         uses: actions/download-artifact@v4
         with:
-          name: Bikora-v3.2-debug-apk
+          name: Bikora-v3.2-release-apk
           path: release-assets
 
       - name: Download Firmware Artifact
@@ -96,12 +133,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mv release-assets/app-debug.apk release-assets/Bikora-${GITHUB_REF_NAME}.apk
+          mv release-assets/Bikora-release.apk release-assets/Bikora-${GITHUB_REF_NAME}.apk
           mv release-assets/Sarama_SmartKey.ino.bin release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin
           gh release create "${GITHUB_REF_NAME}" \
             release-assets/Bikora-${GITHUB_REF_NAME}.apk \
             release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Bikora ${GITHUB_REF_NAME}" \
-            --notes "APK Android siap pasang & binary firmware ESP8266 OTA otomatis dibangun oleh GitHub Actions." \
-            --prerelease
+            --notes "Release APK (non-debug, R8-optimized, signed v1+v2+v3 SHA256withRSA) & firmware ESP8266 OTA otomatis dibangun oleh GitHub Actions."
