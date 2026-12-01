@@ -52,6 +52,7 @@ data class OfflineMotorVoiceContext(
     val autoReconnectEnabled: Boolean = true,
     val walkAwayAlertEnabled: Boolean = true,
     val alarmNotificationEnabled: Boolean = false,
+    val vibrationSensorEnabled: Boolean = true,
     val customDynamicSwitches: List<DynamicFeatureItem> = emptyList(),
     val engineStartedInCycle: Boolean = false,
     val moduleRssi: Int? = null,

@@ -36,8 +36,19 @@ object LocalSubnetBinder {
     @Volatile
     private var knownWifiClientIps: Set<String> = emptySet()
 
+    @Volatile
+    private var knownExcludedIps: Set<String> = emptySet()
+
     fun updateWifiClientIps(ips: Set<String>) {
         knownWifiClientIps = ips.toSet()
+    }
+
+    fun updateExcludedIps(ips: Set<String>) {
+        val next = ips.toSet()
+        if (next != knownExcludedIps) {
+            knownExcludedIps = next
+            invalidateCache()
+        }
     }
 
     fun invalidateCache() {
@@ -73,6 +84,7 @@ object LocalSubnetBinder {
         if (cachedAtMs > 0L && (now - cachedAtMs) < CACHE_TTL_MS) {
             return snapshot
         }
+        val excluded = knownExcludedIps
         val refreshed = buildList {
             runCatching {
                 val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
@@ -85,8 +97,8 @@ object LocalSubnetBinder {
                         val addr = ifaceAddr.address
                         if (addr is Inet4Address && !addr.isLoopbackAddress) {
                             val host = addr.hostAddress ?: continue
-                            if (host.startsWith("127.") || !NetworkValidator.isPrivateLanIp(host)) continue
-                            val prefixLen = ifaceAddr.networkPrefixLength.toInt().coerceIn(8, 30)
+                            if (host.startsWith("127.") || host in excluded || !NetworkValidator.isPrivateLanIp(host)) continue
+                            val prefixLen = normalizePrefixLength(ifaceAddr.networkPrefixLength.toInt())
                             add(
                                 LocalInterfaceCidr(
                                     interfaceName = lower,
@@ -105,6 +117,9 @@ object LocalSubnetBinder {
         return refreshed
     }
 
+    internal fun normalizePrefixLength(rawPrefix: Int): Int =
+        if (rawPrefix in 8..30) rawPrefix else 24
+
     internal fun findMatchingLocalBindIp(
         targetIp: String,
         localCidrs: List<LocalInterfaceCidr>,
@@ -117,15 +132,15 @@ object LocalSubnetBinder {
         val targetInt = ipv4ToInt(cleanTarget) ?: return null
         val matches = localCidrs.filter { cidr ->
             if (cidr.ip == cleanTarget || cidr.ip.startsWith("127.")) return@filter false
-            if (cidr.prefixLength !in 8..30) return@filter false
+            val effectivePrefix = normalizePrefixLength(cidr.prefixLength)
             val localInt = ipv4ToInt(cidr.ip) ?: return@filter false
-            isInSameSubnet(targetInt, localInt, cidr.prefixLength)
+            isInSameSubnet(targetInt, localInt, effectivePrefix)
         }
         if (matches.isEmpty()) return null
         return matches.sortedWith(
             compareByDescending<LocalInterfaceCidr> { !wifiClientIps.contains(it.ip) }
                 .thenByDescending { it.isExplicitAp }
-                .thenByDescending { it.prefixLength }
+                .thenByDescending { normalizePrefixLength(it.prefixLength) }
         ).first().ip
     }
 

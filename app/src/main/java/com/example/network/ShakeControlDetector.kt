@@ -26,7 +26,7 @@ class ShakeControlDetector(
     private var gravityY = 0f
     private var gravityZ = 0f
     private var hasGravitySample = false
-    private var lastTriggerAtMs = 0L
+    private val gestureTracker = DoubleShakeGestureTracker()
     private var isListening = false
     @Volatile
     private var linearThresholdMps2: Float = SHAKE_LINEAR_THRESHOLD_MPS2
@@ -38,6 +38,7 @@ class ShakeControlDetector(
     fun start() {
         if (isListening || accelerometer == null) return
         hasGravitySample = false
+        gestureTracker.reset()
         isListening = runCatching {
             sensorManager?.registerListener(
                 this,
@@ -51,6 +52,7 @@ class ShakeControlDetector(
         if (!isListening) return
         isListening = false
         hasGravitySample = false
+        gestureTracker.reset()
         runCatching {
             sensorManager?.unregisterListener(this)
         }
@@ -83,24 +85,67 @@ class ShakeControlDetector(
         val linearAccel = sqrt(linearX * linearX + linearY * linearY + linearZ * linearZ)
 
         val nowMs = System.currentTimeMillis()
-        if (isSingleShakeImpulse(
+        if (gestureTracker.observe(
                 linearAccelerationMps2 = linearAccel,
                 nowMs = nowMs,
-                lastTriggerAtMs = lastTriggerAtMs,
                 thresholdMps2 = linearThresholdMps2
             )
         ) {
-            lastTriggerAtMs = nowMs
             onShakeDetected()
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
+    /**
+     * Anti-pothole rhythmic double-shake detector: requires 2 distinct acceleration peaks
+     * spaced 90..550 ms apart so a single road bump or dropping the phone onto a seat
+     * never triggers an unintended engine shutoff or start.
+     */
+    class DoubleShakeGestureTracker(
+        private val minPeakGapMs: Long = DOUBLE_SHAKE_MIN_GAP_MS,
+        private val maxPeakWindowMs: Long = DOUBLE_SHAKE_MAX_WINDOW_MS,
+        private val cooldownMs: Long = SHAKE_DEBOUNCE_COOLDOWN_MS
+    ) {
+        private var firstPeakAtMs = 0L
+        private var lastTriggerAtMs = 0L
+
+        fun reset() {
+            firstPeakAtMs = 0L
+        }
+
+        fun observe(
+            linearAccelerationMps2: Float,
+            nowMs: Long,
+            thresholdMps2: Float = SHAKE_LINEAR_THRESHOLD_MPS2
+        ): Boolean {
+            if (linearAccelerationMps2 < thresholdMps2) return false
+            if (lastTriggerAtMs > 0L && (nowMs - lastTriggerAtMs) < cooldownMs) return false
+
+            if (firstPeakAtMs == 0L || (nowMs - firstPeakAtMs) > maxPeakWindowMs) {
+                firstPeakAtMs = nowMs
+                return false
+            }
+
+            val gap = nowMs - firstPeakAtMs
+            if (gap < minPeakGapMs) {
+                // Still part of the same single impact/bump — ignore
+                return false
+            }
+
+            firstPeakAtMs = 0L
+            lastTriggerAtMs = nowMs
+            return true
+        }
+    }
+
     companion object {
-        // Ambang batas 1x goyangan tegas (~1.38G percepatan linier bersih di atas gravitasi)
+        // Ambang batas goyangan tegas (~1.38G percepatan linier bersih di atas gravitasi)
         const val SHAKE_LINEAR_THRESHOLD_MPS2 = 13.5f
-        // Cooldown 2.2 detik agar pantulan balik dari 1x goyang tidak memicu perintah ke-2
+        // Jeda antar 2 puncak goyangan bolak-balik (anti-lubang / anti-benturan tunggal)
+        const val DOUBLE_SHAKE_MIN_GAP_MS = 90L
+        const val DOUBLE_SHAKE_MAX_WINDOW_MS = 550L
+        // Cooldown 2.2 detik agar pantulan balik tidak memicu perintah ke-2
         const val SHAKE_DEBOUNCE_COOLDOWN_MS = 2200L
 
         fun isSingleShakeImpulse(

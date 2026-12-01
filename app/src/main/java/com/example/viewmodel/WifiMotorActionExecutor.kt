@@ -133,13 +133,15 @@ internal fun WifiMotorViewModel.performCommitDynamicSlider(
     }
 }
 
-internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
+internal fun WifiMotorViewModel.performExecuteAction(
+    action: MotorAction,
+    onFinished: ((Boolean) -> Unit)? = null
+) {
     val prevSnapshot = transientState.value
     val isConnectedLive = prevSnapshot.isModuleConnected || prevSnapshot.isWebSocketConnected
-    if (action != MotorAction.STATUS && !isConnectedLive) {
-        if (action != MotorAction.STARTER_RELEASE) {
-            notifyModuleNotConnected()
-        }
+    if (action != MotorAction.STATUS && action != MotorAction.STARTER_RELEASE && !isConnectedLive) {
+        notifyModuleNotConnected()
+        onFinished?.invoke(false)
         return
     }
     val prevEngineStartedInCycle = engineStartedInCycle
@@ -158,6 +160,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     if (action == MotorAction.DIRECT_START || action == MotorAction.ENGINE_START) {
         if (directStartInFlight) {
             emitCommandFeedback(message = "Proses menghidupkan motor sedang berjalan — perintah ke-2 ditolak", isError = false)
+            onFinished?.invoke(true)
             return
         }
     }
@@ -200,6 +203,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     }
     if (alreadyInStateMsg != null) {
         emitCommandFeedback(message = alreadyInStateMsg, isError = false)
+        onFinished?.invoke(true)
         return
     }
 
@@ -207,6 +211,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     if (touchesJarak) {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastJarakClickAtMs < WifiMotorViewModel.JARAK_COOLDOWN_MS) {
+            onFinished?.invoke(false)
             return
         }
         if (action == MotorAction.JARAK_PLUS && prevRssiThreshold <= WifiMotorViewModel.MIN_RSSI_THRESHOLD_DBM) {
@@ -220,6 +225,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                 )
             }
             emitCommandFeedback(message = msg, isError = false)
+            onFinished?.invoke(true)
             return
         }
         if (action == MotorAction.JARAK_MIN && prevRssiThreshold >= WifiMotorViewModel.MAX_RSSI_THRESHOLD_DBM) {
@@ -233,6 +239,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                 )
             }
             emitCommandFeedback(message = msg, isError = false)
+            onFinished?.invoke(true)
             return
         }
         lastJarakClickAtMs = nowMs
@@ -242,6 +249,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastFindMotorClickAtMs < WifiMotorViewModel.FIND_MOTOR_COOLDOWN_MS) {
             emitCommandFeedback(message = "Cari Motor sedang berbunyi — tunggu sebentar", isError = false)
+            onFinished?.invoke(true)
             return
         }
         lastFindMotorClickAtMs = nowMs
@@ -251,6 +259,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastSeatClickAtMs < WifiMotorViewModel.SEAT_COOLDOWN_MS) {
             emitCommandFeedback(message = "Pembuka jok sedang bekerja — tunggu sebentar", isError = false)
+            onFinished?.invoke(true)
             return
         }
         lastSeatClickAtMs = nowMs
@@ -259,6 +268,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     if (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN || action == MotorAction.SLEEP) {
         engineStartedInCycle = false
         if (prevSnapshot.warmUpTimer.isRunning) {
+            warmUpEndElapsedMs = 0L
             warmUpJob?.cancel()
             warmUpJob = null
             transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
@@ -351,10 +361,12 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     viewModelScope.launch {
         activeCommandCount += 1
         if (tracksStartFlight) directStartInFlight = true
+        var commandSucceeded = false
         try {
             val result = repository.executeAction(action = action, triggerHaptic = false)
             when (result) {
                 is MotorCommandResult.Success -> {
+                    commandSucceeded = true
                     val statusAllowsEngine = result.parsedStatus == null ||
                         (!result.parsedStatus.triggerAlertVibration && result.parsedStatus.ignitionOn)
                     val isLatestIgnitionSeq = if (touchesIgnition) {
@@ -508,7 +520,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                     val isAuthRejection = result.statusCode == 401 ||
                         result.statusCode == 404 ||
                         result.statusCode == 429
-                    val isProtoRejection = result.statusCode == 400
+                    val isProtoRejection = result.statusCode == 400 || result.statusCode == 409
 
                     if (isAuthRejection) {
                         restoreEngineStartedFlagIfNeeded()
@@ -551,11 +563,13 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                         transientState.update { current ->
                             current.revertTouchedDomains().copy(
                                 isModuleConnected = false,
+                                isWebSocketConnected = false,
                                 isStarterPressed = false,
                                 connectionState = ConnectionBannerState.Offline(result.message)
                             )
                         }
-                        if (liveSettings.autoIpMode &&
+                        if (action != MotorAction.STARTER_RELEASE &&
+                            liveSettings.autoIpMode &&
                             !transientState.value.scanState.isScanning &&
                             (liveSnapshot.isHotspotActive || liveSnapshot.isWifiConnected || liveSnapshot.allLocalSubnets.isNotEmpty())
                         ) {
@@ -576,10 +590,11 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                             )
                         }
                     } else {
-                        refreshLocalNetworkNow()
+                        val liveNet = refreshLocalNetworkNow()
                         val settings = repository.getSettingsOnce()
                         val stillReachable = isModuleStillReachable(settings)
-                        val networkDropped = !transientState.value.localNetwork.isWifiConnected && !stillReachable
+                        val hasLan = liveNet.isHotspotActive || liveNet.isWifiConnected
+                        val networkDropped = !hasLan && !stillReachable
 
                         if (stillReachable) {
                             val verifyRes = if (action != MotorAction.STATUS && action != MotorAction.STARTER_RELEASE) {
@@ -607,6 +622,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                             }
 
                             if (verifyRes is MotorCommandResult.Success && alreadyAppliedOnHardware) {
+                                commandSucceeded = true
                                 if (touchesAutoStart && autoStartSeq == myAutoStartSeq) {
                                     val committedAutoStart = action == MotorAction.AUTO_START_ON
                                     repository.updateAutoStart(committedAutoStart)
@@ -651,13 +667,14 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                             transientState.update { current ->
                                 current.revertTouchedDomains().copy(
                                     isModuleConnected = false,
+                                    isWebSocketConnected = false,
                                     isStarterPressed = false,
                                     connectionState = ConnectionBannerState.Offline(result.message)
                                 )
                             }
                             if (action != MotorAction.STARTER_RELEASE) {
                                 emitCommandFeedback(
-                                    message = "Koneksi motor terputus — cek Hotspot HP lalu ketuk Cari Motor.",
+                                    message = "Koneksi motor terputus — cek Hotspot HP lalu ketuk Sambung.",
                                     isError = true,
                                     showScanAction = true
                                 )
@@ -670,6 +687,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                             )
                             if (networkDropped) {
                                 stopAutoReconnectLoop()
+                                repository.suspendWebSocketForNetworkLoss("WiFi/Hotspot terputus")
                             } else if (settings.autoReconnectEnabled) {
                                 startAutoReconnectLoop(immediate = false)
                             }
@@ -684,7 +702,9 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
             if (touchesRemote && inFlightRemoteSeq == myRemoteSeq) inFlightRemoteSeq = 0L
             if (touchesAutoStart && inFlightAutoStartSeq == myAutoStartSeq) inFlightAutoStartSeq = 0L
             if (touchesSilence && inFlightSilenceSeq == mySilenceSeq) inFlightSilenceSeq = 0L
+            if (touchesVibrationSensor && inFlightVibrationSensorSeq == myVibrationSensorSeq) inFlightVibrationSensorSeq = 0L
             activeCommandCount = (activeCommandCount - 1).coerceAtLeast(0)
+            onFinished?.invoke(commandSucceeded)
         }
     }
 }
@@ -694,15 +714,17 @@ internal fun WifiMotorViewModel.applyParsedStatus(
     latencyMs: Long,
     label: String
 ) {
-    if (parsed != null && !parsed.triggerAlertVibration) {
-        if (!parsed.ignitionOn) {
+    if (parsed != null) {
+        if (parsed.triggerAlertVibration || !parsed.ignitionOn) {
             engineStartedInCycle = false
             if (inFlightIgnitionSeq == 0L && !warmUpAutoShutdownInFlight && transientState.value.warmUpTimer.isRunning) {
+                warmUpEndElapsedMs = 0L
                 warmUpJob?.cancel()
                 warmUpJob = null
             }
         }
-        if (parsed.hasExtendedRemote &&
+        if (!parsed.triggerAlertVibration &&
+            parsed.hasExtendedRemote &&
             inFlightAutoStartSeq == 0L &&
             parsed.autoStartOn != (transientState.value.optimisticAutoStart ?: uiState.value.settings.autoStartEnabled)
         ) {
@@ -726,7 +748,12 @@ internal fun WifiMotorViewModel.applyParsedStatus(
                     isModuleConnected = true,
                     walkAwayAlertMessage = null,
                     lastCommandLatencyMs = nextLatency,
-                    alarmVibrationAlert = "Peringatan Mode Aman: Kunci kontak fisik terdeteksi diputar ON saat Mode Aman aktif!",
+                    ignitionOn = false,
+                    lockModeAman = true,
+                    engineStartedInCycle = false,
+                    warmUpTimer = WarmUpTimerState(),
+                    pendingVoiceShutdownConfirmation = null,
+                    alarmVibrationAlert = "Peringatan Mode Aman: Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif!",
                     connectionState = ConnectionBannerState.Online(
                         message = "PERINGATAN MODE AMAN • Kode 2",
                         latencyMs = nextLatency

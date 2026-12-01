@@ -15,6 +15,7 @@
 -keep class com.example.service.MotorDiscoveryService { *; }
 -keep class com.example.service.MotorQuickTileService { *; }
 -keep class com.example.widget.MotorWidgetProvider { *; }
+-keep class com.example.widget.MotorWidgetActionReceiver { *; }
 
 # Keep Firebase/ML Kit ComponentRegistrar constructors & methods for R8 Full Mode (AGP 8+/9+)
 # (firebase-components 16.1.0 ships a legacy -keep rule without <init>() which R8 Full Mode strips)

@@ -103,8 +103,8 @@ class MainActivity : ComponentActivity() {
                         failedAttempts = uiState.lockFailedAttempts,
                         lockoutUntilElapsedMs = uiState.lockoutUntilElapsedMs,
                         maxAttempts = WifiMotorViewModel.MAX_LOCK_ATTEMPTS,
-                        onVerifyPin = viewModel::verifyAppPin,
-                        onVerifyPattern = viewModel::verifyAppPattern,
+                        onVerifyPin = viewModel::verifyAppPinAsync,
+                        onVerifyPattern = viewModel::verifyAppPatternAsync,
                         onBiometricUnlocked = viewModel::unlockViaBiometric
                     )
                 } else {

@@ -23,6 +23,9 @@ internal suspend fun WifiMotorViewModel.startBatterySafeguardLoop() {
 
         if (isCharging || batteryPct > 15) {
             lastAlertedThreshold = 0
+            transientState.update {
+                if (it.lowBatteryAlertMessage != null) it.copy(lowBatteryAlertMessage = null) else it
+            }
             continue
         }
 
@@ -36,7 +39,7 @@ internal suspend fun WifiMotorViewModel.startBatterySafeguardLoop() {
             else -> 0
         }
 
-        if (targetThreshold > 0 && targetThreshold != lastAlertedThreshold) {
+        if (targetThreshold > 0 && (lastAlertedThreshold == 0 || targetThreshold < lastAlertedThreshold)) {
             lastAlertedThreshold = targetThreshold
             val motor = repository.getSelectedMotorOnce()
             val motorName = motor?.name ?: "Bikora SmartKey"

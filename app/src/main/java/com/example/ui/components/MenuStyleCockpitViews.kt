@@ -8,11 +8,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,10 +40,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -56,6 +65,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.data.MenuLayoutStyle
 import com.example.network.DynamicFeatureItem
 import com.example.network.EspHandshakeConfig
@@ -302,11 +314,13 @@ fun SportHudCockpitDock(
                 HudMetricCell(
                     label = "STATUS",
                     value = when {
+                        !isModuleConnected -> "OFFLINE"
                         lockModeAman -> "AMAN"
                         ignitionOn -> "ON"
                         else -> "SIAGA"
                     },
                     valueColor = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.onSurfaceVariant
                         lockModeAman -> dangerColor
                         ignitionOn -> onlineColor
                         else -> warnColor
@@ -315,8 +329,12 @@ fun SportHudCockpitDock(
                 )
                 HudMetricCell(
                     label = "RF 433",
-                    value = if (remoteFisikOn) "AKTIF" else "MATI",
-                    valueColor = if (remoteFisikOn) onlineColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    value = when {
+                        !isModuleConnected -> "--"
+                        remoteFisikOn -> "AKTIF"
+                        else -> "MATI"
+                    },
+                    valueColor = if (isModuleConnected && remoteFisikOn) onlineColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -582,88 +600,179 @@ private fun SportTacticalTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isDark = isCockpitDarkTheme()
     val isOffline = !item.isHardwareReady
     val showActive = item.isActive && !isOffline
+    val latestOnClick by rememberUpdatedState(item.onClick)
+    val latestRequireHold by rememberUpdatedState(item.requireHold)
+    val latestOffline by rememberUpdatedState(isOffline)
+    val interactionSource = remember { MutableInteractionSource() }
+    var isHolding by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    var showHoldHint by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showHoldHint) {
+        if (showHoldHint) {
+            delay(1300L)
+            showHoldHint = false
+        }
+    }
+
     val activeBg = item.accentColor.copy(alpha = if (isDark) 0.22f else 0.14f)
     val idleBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.75f else 0.90f)
-    val borderColor = if (showActive) {
-        item.accentColor.copy(alpha = 0.70f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val tileBg = when {
+        showHoldHint -> MaterialTheme.colorScheme.error.copy(alpha = if (isDark) 0.26f else 0.18f)
+        showActive || isHolding -> activeBg
+        else -> idleBg
     }
-    val contentTint = if (showActive) item.accentColor else MaterialTheme.colorScheme.onSurface
+    val borderColor = when {
+        showHoldHint -> MaterialTheme.colorScheme.error.copy(alpha = 0.80f)
+        showActive || isHolding -> item.accentColor.copy(alpha = 0.70f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    }
+    val contentTint = when {
+        showHoldHint -> MaterialTheme.colorScheme.error
+        showActive || isHolding -> item.accentColor
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val effectiveRequireHold = item.requireHold && item.isHardwareReady && item.isEnabled
+    val interactionModifier = if (effectiveRequireHold) {
+        Modifier.pointerInput(item.id, item.isEnabled, item.isHardwareReady) {
+            detectTapGestures(
+                onPress = {
+                    if (!latestRequireHold) {
+                        latestOnClick()
+                        return@detectTapGestures
+                    }
+                    isHolding = true
+                    holdProgress = 0f
+                    HapticHelper.vibrateTick(context, strong = false)
+                    var confirmed = false
+                    val holdJob: Job = scope.launch {
+                        val durationMs = 900L
+                        val steps = 30
+                        val stepDelay = durationMs / steps
+                        for (i in 1..steps) {
+                            delay(stepDelay)
+                            holdProgress = i / steps.toFloat()
+                        }
+                        confirmed = true
+                        HapticHelper.vibrateTick(context, strong = true)
+                        latestOnClick()
+                    }
+                    val released = try {
+                        tryAwaitRelease()
+                    } finally {
+                        holdJob.cancel()
+                        isHolding = false
+                        holdProgress = 0f
+                    }
+                    if (released && !confirmed) {
+                        showHoldHint = true
+                        HapticHelper.vibrateTick(context, strong = false)
+                    }
+                }
+            )
+        }
+    } else {
+        Modifier.clickable(
+            enabled = item.isEnabled,
+            interactionSource = interactionSource,
+            indication = if (isOffline) null else ripple(),
+            onClick = {
+                if (!latestOffline) {
+                    HapticHelper.vibrateTick(context, strong = false)
+                }
+                latestOnClick()
+            }
+        )
+    }
 
-    Row(
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .graphicsLayer { alpha = if (item.isEnabled && !isOffline) 1f else 0.46f }
             .clip(RoundedCornerShape(14.dp))
-            .background(if (showActive) activeBg else idleBg)
+            .background(tileBg)
             .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable(
-                enabled = item.isEnabled,
-                onClick = {
-                    if (!isOffline) {
-                        HapticHelper.vibrateTick(context, strong = false)
-                    }
-                    item.onClick()
-                }
-            )
-            .padding(horizontal = 11.dp, vertical = 10.dp)
-            .testTag(item.testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+            .then(interactionModifier)
+            .testTag(item.testTag)
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    if (showActive) item.accentColor.copy(alpha = 0.20f)
-                    else MaterialTheme.colorScheme.surfaceContainerHighest
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (item.iconRes != null) {
-                Icon(
-                    painter = painterResource(id = item.iconRes),
-                    contentDescription = item.contentDescription,
-                    tint = contentTint,
-                    modifier = Modifier.size(19.dp)
-                )
-            } else {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = item.contentDescription,
-                    tint = contentTint,
-                    modifier = Modifier.size(19.dp)
+        if (effectiveRequireHold && holdProgress > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(holdProgress.coerceIn(0f, 1f))
+                        .background(item.accentColor.copy(alpha = 0.28f))
                 )
             }
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (item.isToggle) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (showActive || isHolding) item.accentColor.copy(alpha = 0.20f)
+                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.iconRes != null) {
+                    Icon(
+                        painter = painterResource(id = item.iconRes),
+                        contentDescription = item.contentDescription,
+                        tint = contentTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.contentDescription,
+                        tint = contentTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when {
-                        isOffline -> "TERPUTUS"
-                        item.isActive -> "AKTIF"
-                        else -> "MATI"
+                        isHolding -> "Tahan..."
+                        showHoldHint -> "Tahan 1 dtk!"
+                        else -> item.label
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.5.sp
-                    ),
-                    color = if (showActive) item.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (showHoldHint) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                if (item.isToggle) {
+                    Text(
+                        text = when {
+                            isOffline -> "TERPUTUS"
+                            item.isActive -> "AKTIF"
+                            else -> "MATI"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 9.5.sp
+                        ),
+                        color = if (showActive) item.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -674,76 +783,175 @@ private fun DockItemRowGrid(
     items: List<CompactDockIconItem>,
     columns: Int
 ) {
-    val context = LocalContext.current
-    val isDark = isCockpitDarkTheme()
     items.chunked(columns).forEach { rowItems ->
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             rowItems.forEach { item ->
-                val isOffline = !item.isHardwareReady
-                val showActive = item.isActive && !isOffline
-                val activeTint = item.accentColor
-                val bgColor = if (showActive) {
-                    activeTint.copy(alpha = if (isDark) 0.22f else 0.14f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.72f else 0.85f)
-                }
-                val iconTint = if (showActive) activeTint else MaterialTheme.colorScheme.onSurface
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .graphicsLayer { alpha = if (item.isEnabled && !isOffline) 1f else 0.46f }
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(bgColor)
-                        .border(
-                            width = 1.dp,
-                            color = if (showActive) activeTint.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        .clickable(enabled = item.isEnabled) {
-                            if (!isOffline) {
-                                HapticHelper.vibrateTick(context, strong = false)
-                            }
-                            item.onClick()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 10.dp)
-                        .testTag(item.testTag),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (item.iconRes != null) {
-                        Icon(
-                            painter = painterResource(id = item.iconRes),
-                            contentDescription = item.contentDescription,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.contentDescription,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        fontWeight = if (showActive) FontWeight.Bold else FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                DockGridTile(
+                    item = item,
+                    modifier = Modifier.weight(1f)
+                )
             }
             repeat(columns - rowItems.size) {
                 Spacer(modifier = Modifier.weight(1f))
             }
+        }
+    }
+}
+
+@Composable
+private fun DockGridTile(
+    item: CompactDockIconItem,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isDark = isCockpitDarkTheme()
+    val isOffline = !item.isHardwareReady
+    val showActive = item.isActive && !isOffline
+    val latestOnClick by rememberUpdatedState(item.onClick)
+    val latestRequireHold by rememberUpdatedState(item.requireHold)
+    val latestOffline by rememberUpdatedState(isOffline)
+    val interactionSource = remember { MutableInteractionSource() }
+    var isHolding by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    var showHoldHint by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showHoldHint) {
+        if (showHoldHint) {
+            delay(1300L)
+            showHoldHint = false
+        }
+    }
+
+    val activeTint = item.accentColor
+    val bgColor = when {
+        showHoldHint -> MaterialTheme.colorScheme.error.copy(alpha = if (isDark) 0.26f else 0.18f)
+        showActive || isHolding -> activeTint.copy(alpha = if (isDark) 0.22f else 0.14f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.72f else 0.85f)
+    }
+    val borderColor = when {
+        showHoldHint -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+        showActive || isHolding -> activeTint.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+    }
+    val iconTint = when {
+        showHoldHint -> MaterialTheme.colorScheme.error
+        showActive || isHolding -> activeTint
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val effectiveRequireHold = item.requireHold && item.isHardwareReady && item.isEnabled
+    val interactionModifier = if (effectiveRequireHold) {
+        Modifier.pointerInput(item.id, item.isEnabled, item.isHardwareReady) {
+            detectTapGestures(
+                onPress = {
+                    if (!latestRequireHold) {
+                        latestOnClick()
+                        return@detectTapGestures
+                    }
+                    isHolding = true
+                    holdProgress = 0f
+                    HapticHelper.vibrateTick(context, strong = false)
+                    var confirmed = false
+                    val holdJob: Job = scope.launch {
+                        val durationMs = 900L
+                        val steps = 30
+                        val stepDelay = durationMs / steps
+                        for (i in 1..steps) {
+                            delay(stepDelay)
+                            holdProgress = i / steps.toFloat()
+                        }
+                        confirmed = true
+                        HapticHelper.vibrateTick(context, strong = true)
+                        latestOnClick()
+                    }
+                    val released = try {
+                        tryAwaitRelease()
+                    } finally {
+                        holdJob.cancel()
+                        isHolding = false
+                        holdProgress = 0f
+                    }
+                    if (released && !confirmed) {
+                        showHoldHint = true
+                        HapticHelper.vibrateTick(context, strong = false)
+                    }
+                }
+            )
+        }
+    } else {
+        Modifier.clickable(
+            enabled = item.isEnabled,
+            interactionSource = interactionSource,
+            indication = if (isOffline) null else ripple(),
+            onClick = {
+                if (!latestOffline) {
+                    HapticHelper.vibrateTick(context, strong = false)
+                }
+                latestOnClick()
+            }
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .graphicsLayer { alpha = if (item.isEnabled && !isOffline) 1f else 0.46f }
+            .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
+            .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(18.dp))
+            .then(interactionModifier)
+            .testTag(item.testTag)
+    ) {
+        if (effectiveRequireHold && holdProgress > 0f) {
+            Box(
+                modifier = Modifier.matchParentSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(holdProgress.coerceIn(0f, 1f))
+                        .background(activeTint.copy(alpha = 0.28f))
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (item.iconRes != null) {
+                Icon(
+                    painter = painterResource(id = item.iconRes),
+                    contentDescription = item.contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = item.contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Text(
+                text = when {
+                    isHolding -> "Tahan..."
+                    showHoldHint -> "Tahan!"
+                    else -> item.label
+                },
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                fontWeight = if (showActive || isHolding || showHoldHint) FontWeight.Bold else FontWeight.Medium,
+                color = if (showHoldHint) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

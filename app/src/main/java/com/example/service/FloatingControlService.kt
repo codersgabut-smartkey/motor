@@ -2,13 +2,16 @@ package com.example.service
 
 import android.animation.Animator
 import android.animation.ObjectAnimator
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -83,6 +86,7 @@ class FloatingControlService : Service() {
     private var currentFeedbackProcessing: Boolean = false
     private val isCommandInFlight = AtomicBoolean(false)
     @Volatile private var lastFloatingTapAtMs = 0L
+    private var screenOffReceiver: BroadcastReceiver? = null
 
     private fun isSystemNightMode(config: Configuration = resources.configuration): Boolean {
         return (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -105,17 +109,27 @@ class FloatingControlService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var isCreatingOverlay = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            if (!isRunning) {
+                startForegroundNotification()
+            }
             dismissOverlayAndStop(openAppAfter = false)
             return START_NOT_STICKY
         }
 
         // Always enter foreground promptly when started via startForegroundService
-        startForegroundNotification()
+        if (!startForegroundNotification()) {
+            markRunningState(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (!Settings.canDrawOverlays(this)) {
             markRunningState(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -128,29 +142,35 @@ class FloatingControlService : Service() {
                 it.isEnabled = true
                 animateOverlayEnter(it)
             }
-            return START_STICKY
+            return START_NOT_STICKY
         }
 
-        if (rootFrame == null) {
+        if (rootFrame == null && !isCreatingOverlay) {
+            isCreatingOverlay = true
             serviceScope.launch {
-                val repo = (application as WifiMotorApp).repository
-                val initialSettings = runCatching { repo.getSettingsOnce() }.getOrDefault(AppSettings())
-                currentSettings = initialSettings
-                val palette = resolveFloatingMaterialPalette(
-                    context = this@FloatingControlService,
-                    darkTheme = initialSettings.resolvedDarkTheme(isSystemNightMode()),
-                    accentTheme = initialSettings.accentTheme
-                )
-                if (rootFrame == null && !isDismissing) {
-                    currentPalette = palette
-                    showOverlayControl(palette)
-                    observeLiveStateSync()
-                    observeSettingsSync()
+                try {
+                    val repo = (application as WifiMotorApp).repository
+                    val initialSettings = runCatching { repo.getSettingsOnce() }.getOrDefault(AppSettings())
+                    currentSettings = initialSettings
+                    val palette = resolveFloatingMaterialPalette(
+                        context = this@FloatingControlService,
+                        darkTheme = initialSettings.resolvedDarkTheme(isSystemNightMode()),
+                        accentTheme = initialSettings.accentTheme
+                    )
+                    if (rootFrame == null && !isDismissing) {
+                        currentPalette = palette
+                        showOverlayControl(palette)
+                        registerScreenOffReceiver()
+                        observeLiveStateSync()
+                        observeSettingsSync()
+                    }
+                } finally {
+                    isCreatingOverlay = false
                 }
             }
         }
         markRunningState(true)
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun observeLiveStateSync() {
@@ -210,7 +230,7 @@ class FloatingControlService : Service() {
         }
     }
 
-    private fun startForegroundNotification() {
+    private fun startForegroundNotification(): Boolean {
         createNotificationChannel()
 
         val openAppIntent = PendingIntent.getActivity(
@@ -236,14 +256,21 @@ class FloatingControlService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: IllegalStateException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
     }
 
@@ -620,6 +647,21 @@ class FloatingControlService : Service() {
         successDetail: String
     ) {
         if (isDismissing) return
+        val appLockEnforced = currentSettings.requireAppPin && currentSettings.hasAnyAppLockCredential
+        if (appLockEnforced && action != MotorAction.IGNITION_OFF) {
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            if (km?.isKeyguardLocked == true) {
+                updateFeedbackBar(
+                    tag = "TERKUNCI",
+                    detail = "Buka kunci HP & aplikasi terlebih dahulu",
+                    kind = FeedbackKind.FAILURE,
+                    isProcessing = false,
+                    autoReturnToReady = false
+                )
+                dismissOverlayAndStop(openAppAfter = false)
+                return
+            }
+        }
         val nowMs = System.currentTimeMillis()
         if (isCommandInFlight.get() || (nowMs - lastFloatingTapAtMs) < 650L) {
             return
@@ -627,14 +669,18 @@ class FloatingControlService : Service() {
 
         val repo = (application as WifiMotorApp).repository
         val prevSnap = repo.liveSnapshot.value
-        if (prevSnap.updatedAtMs > 0L) {
+        val activeIp = currentSettings.activeIp
+        val isSnapLive = prevSnap.updatedAtMs > 0L && (
+            (activeIp.isNotBlank() && repo.isWebSocketConnectedTo(activeIp)) ||
+                (nowMs - prevSnap.updatedAtMs) < 10_000L
+            )
+        if (isSnapLive) {
             val alreadyInStateMsg = when (podId) {
                 HudPodId.HIDUP -> if (prevSnap.ignitionOn && !prevSnap.lockModeAman && prevSnap.engineStartedInCycle) {
                     "Mesin motor sudah hidup"
                 } else null
-                HudPodId.MATI -> if (!prevSnap.ignitionOn) {
-                    "Motor memang sudah mati"
-                } else null
+                // Never block MATI optimistically so emergency shutoff always transmits even if motor was started via key/RF
+                HudPodId.MATI -> null
                 HudPodId.KONTAK -> if (prevSnap.ignitionOn && !prevSnap.lockModeAman) {
                     "Kontak motor sudah ON"
                 } else null
@@ -668,11 +714,22 @@ class FloatingControlService : Service() {
         )
         serviceScope.launch {
             try {
-                val result = repo.executeAction(
-                    action = action,
-                    triggerHaptic = false,
-                    allowMdnsFallback = true
-                )
+                val motor = repo.getSelectedMotorOnce()
+                val targetIp = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: currentSettings.activeIp
+                val targetPort = motor?.port ?: currentSettings.activePort
+                val netSnap = repo.inspectLocalNetwork()
+                val hostTrusted = (targetIp.isNotBlank() && repo.isWebSocketConnectedTo(targetIp)) ||
+                    netSnap.isHotspotActive ||
+                    (netSnap.hasLocalLan && targetIp.isNotBlank() && repo.isGenuineSmartKeyModule(targetIp, targetPort, timeoutMs = 600))
+                val result = if (hostTrusted) {
+                    repo.executeAction(
+                        action = action,
+                        triggerHaptic = false,
+                        allowMdnsFallback = true
+                    )
+                } else {
+                    MotorCommandResult.Failure("Perangkat tidak ditemukan di jaringan ini.")
+                }
                 withContext(Dispatchers.Main) {
                     when (result) {
                         is MotorCommandResult.Success -> {
@@ -753,7 +810,37 @@ class FloatingControlService : Service() {
         }
     }
 
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF &&
+                    currentSettings.requireAppPin &&
+                    currentSettings.hasAnyAppLockCredential
+                ) {
+                    dismissOverlayAndStop(openAppAfter = false)
+                }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            screenOffReceiver = receiver
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        val receiver = screenOffReceiver ?: return
+        screenOffReceiver = null
+        runCatching { unregisterReceiver(receiver) }
+    }
+
     private fun removeOverlayViewSafely() {
+        unregisterScreenOffReceiver()
         liveSyncJob?.cancel()
         liveSyncJob = null
         settingsSyncJob?.cancel()
@@ -779,6 +866,7 @@ class FloatingControlService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterScreenOffReceiver()
         liveSyncJob?.cancel()
         settingsSyncJob?.cancel()
         resetStatusJob?.cancel()
@@ -815,7 +903,11 @@ class FloatingControlService : Service() {
             val intent = Intent(context, FloatingControlService::class.java).apply {
                 action = ACTION_START
             }
-            ContextCompat.startForegroundService(context, intent)
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }.onFailure {
+                isRunningFlag.set(false)
+            }
         }
 
         fun stop(context: Context) {

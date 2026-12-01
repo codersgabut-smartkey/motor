@@ -202,11 +202,13 @@ internal fun WifiMotorAppRoot(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopAutoReconnectLoop()
+            if (!FloatingControlService.isRunning) {
+                viewModel.stopAutoReconnectLoop()
+            }
         }
     }
 
-    // Shake to Control / Shake Gesture Automation (1x goyang HP -> Hidupkan saat mati / Matikan saat hidup)
+    // Shake to Control / Shake Gesture Automation (2x goyang cepat anti-lubang -> Hidup / Mati, nonaktif saat Mode Stang)
     val shakeDetector = remember(context) {
         ShakeControlDetector(context) {
             viewModel.onShakeGestureDetected()
@@ -217,6 +219,7 @@ internal fun WifiMotorAppRoot(
     }
     val shakeActive = uiState.settings.shakeToControlEnabled &&
         uiState.isPinUnlocked &&
+        !uiState.gloveModeActive &&
         !isManualVoiceDialogOpen &&
         !uiState.otaState.isUploading
     DisposableEffect(lifecycleOwner, shakeActive) {
@@ -288,44 +291,79 @@ internal fun WifiMotorAppRoot(
             }
             ttsHolder.pendingSpeech = text
             var created: TextToSpeech? = null
-            created = TextToSpeech(context.applicationContext) { status ->
+            var initStatus: Int? = null
+            val utteranceListener = object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    mainHandler.post { isTtsSpeaking = true }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    mainHandler.postDelayed({ isTtsSpeaking = false }, 260L)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    mainHandler.post { isTtsSpeaking = false }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    mainHandler.post { isTtsSpeaking = false }
+                }
+            }
+            fun configureAndSpeak(engine: TextToSpeech) {
+                engine.language = Locale.forLanguageTag("id-ID")
+                engine.setPitch(1.0f)
+                engine.setSpeechRate(1.0f)
+                engine.setOnUtteranceProgressListener(utteranceListener)
+                ttsHolder.isReady = true
+                val queued = ttsHolder.pendingSpeech
+                ttsHolder.pendingSpeech = null
+                if (!queued.isNullOrBlank()) {
+                    engine.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "wifi_motor_tts")
+                } else {
+                    mainHandler.post { isTtsSpeaking = false }
+                }
+            }
+            val tts = TextToSpeech(context.applicationContext) { status ->
                 synchronized(ttsHolder) {
-                    if (status == TextToSpeech.SUCCESS && ttsHolder.engine === created) {
-                        created?.language = Locale.forLanguageTag("id-ID")
-                        created?.setPitch(1.0f)
-                        created?.setSpeechRate(1.0f)
-                        created?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {
-                                mainHandler.post { isTtsSpeaking = true }
-                            }
-
-                            override fun onDone(utteranceId: String?) {
-                                mainHandler.postDelayed({ isTtsSpeaking = false }, 260L)
-                            }
-
-                            @Deprecated("Deprecated in Java")
-                            override fun onError(utteranceId: String?) {
-                                mainHandler.post { isTtsSpeaking = false }
-                            }
-
-                            override fun onError(utteranceId: String?, errorCode: Int) {
-                                mainHandler.post { isTtsSpeaking = false }
-                            }
-                        })
-                        ttsHolder.isReady = true
-                        val queued = ttsHolder.pendingSpeech
-                        ttsHolder.pendingSpeech = null
-                        if (!queued.isNullOrBlank()) {
-                            created?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "wifi_motor_tts")
-                        } else {
-                            mainHandler.post { isTtsSpeaking = false }
-                        }
+                    initStatus = status
+                    val target = created
+                    if (target == null) {
+                        // Synchronous callback before constructor returned; handled immediately below.
+                        return@synchronized
+                    }
+                    if (status == TextToSpeech.SUCCESS && ttsHolder.engine === target) {
+                        configureAndSpeak(target)
                     } else {
+                        if (ttsHolder.engine === target) {
+                            ttsHolder.engine = null
+                        }
+                        ttsHolder.isReady = false
+                        ttsHolder.pendingSpeech = null
+                        runCatching { target.stop() }
+                        runCatching { target.shutdown() }
                         mainHandler.post { isTtsSpeaking = false }
                     }
                 }
             }
-            ttsHolder.engine = created
+            created = tts
+            when (initStatus) {
+                TextToSpeech.SUCCESS -> {
+                    ttsHolder.engine = tts
+                    configureAndSpeak(tts)
+                }
+                null -> {
+                    ttsHolder.engine = tts
+                }
+                else -> {
+                    ttsHolder.engine = null
+                    ttsHolder.isReady = false
+                    ttsHolder.pendingSpeech = null
+                    runCatching { tts.stop() }
+                    runCatching { tts.shutdown() }
+                    mainHandler.post { isTtsSpeaking = false }
+                }
+            }
         }
     }
 
@@ -368,7 +406,11 @@ internal fun WifiMotorAppRoot(
         } catch (_: ActivityNotFoundException) {
             isManualVoiceDialogOpen = false
             suppressNextBackgroundLock = false
-            // Device has no speech recognizer installed
+            Toast.makeText(
+                context,
+                "Layanan pengenalan suara belum tersedia di perangkat ini.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -522,14 +564,23 @@ internal fun WifiMotorAppRoot(
     val backgroundDiscoveryNotifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
-        // Start background discovery regardless; notification displays when permission is granted
-        MotorDiscoveryService.start(context)
+        if (uiState.settings.hasValidSerial) {
+            MotorDiscoveryService.start(context)
+        }
     }
 
     fun handleToggleBackgroundDiscovery(enabled: Boolean) {
         viewModel.toggleBackgroundDiscovery(enabled)
         if (!enabled) {
             MotorDiscoveryService.stop(context)
+            return
+        }
+        if (!uiState.settings.hasValidSerial) {
+            Toast.makeText(
+                context,
+                "Pencarian latar belakang akan aktif otomatis setelah Kode Perangkat diisi.",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -563,8 +614,8 @@ internal fun WifiMotorAppRoot(
         viewModel.consumeTtsAnnouncement()
     }
 
-    LaunchedEffect(uiState.pendingVoiceAppAction) {
-        val appAction = uiState.pendingVoiceAppAction ?: return@LaunchedEffect
+    LaunchedEffect(uiState.pendingVoiceAppActions) {
+        val appAction = uiState.pendingVoiceAppActions.firstOrNull() ?: return@LaunchedEffect
         when (appAction) {
             VoiceAppAction.FLOATING_ON -> {
                 if (!FloatingControlService.isRunning) {
@@ -607,10 +658,15 @@ internal fun WifiMotorAppRoot(
     }
 
     // Sync background mDNS & ARP discovery service with persisted preference while Activity is foreground
-    LaunchedEffect(lifecycleOwner, uiState.hasLoadedSettings, uiState.settings.backgroundDiscoveryEnabled) {
+    LaunchedEffect(
+        lifecycleOwner,
+        uiState.hasLoadedSettings,
+        uiState.settings.backgroundDiscoveryEnabled,
+        uiState.settings.hasValidSerial
+    ) {
         if (!uiState.hasLoadedSettings) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (uiState.settings.backgroundDiscoveryEnabled) {
+            if (uiState.settings.backgroundDiscoveryEnabled && uiState.settings.hasValidSerial) {
                 if (!MotorDiscoveryService.isRunning) {
                     MotorDiscoveryService.start(context)
                 }
@@ -964,7 +1020,10 @@ internal fun WifiMotorAppRoot(
                                 onDeleteMotor = viewModel::deleteMotor,
                                 onCaptureParkingSpot = onCaptureParkingSpotStable,
                                 onUpdateParkingNote = viewModel::updateParkingSpotNote,
-                                onClearParkingSpot = viewModel::clearParkingSpot
+                                onClearParkingSpot = viewModel::clearParkingSpot,
+                                onSuppressNextBackgroundLock = viewModel::suppressNextBackgroundLock,
+                                onVerifyOwnerPin = viewModel::verifyOwnerPinAsync,
+                                onVerifyOwnerPattern = viewModel::verifyOwnerPatternAsync
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_NETWORK) {
@@ -1037,7 +1096,10 @@ internal fun WifiMotorAppRoot(
                                 onSaveStarterCalibration = viewModel::saveStarterCalibration,
                                 onClearStarterCalibrationStatus = viewModel::clearStarterCalibrationStatus,
                                 onToggleBackgroundDiscovery = onToggleBgDiscoveryStable,
-                                onTriggerBackgroundScanNow = onTriggerBgScanNow
+                                onTriggerBackgroundScanNow = onTriggerBgScanNow,
+                                onSuppressNextBackgroundLock = viewModel::suppressNextBackgroundLock,
+                                onVerifyOwnerPin = viewModel::verifyOwnerPinAsync,
+                                onVerifyOwnerPattern = viewModel::verifyOwnerPatternAsync
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_PASSWORD) {
@@ -1046,14 +1108,18 @@ internal fun WifiMotorAppRoot(
                                 initialTab = passwordInitialTab,
                                 onBack = popBack,
                                 onSaveAppPin = viewModel::saveAppPinWithConfirm,
-                                onSaveAppPattern = viewModel::saveAppPattern
+                                onSaveAppPattern = viewModel::saveAppPattern,
+                                onVerifyOwnerPin = viewModel::verifyOwnerPinAsync,
+                                onVerifyOwnerPattern = viewModel::verifyOwnerPatternAsync
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_SERIAL) {
                             SerialScreen(
                                 uiState = uiState,
                                 onBack = popBack,
-                                onSaveSerial = viewModel::saveDeviceSerial
+                                onSaveSerial = viewModel::saveDeviceSerial,
+                                onVerifyOwnerPin = viewModel::verifyOwnerPinAsync,
+                                onVerifyOwnerPattern = viewModel::verifyOwnerPatternAsync
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_GUIDE_ABOUT) {
@@ -1105,6 +1171,7 @@ internal fun WifiMotorAppRoot(
         OverlayPermissionDialog(
             onOpenSettings = {
                 showOverlayPermissionDialog = false
+                suppressNextBackgroundLock = true
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:${context.packageName}")

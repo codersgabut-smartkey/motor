@@ -3,21 +3,26 @@ package com.example.data
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.wifiMotorDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "wifi_motor_settings"
+    name = "wifi_motor_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
 )
 
 enum class AccentTheme(
@@ -202,14 +207,17 @@ data class AppSettings(
     val keepScreenOn: Boolean = false,
     val autoReconnectEnabled: Boolean = true,
     val backgroundDiscoveryEnabled: Boolean = true,
-    val shakeToControlEnabled: Boolean = true,
+    val shakeToControlEnabled: Boolean = false,
     val shakeSensitivity: ShakeSensitivity = ShakeSensitivity.MEDIUM,
     val floatingServiceRunning: Boolean = false,
     val customBackgroundPath: String = "",
     val backgroundDimLevel: Float = 0.45f,
     val lastParkingSpot: ParkingSpot? = null,
     val starterCrankMs: Int = DEFAULT_STARTER_CRANK_MS,
-    val fuelPumpDelayMs: Int = DEFAULT_FUEL_PUMP_DELAY_MS
+    val fuelPumpDelayMs: Int = DEFAULT_FUEL_PUMP_DELAY_MS,
+    val lockFailedAttempts: Int = 0,
+    val lockoutUntilWallMs: Long = 0L,
+    val keystoreRecoveryNeeded: Boolean = false
 ) {
     val hasValidSerial: Boolean
         get() = deviceSerial.length >= 6
@@ -307,9 +315,15 @@ class SettingsDataStore(private val context: Context) {
         val PARKING_NOTE = stringPreferencesKey("parking_note")
         val STARTER_CRANK_MS = intPreferencesKey("starter_crank_ms")
         val FUEL_PUMP_DELAY_MS = intPreferencesKey("fuel_pump_delay_ms")
+        val LOCK_FAILED_ATTEMPTS = intPreferencesKey("lock_failed_attempts")
+        val LOCKOUT_UNTIL_WALL_MS = longPreferencesKey("lockout_until_wall_ms")
     }
 
-    val settingsFlow: Flow<AppSettings> = context.wifiMotorDataStore.data.map { prefs ->
+    val settingsFlow: Flow<AppSettings> = context.wifiMotorDataStore.data
+        .catch { err ->
+            if (err is IOException) emit(emptyPreferences()) else throw err
+        }
+        .map { prefs ->
         val pLat = prefs[Keys.PARKING_LAT]
         val pLng = prefs[Keys.PARKING_LNG]
         val pTime = prefs[Keys.PARKING_SAVED_AT] ?: 0L
@@ -324,10 +338,13 @@ class SettingsDataStore(private val context: Context) {
             )
         } else null
 
-        val storedSerial = LocalCryptoHelper.decryptAtRest(prefs[Keys.DEVICE_SERIAL] ?: "")
+        val serialDecrypt = LocalCryptoHelper.decryptAtRestDetailed(prefs[Keys.DEVICE_SERIAL] ?: "")
+        val storedSerial = serialDecrypt.value
         val storedPin = prefs[Keys.APP_PIN] ?: ""
         val storedPattern = prefs[Keys.APP_PATTERN] ?: ""
-        val storedFaceTemplate = LocalCryptoHelper.decryptAtRest(prefs[Keys.FACE_TEMPLATE_DATA] ?: "")
+        val faceDecrypt = LocalCryptoHelper.decryptAtRestDetailed(prefs[Keys.FACE_TEMPLATE_DATA] ?: "")
+        val storedFaceTemplate = faceDecrypt.value
+        val keystoreRecoveryNeeded = serialDecrypt.failed || faceDecrypt.failed
         val fingerprintEnabled = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
         val faceEnabled = (prefs[Keys.FACE_UNLOCK] ?: false) && storedFaceTemplate.isNotBlank()
         val hasPinCredential = LocalCryptoHelper.isValidStoredPin(storedPin)
@@ -379,7 +396,7 @@ class SettingsDataStore(private val context: Context) {
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             autoReconnectEnabled = prefs[Keys.AUTO_RECONNECT_ENABLED] ?: true,
             backgroundDiscoveryEnabled = prefs[Keys.BACKGROUND_DISCOVERY_ENABLED] ?: true,
-            shakeToControlEnabled = prefs[Keys.SHAKE_TO_CONTROL_ENABLED] ?: true,
+            shakeToControlEnabled = prefs[Keys.SHAKE_TO_CONTROL_ENABLED] ?: false,
             shakeSensitivity = ShakeSensitivity.fromStored(prefs[Keys.SHAKE_SENSITIVITY]),
             floatingServiceRunning = prefs[Keys.FLOATING_RUNNING] ?: false,
             customBackgroundPath = prefs[Keys.CUSTOM_BACKGROUND_PATH] ?: "",
@@ -388,7 +405,10 @@ class SettingsDataStore(private val context: Context) {
             starterCrankMs = (prefs[Keys.STARTER_CRANK_MS] ?: AppSettings.DEFAULT_STARTER_CRANK_MS)
                 .coerceIn(AppSettings.MIN_STARTER_CRANK_MS, AppSettings.MAX_STARTER_CRANK_MS),
             fuelPumpDelayMs = (prefs[Keys.FUEL_PUMP_DELAY_MS] ?: AppSettings.DEFAULT_FUEL_PUMP_DELAY_MS)
-                .coerceIn(AppSettings.MIN_FUEL_PUMP_DELAY_MS, AppSettings.MAX_FUEL_PUMP_DELAY_MS)
+                .coerceIn(AppSettings.MIN_FUEL_PUMP_DELAY_MS, AppSettings.MAX_FUEL_PUMP_DELAY_MS),
+            lockFailedAttempts = (prefs[Keys.LOCK_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0),
+            lockoutUntilWallMs = (prefs[Keys.LOCKOUT_UNTIL_WALL_MS] ?: 0L).coerceAtLeast(0L),
+            keystoreRecoveryNeeded = keystoreRecoveryNeeded
         )
     }
 
@@ -742,6 +762,13 @@ class SettingsDataStore(private val context: Context) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.STARTER_CRANK_MS] = safeCrank
             prefs[Keys.FUEL_PUMP_DELAY_MS] = safePump
+        }
+    }
+
+    suspend fun updateAppLockoutState(failedAttempts: Int, lockoutUntilWallMs: Long) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.LOCK_FAILED_ATTEMPTS] = failedAttempts.coerceAtLeast(0)
+            prefs[Keys.LOCKOUT_UNTIL_WALL_MS] = lockoutUntilWallMs.coerceAtLeast(0L)
         }
     }
 }

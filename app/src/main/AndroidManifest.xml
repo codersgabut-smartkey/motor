@@ -19,6 +19,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name="com.example.WifiMotorApp"
         android:allowBackup="false"
@@ -76,6 +82,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/motor_widget_info" />
         </receiver>
+
+        <receiver
+            android:name="com.example.widget.MotorWidgetActionReceiver"
+            android:exported="false" />
 
         <service
             android:name="com.example.service.MotorQuickTileService"

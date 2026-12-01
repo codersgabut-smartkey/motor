@@ -41,9 +41,11 @@ class MdnsDiscoveryHelper(private val context: Context) {
 
         val resolveQueue = ConcurrentLinkedQueue<NsdServiceInfo>()
         val isResolving = AtomicBoolean(false)
-        val activeListeners = mutableListOf<NsdManager.DiscoveryListener>()
+        val isClosed = AtomicBoolean(false)
+        val activeListeners = java.util.Collections.synchronizedList(mutableListOf<NsdManager.DiscoveryListener>())
 
         fun drainResolveQueue() {
+            if (isClosed.get()) return
             if (!isResolving.compareAndSet(false, true)) return
             val next = resolveQueue.poll()
             if (next == null) {
@@ -61,7 +63,7 @@ class MdnsDiscoveryHelper(private val context: Context) {
                 override fun onServiceResolved(info: NsdServiceInfo) {
                     val ipv4 = resolveIpv4Address(info)
                     val port = info.port.takeIf { NetworkValidator.isValidPort(it) } ?: 80
-                    if (ipv4 != null && NetworkValidator.isPrivateLanIp(ipv4)) {
+                    if (!isClosed.get() && ipv4 != null && NetworkValidator.isPrivateLanIp(ipv4)) {
                         trySend(
                             DiscoveredHost(
                                 ip = ipv4,
@@ -90,10 +92,18 @@ class MdnsDiscoveryHelper(private val context: Context) {
             val started = AtomicBoolean(false)
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(regType: String) {
+                    if (isClosed.get()) {
+                        runCatching { nsdManager.stopServiceDiscovery(this) }
+                        return
+                    }
                     started.set(true)
+                    if (isClosed.get() && started.compareAndSet(true, false)) {
+                        runCatching { nsdManager.stopServiceDiscovery(this) }
+                    }
                 }
 
                 override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                    if (isClosed.get()) return
                     if (matchesMotorService(serviceInfo, serviceTypeToQuery, requireKeywordMatch)) {
                         resolveQueue.offer(serviceInfo)
                         drainResolveQueue()
@@ -123,11 +133,14 @@ class MdnsDiscoveryHelper(private val context: Context) {
         registerType(HTTP_SERVICE_TYPE, requireKeywordMatch = true)
 
         awaitClose {
+            isClosed.set(true)
             resolveQueue.clear()
-            activeListeners.forEach { listener ->
-                runCatching { nsdManager.stopServiceDiscovery(listener) }
+            synchronized(activeListeners) {
+                activeListeners.forEach { listener ->
+                    runCatching { nsdManager.stopServiceDiscovery(listener) }
+                }
+                activeListeners.clear()
             }
-            activeListeners.clear()
             runCatching {
                 if (multicastLock?.isHeld == true) {
                     multicastLock.release()
@@ -200,13 +213,12 @@ class MdnsDiscoveryHelper(private val context: Context) {
         suspendCancellableCoroutine { cont ->
             val finished = AtomicBoolean(false)
             val resolving = AtomicBoolean(false)
-            var discoveryActive = false
+            val discoveryActive = AtomicBoolean(false)
             var discoveryListener: NsdManager.DiscoveryListener? = null
 
             fun finish(host: DiscoveredHost?) {
                 if (finished.compareAndSet(false, true)) {
-                    if (discoveryActive) {
-                        discoveryActive = false
+                    if (discoveryActive.compareAndSet(true, false)) {
                         discoveryListener?.let { runCatching { nsdManager.stopServiceDiscovery(it) } }
                     }
                     if (cont.isActive) {
@@ -217,7 +229,15 @@ class MdnsDiscoveryHelper(private val context: Context) {
 
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(regType: String) {
-                    discoveryActive = true
+                    if (finished.get()) {
+                        // Timed out or cancelled before callback arrived — immediately stop to prevent OS listener leak
+                        runCatching { nsdManager.stopServiceDiscovery(this) }
+                        return
+                    }
+                    discoveryActive.set(true)
+                    if (finished.get() && discoveryActive.compareAndSet(true, false)) {
+                        runCatching { nsdManager.stopServiceDiscovery(this) }
+                    }
                 }
 
                 override fun onServiceFound(serviceInfo: NsdServiceInfo) {
@@ -273,23 +293,22 @@ class MdnsDiscoveryHelper(private val context: Context) {
                 override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
 
                 override fun onDiscoveryStopped(serviceType: String) {
-                    discoveryActive = false
+                    discoveryActive.set(false)
                 }
 
                 override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                    discoveryActive = false
+                    discoveryActive.set(false)
                     finish(null)
                 }
 
                 override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                    discoveryActive = false
+                    discoveryActive.set(false)
                 }
             }
 
             discoveryListener = listener
             cont.invokeOnCancellation {
-                if (finished.compareAndSet(false, true) && discoveryActive) {
-                    discoveryActive = false
+                if (finished.compareAndSet(false, true) && discoveryActive.compareAndSet(true, false)) {
                     runCatching { nsdManager.stopServiceDiscovery(listener) }
                 }
             }

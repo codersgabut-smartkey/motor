@@ -24,11 +24,16 @@ const uint32_t RF_CODE_STARTSTOP = 0;           // Tombol 4: Start / Stop Mesin 
 
 // --- Identitas Perangkat, Keamanan, Mode Setup AP & Port (Permanen) ---
 #define REQUIRE_SERIAL_LOCK      true
+#define FIRMWARE_VERSION         "5.5.2-sarama-ota"
 const char*    DEVICE_NAME       = "Sarama_SmartKey";
 const char*    DEVICE_HOSTNAME   = "SaramaSmartKey";
 const char*    SETUP_AP_PREFIX   = "SmartKey_Setup_";
-const char*    SETUP_AP_PASS     = "srmkey1234"; // Sandi cadangan WPA2 minimal 8 karakter bila SETUP_AP_USE_SERIAL_PASS = false
-#define        SETUP_AP_USE_SERIAL_PASS false    // Set true untuk produksi massal berstiker agar sandi Setup AP unik memakai Serial unit (>=8 karakter)
+// Saklar Produksi Massal Setup AP (1 baris untuk semua aturan Setup AP):
+// - false: Mode Praktis / Mandiri (belum cetak stiker Serial unik per boks -> sandi "srmkey1234" & auto-isi Serial)
+// - true : Mode Retail Terkunci (wajib cetak stiker/kartu Serial unik -> sandi = Serial unit & /setup/info tidak kirim plaintext)
+#define        COMMERCIAL_LOCKED_SETUP_AP false
+#define        SETUP_AP_USE_SERIAL_PASS   COMMERCIAL_LOCKED_SETUP_AP
+const char*    SETUP_AP_PASS     = "srmkey1234"; // Sandi cadangan WPA2 minimal 8 karakter bila COMMERCIAL_LOCKED_SETUP_AP = false
 const unsigned long SETUP_AP_IDLE_TIMEOUT_MS = 600000UL; // 10 menit tanpa aktivitas di Setup AP -> keluar otomatis demi keamanan
 const uint16_t HTTP_PORT          = 80;
 const uint16_t WS_PORT            = 81;
@@ -53,7 +58,11 @@ const char*    UDP_DISCOVERY_MAGIC = "BIKORA_DISCOVER_V1";
 #define PIN_STARTER_FISIK        A0   // ADC    -> D1 + 103B (10k pull-up ELCO+) -> Tombol Starter Fisik kabel kuning (Diam >900, Ditekan <350)
 
 // --- Parameter Timing & Keamanan Yamaha NMAX 155 (ms) ---
-const unsigned long WIFI_RECONNECT_MS          = 15000UL;     // Timeout handshake WPA2+DHCP Hotspot HP
+const unsigned long WIFI_RECONNECT_MS          = 15000UL;     // Timeout handshake WPA2+DHCP Hotspot HP (0..5 mnt terputus)
+const unsigned long WIFI_RECONNECT_MED_MS      = 30000UL;     // Backoff parkir sedang (5..20 mnt terputus -> hemat aki motor)
+const unsigned long WIFI_RECONNECT_SLOW_MS     = 60000UL;     // Backoff parkir lama (>20 mnt terputus -> hemat aki motor)
+const unsigned long WIFI_BACKOFF_MED_AFTER_MS  = 300000UL;    // Mulai backoff sedang & modem-sleep setelah 5 menit parkir terputus
+const unsigned long WIFI_BACKOFF_SLOW_AFTER_MS = 1200000UL;   // Mulai backoff lambat setelah 20 menit parkir terputus
 const unsigned long HOTSPOT_LOSS_WARN_START_MS = 6000UL;      // Detik ke-6..10 saat kontak ON -> buzzer peringatan cepat
 const unsigned long HOTSPOT_LOSS_WARN_BLINK_MS = 140UL;       // Kedip cepat (140ms ON / 140ms OFF) 4 detik terakhir sebelum auto-lock
 const unsigned long HOTSPOT_LOSS_TIMEOUT_MS    = 10000UL;     // 10 dtk hotspot putus -> motor mati & Mode Aman
@@ -87,6 +96,7 @@ const unsigned long STARTER_INJECTION_DELAY_MS   = 800UL;       // Jeda aman pom
 const unsigned long STARTER_CRANK_HOLD_MS        = 280UL;       // Tahan >=280ms saat Kontak ON (belum hidup) untuk memutar dinamo; ketukan singkat tidak memutar dinamo
 const unsigned long STARTER_RESTART_HOLD_MS      = 950UL;       // Jika mesin sudah hidup, ketukan cepat 1x/2x/3x 100% tidak memutar dinamo (tahan >=950ms hanya untuk starter ulang darurat)
 const unsigned long SMARTKEY_IDLE_KONTAK_MS      = 60000UL;     // Auto-OFF kontak & kunci kembali ke Mode Aman jika 1 menit tanpa perintah starter setelah 3x klik
+const int8_t        SMARTKEY_STARTER_MIN_RSSI_DBM = -78;        // Batas kedekatan sinyal HP (~1-4 m) agar 3x klik starter stang di Mode Aman tidak bisa dipakai saat HP jauh (15-20 m)
 const unsigned long RF_DEBOUNCE_MS             = 900UL;       // Anti-dobel tekan sinyal remote 433MHz (Tombol 1, 2, 3)
 const unsigned long RF_LOCK_SLEEP_HOLD_MS      = 2400UL;      // Tahan Tombol 1 (LOCK) ~2,4 detik saat Kontak OFF -> Kunci Mode Aman + Masuk Mode Hemat Daya (WiFi OFF)
 const unsigned long RF_UNLOCK_WAKE_HOLD_MS     = 2400UL;      // Tahan Tombol 2 (UNLOCK) ~2,4 detik -> Buka Mode Normal + Bangunkan WiFi dari Mode Hemat Daya (WiFi ON)

@@ -115,12 +115,20 @@ class MotorDiscoveryService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                if (!_state.value.isRunning) {
+                    // Satisfy Android 12+ foreground contract if a stop arrived right after startForegroundService()
+                    ensureForegroundStarted()
+                }
                 persistDisabledAndStop()
                 return START_NOT_STICKY
             }
             ACTION_SCAN_NOW -> {
                 isStartPendingOrRunning.set(true)
-                ensureForegroundStarted()
+                if (!ensureForegroundStarted()) {
+                    isStartPendingOrRunning.set(false)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 startEnginesIfNeeded()
                 signalWake(forceFullScan = true)
                 return START_STICKY
@@ -128,27 +136,58 @@ class MotorDiscoveryService : Service() {
         }
 
         isStartPendingOrRunning.set(true)
-        ensureForegroundStarted()
+        if (!ensureForegroundStarted()) {
+            isStartPendingOrRunning.set(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         startEnginesIfNeeded()
         signalWake(forceFullScan = false)
         return START_STICKY
     }
 
-    private fun ensureForegroundStarted() {
+    private fun ensureForegroundStarted(): Boolean {
         createNotificationChannel()
         val notification = buildNotification(
             contentText = _state.value.statusText.takeIf { _state.value.isRunning }
                 ?: getString(R.string.notif_discovery_scanning)
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: IllegalStateException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
+    }
+
+    private fun startMdnsCollectorIfNeeded() {
+        if (mdnsCollectorJob?.isActive == true) return
+        mdnsCollectorJob = serviceScope.launch {
+            while (isActive) {
+                repository.observeMdnsModules()
+                    .catch { /* Retry cleanly on transient NsdManager restart */ }
+                    .collect { host ->
+                        mdnsCandidates.trySend(host)
+                        signalWake(forceFullScan = false)
+                    }
+                delay(5_000L)
+            }
+        }
+    }
+
+    private fun stopMdnsCollector() {
+        mdnsCollectorJob?.cancel()
+        mdnsCollectorJob = null
     }
 
     private fun startEnginesIfNeeded() {
@@ -161,20 +200,6 @@ class MotorDiscoveryService : Service() {
         }
 
         registerNetworkCallbackIfNeeded()
-
-        if (mdnsCollectorJob?.isActive != true) {
-            mdnsCollectorJob = serviceScope.launch {
-                while (isActive) {
-                    repository.observeMdnsModules()
-                        .catch { /* Retry cleanly on transient NsdManager restart */ }
-                        .collect { host ->
-                            mdnsCandidates.trySend(host)
-                            signalWake(forceFullScan = false)
-                        }
-                    delay(5_000L)
-                }
-            }
-        }
 
         if (discoveryLoopJob?.isActive != true) {
             discoveryLoopJob = serviceScope.launch {
@@ -189,11 +214,13 @@ class MotorDiscoveryService : Service() {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 com.example.network.LocalSubnetBinder.invalidateCache()
+                offlineMissCount = 0
                 signalWake(forceFullScan = false)
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 com.example.network.LocalSubnetBinder.invalidateCache()
+                offlineMissCount = 0
                 signalWake(forceFullScan = false)
             }
 
@@ -203,6 +230,7 @@ class MotorDiscoveryService : Service() {
                 if (activeIp.isNullOrBlank() || !repository.isWebSocketConnectedTo(activeIp)) {
                     isModuleReachable = false
                 }
+                offlineMissCount = 0
                 signalWake(forceFullScan = false)
             }
         }
@@ -215,16 +243,38 @@ class MotorDiscoveryService : Service() {
         }
     }
 
+    @Volatile
+    private var offlineMissCount: Int = 0
+
     private suspend fun runContinuousDiscoveryLoop() {
         while (serviceScope.isActive) {
             val forceFullScan = pendingForceScan.getAndSet(false)
+            if (forceFullScan) {
+                offlineMissCount = 0
+            }
             // Consume any queued wake signal so we don't double-fire immediately
             wakeSignal.tryReceive()
 
             val settings = runCatching { repository.getSettingsOnce() }.getOrNull()
             if (settings != null && !settings.backgroundDiscoveryEnabled) {
+                stopMdnsCollector()
                 stopSelf()
                 return
+            }
+
+            val selectedMotor = runCatching { repository.getSelectedMotorOnce() }.getOrNull()
+            val activeSerial = selectedMotor?.serialNumber?.takeIf { it.isNotBlank() }
+                ?: settings?.deviceSerial.orEmpty()
+            if (activeSerial.trim().length < 6) {
+                stopMdnsCollector()
+                isModuleReachable = false
+                updateState(
+                    isRunning = true,
+                    phase = DiscoveryPhase.IDLE,
+                    statusText = "Atur Kode Perangkat agar pencarian otomatis aktif"
+                )
+                waitUntilNextCycle(SERIAL_UNCONFIGURED_WAIT_MS)
+                continue
             }
 
             val snapshot = repository.inspectLocalNetwork()
@@ -233,8 +283,10 @@ class MotorDiscoveryService : Service() {
                 snapshot.allLocalSubnets.isNotEmpty()
 
             if (!hasLocalLan) {
+                stopMdnsCollector()
                 isModuleReachable = false
                 lastObservedPrefix = null
+                offlineMissCount = 0
                 updateState(
                     isRunning = true,
                     phase = DiscoveryPhase.WAITING_NETWORK,
@@ -248,6 +300,7 @@ class MotorDiscoveryService : Service() {
             val prefixChanged = currentPrefix != null && currentPrefix != lastObservedPrefix
             if (prefixChanged) {
                 lastObservedPrefix = currentPrefix
+                offlineMissCount = 0
                 val activeIp = lastVerifiedIp ?: settings?.activeIp
                 val stillOnAnyLocalSubnet = !activeIp.isNullOrBlank() &&
                     snapshot.allLocalSubnets.any { activeIp.startsWith("$it.") }
@@ -256,7 +309,11 @@ class MotorDiscoveryService : Service() {
                 }
             }
 
-            val activeIp = lastVerifiedIp ?: settings?.activeIp
+            val activeIp = settings?.activeIp?.takeIf { it.isNotBlank() } ?: lastVerifiedIp
+            if (activeIp != null && lastVerifiedIp != null && activeIp != lastVerifiedIp) {
+                lastVerifiedIp = null
+                isModuleReachable = false
+            }
             val activePort = settings?.activePort?.takeIf { NetworkValidator.isValidPort(it) } ?: lastVerifiedPort
             val activeIpOnLocalSubnet = !activeIp.isNullOrBlank() && (
                 currentPrefix == null ||
@@ -264,12 +321,14 @@ class MotorDiscoveryService : Service() {
                     snapshot.allLocalSubnets.any { activeIp.startsWith("$it.") }
                 )
 
-            // Fast path: if already connected via WebSocket on an active local subnet, skip HTTP polling & state churn
+            // Fast path: if already connected via WebSocket on an active local subnet, release MulticastLock & skip polling
             if (!forceFullScan &&
                 activeIpOnLocalSubnet &&
                 !activeIp.isNullOrBlank() &&
                 repository.isWebSocketConnectedTo(activeIp)
             ) {
+                stopMdnsCollector()
+                offlineMissCount = 0
                 isModuleReachable = true
                 lastVerifiedIp = activeIp
                 lastVerifiedPort = activePort
@@ -289,16 +348,16 @@ class MotorDiscoveryService : Service() {
                 continue
             }
 
-            // Fallback path: if already reachable via HTTP on this subnet, gently check health every 15s
+            // Fallback path: if already reachable via HTTP on any active local subnet, gently check health every 15s
             if (isModuleReachable &&
                 !forceFullScan &&
                 !activeIp.isNullOrBlank() &&
-                (currentPrefix == null || activeIp.startsWith("$currentPrefix."))
+                activeIpOnLocalSubnet
             ) {
                 val health = repository.verifyModuleStatus(activeIp, activePort, timeoutMs = 1100, isBackgroundPoll = true)
                 if (health is MotorCommandResult.Success) {
-                    val activeSerial = repository.getSelectedMotorOnce()?.serialNumber?.takeIf { it.isNotBlank() }
-                        ?: settings?.deviceSerial.orEmpty()
+                    stopMdnsCollector()
+                    offlineMissCount = 0
                     if (activeSerial.trim().length >= 6 && !repository.isWebSocketConnectedTo(activeIp)) {
                         repository.connectWebSocket(ip = activeIp, serialNumber = activeSerial.trim())
                     }
@@ -324,7 +383,14 @@ class MotorDiscoveryService : Service() {
                 }
             }
 
-            // Discovery Cycle: 1) mDNS -> 2) ARP Table -> 3) Saved IP -> 4) Throttled Subnet Sweep
+            // Only hold mDNS MulticastLock during active Hotspot or initial search attempts (release during long idle away from bike)
+            if (snapshot.isHotspotActive || offlineMissCount < 3 || forceFullScan) {
+                startMdnsCollectorIfNeeded()
+            } else {
+                stopMdnsCollector()
+            }
+
+            // Discovery Cycle: 1) UDP -> 2) mDNS -> 3) ARP Table -> 4) Saved IP -> 5) Hotspot/Forced Subnet Sweep
             val found = executeDiscoveryCycle(
                 snapshot = snapshot,
                 savedActiveIp = settings?.activeIp.orEmpty(),
@@ -333,7 +399,14 @@ class MotorDiscoveryService : Service() {
                 forceSubnetSweep = forceFullScan || prefixChanged
             )
 
-            val waitMs = if (found) ONLINE_HEALTH_INTERVAL_MS else OFFLINE_RETRY_INTERVAL_MS
+            if (found) {
+                offlineMissCount = 0
+                stopMdnsCollector()
+            } else {
+                offlineMissCount = (offlineMissCount + 1).coerceAtMost(10)
+            }
+
+            val waitMs = if (found) ONLINE_HEALTH_INTERVAL_MS else computeOfflineBackoffMs(offlineMissCount)
             waitUntilNextCycle(waitMs)
         }
     }
@@ -370,23 +443,23 @@ class MotorDiscoveryService : Service() {
             }
         }
 
-        // Phase 2: Instant mDNS candidates from live NsdManager stream + quick one-shot check
+        // Phase 2: Instant mDNS candidates from live NsdManager stream (avoid spawning duplicate one-shot listeners while stream is active)
         val mdnsQueue = mutableListOf<DiscoveredHost>()
         while (true) {
             val next = mdnsCandidates.tryReceive().getOrNull() ?: break
             mdnsQueue.add(next)
         }
-        if (mdnsQueue.isEmpty()) {
+        if (mdnsQueue.isEmpty() && mdnsCollectorJob?.isActive != true && (snapshot.isHotspotActive || forceSubnetSweep)) {
             repository.discoverMdnsModule(timeoutMs = 700L)?.let { mdnsQueue.add(it) }
         }
         for (candidate in mdnsQueue.distinctBy { it.ip }) {
             if (udpCandidates.any { it.ip == candidate.ip }) continue
-            if (verifyAndPersistCandidate(candidate.ip, candidate.port, "Otomatis")) {
+            if (verifyAndPersistCandidate(candidate.ip, candidate.port, "Otomatis", requireIdentityPrecheck = true)) {
                 return true
             }
         }
 
-        // Phase 2: ARP / Neighbor table scan (Espressif MACs sorted first!)
+        // Phase 3: ARP / Neighbor table scan (Espressif MACs sorted first!)
         updateState(
             isRunning = true,
             phase = DiscoveryPhase.SCANNING_ARP,
@@ -398,12 +471,12 @@ class MotorDiscoveryService : Service() {
 
         for (candidateIp in arpCandidates) {
             val open = repository.probeSingleHost(candidateIp, port, timeoutMs = 400)
-            if (open != null && verifyAndPersistCandidate(candidateIp, port, "Jaringan Lokal")) {
+            if (open != null && verifyAndPersistCandidate(candidateIp, port, "Jaringan Lokal", requireIdentityPrecheck = true)) {
                 return true
             }
         }
 
-        // Phase 3: Check saved last-connected / active IP if it belongs to a live local subnet
+        // Phase 4: Check saved last-connected / active IP if it belongs to a live local subnet
         val liveSubnets = buildList {
             snapshot.subnetPrefix?.let { add(it) }
             addAll(snapshot.allLocalSubnets)
@@ -421,17 +494,24 @@ class MotorDiscoveryService : Service() {
 
         for (candidateIp in savedCandidates) {
             val open = repository.probeSingleHost(candidateIp, port, timeoutMs = 450)
-            if (open != null && verifyAndPersistCandidate(candidateIp, port, "Koneksi Tersimpan")) {
+            if (open != null && verifyAndPersistCandidate(candidateIp, port, "Koneksi Tersimpan", requireIdentityPrecheck = !snapshot.isHotspotActive)) {
                 return true
             }
         }
 
-        // Phase 4: Throttled local /24 subnet sweep fallback (for Android 11+ devices restricting ARP)
+        // Phase 5: Throttled /24 subnet sweep ONLY on Hotspot or explicit/prefix-changed trigger
+        // (Avoids spamming 254-IP port-80 scans every 20s on home/office WiFi while away from the motorcycle)
         val now = System.currentTimeMillis()
-        val canSweepSubnet = forceSubnetSweep || (now - lastSubnetSweepAtMs >= SUBNET_SWEEP_COOLDOWN_MS)
-        if (canSweepSubnet && liveSubnets.isNotEmpty()) {
+        val allowBackgroundSweep = forceSubnetSweep ||
+            (snapshot.isHotspotActive && (now - lastSubnetSweepAtMs >= SUBNET_SWEEP_COOLDOWN_MS))
+        if (allowBackgroundSweep && liveSubnets.isNotEmpty()) {
             lastSubnetSweepAtMs = now
-            for (prefix in liveSubnets) {
+            val sweepSubnets = if (snapshot.isHotspotActive && !snapshot.subnetPrefix.isNullOrBlank()) {
+                listOf(snapshot.subnetPrefix)
+            } else {
+                liveSubnets
+            }
+            for (prefix in sweepSubnets) {
                 updateState(
                     isRunning = true,
                     phase = DiscoveryPhase.SCANNING_SUBNET,
@@ -449,7 +529,7 @@ class MotorDiscoveryService : Service() {
                     ).collect { progress ->
                         for (host in progress.discoveredHosts) {
                             if (!tested.add(host.ip)) continue
-                            if (verifyAndPersistCandidate(host.ip, host.port, "Pindai Jaringan")) {
+                            if (verifyAndPersistCandidate(host.ip, host.port, "Pindai Jaringan", requireIdentityPrecheck = true)) {
                                 matched = true
                                 throw ModuleFoundStopScanException()
                             }
@@ -473,7 +553,8 @@ class MotorDiscoveryService : Service() {
     private suspend fun verifyAndPersistCandidate(
         ip: String,
         port: Int,
-        method: String
+        method: String,
+        requireIdentityPrecheck: Boolean = false
     ): Boolean {
         val currentSettings = repository.getSettingsOnce()
         val activeSerial = repository.getSelectedMotorOnce()?.serialNumber?.takeIf { it.isNotBlank() }
@@ -484,6 +565,12 @@ class MotorDiscoveryService : Service() {
                 phase = DiscoveryPhase.MONITORING_MDNS,
                 statusText = "Atur Kode Perangkat agar bisa tersambung"
             )
+            return false
+        }
+
+        // Security: never send the secret Device Serial to an unverified third-party LAN port-80 server
+        // (routers, printers, CCTV, NAS). Verify Bikora/Sarama identity via secret-free /setup/info first.
+        if (requireIdentityPrecheck && !repository.isGenuineSmartKeyModule(ip, port, timeoutMs = 650)) {
             return false
         }
 
@@ -508,7 +595,7 @@ class MotorDiscoveryService : Service() {
         }
 
         val ipChanged = currentSettings.activeIp != ip || currentSettings.activePort != port
-        if (ipChanged) {
+        if (ipChanged && currentSettings.autoIpMode) {
             repository.updateActiveIpAndPort(ip, port)
         }
         repository.connectWebSocket(
@@ -565,10 +652,14 @@ class MotorDiscoveryService : Service() {
         isStartPendingOrRunning.set(false)
         val app = application as WifiMotorApp
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            runCatching { app.repository.updateBackgroundDiscoveryEnabled(false) }
+            withTimeoutOrNull(1200L) {
+                runCatching { app.repository.updateBackgroundDiscoveryEnabled(false) }
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                stopSelf()
+            }
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     private fun buildNotification(contentText: String): Notification {
@@ -621,7 +712,7 @@ class MotorDiscoveryService : Service() {
             runCatching { cm?.unregisterNetworkCallback(cb) }
         }
         networkCallback = null
-        mdnsCollectorJob?.cancel()
+        stopMdnsCollector()
         discoveryLoopJob?.cancel()
         mdnsCandidates.close()
         wakeSignal.close()
@@ -646,9 +737,16 @@ class MotorDiscoveryService : Service() {
         const val ACTION_STOP = "com.example.action.STOP_MOTOR_DISCOVERY"
 
         private const val ONLINE_HEALTH_INTERVAL_MS = 15_000L
-        private const val OFFLINE_RETRY_INTERVAL_MS = 6_000L
-        private const val OFFLINE_WAIT_MS = 8_000L
-        private const val SUBNET_SWEEP_COOLDOWN_MS = 20_000L
+        private const val OFFLINE_WAIT_MS = 15_000L
+        private const val SERIAL_UNCONFIGURED_WAIT_MS = 30_000L
+        private const val SUBNET_SWEEP_COOLDOWN_MS = 300_000L
+
+        internal fun computeOfflineBackoffMs(consecutiveMisses: Int): Long = when {
+            consecutiveMisses <= 1 -> 6_000L
+            consecutiveMisses == 2 -> 15_000L
+            consecutiveMisses == 3 -> 30_000L
+            else -> 60_000L
+        }
 
         private val isStartPendingOrRunning = AtomicBoolean(false)
         private val _state = MutableStateFlow(DiscoveryServiceState())
@@ -664,6 +762,8 @@ class MotorDiscoveryService : Service() {
             }
             runCatching {
                 ContextCompat.startForegroundService(context, intent)
+            }.onFailure {
+                isStartPendingOrRunning.set(false)
             }
         }
 
@@ -674,22 +774,21 @@ class MotorDiscoveryService : Service() {
             }
             runCatching {
                 ContextCompat.startForegroundService(context, intent)
+            }.onFailure {
+                isStartPendingOrRunning.set(false)
             }
         }
 
         fun stop(context: Context) {
             val wasActiveOrPending = isStartPendingOrRunning.getAndSet(false) || isRunning
             if (!wasActiveOrPending) return
-            val intent = Intent(context, MotorDiscoveryService::class.java)
-            if (!isRunning) {
-                runCatching { context.stopService(intent) }
-            } else {
-                intent.action = ACTION_STOP
-                runCatching {
-                    context.startService(intent)
-                }.onFailure {
-                    runCatching { context.stopService(Intent(context, MotorDiscoveryService::class.java)) }
-                }
+            val intent = Intent(context, MotorDiscoveryService::class.java).apply {
+                action = ACTION_STOP
+            }
+            runCatching {
+                context.startService(intent)
+            }.onFailure {
+                runCatching { context.stopService(Intent(context, MotorDiscoveryService::class.java)) }
             }
         }
     }

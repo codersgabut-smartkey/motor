@@ -48,6 +48,7 @@ internal fun WifiMotorViewModel.syncExternalCommandEvent(
         if (!parsed.ignitionOn) {
             engineStartedInCycle = false
             if (!warmUpAutoShutdownInFlight) {
+                warmUpEndElapsedMs = 0L
                 warmUpJob?.cancel()
                 warmUpJob = null
             }
@@ -164,14 +165,6 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             val motorName = motor?.name ?: "Bikora SmartKey"
             val parsed = event.parsedStatus
 
-            if (parsed?.triggerAlertVibration == true) {
-                repository.triggerVibrationAlertNotification(
-                    settings = currentSettings,
-                    motorName = motorName,
-                    ipAddress = event.ip
-                )
-            }
-
             if (parsed != null && !parsed.triggerAlertVibration) {
                 if (!parsed.ignitionOn) {
                     engineStartedInCycle = false
@@ -203,14 +196,17 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             }
 
             val shouldStopWarmUp = parsed != null &&
-                !parsed.triggerAlertVibration &&
-                !parsed.ignitionOn &&
+                (parsed.triggerAlertVibration || !parsed.ignitionOn) &&
                 inFlightIgnitionSeq == 0L &&
                 !warmUpAutoShutdownInFlight &&
                 prevStateBeforePush.warmUpTimer.isRunning
             if (shouldStopWarmUp) {
+                warmUpEndElapsedMs = 0L
                 warmUpJob?.cancel()
                 warmUpJob = null
+            }
+            if (parsed != null && parsed.triggerAlertVibration) {
+                engineStartedInCycle = false
             }
 
             val incomingClicks = event.smartClicks
@@ -248,7 +244,12 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 )
                 val withStatus = when {
                     parsed != null && parsed.triggerAlertVibration -> base.copy(
-                        alarmVibrationAlert = "Peringatan Mode Aman: Kunci kontak fisik terdeteksi diputar saat Mode Aman aktif!",
+                        ignitionOn = false,
+                        lockModeAman = true,
+                        engineStartedInCycle = false,
+                        warmUpTimer = WarmUpTimerState(),
+                        pendingVoiceShutdownConfirmation = null,
+                        alarmVibrationAlert = "Peringatan Mode Aman: Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif!",
                         connectionState = ConnectionBannerState.Online(
                             message = "PERINGATAN MODE AMAN",
                             latencyMs = stableLatency
@@ -419,9 +420,12 @@ internal fun WifiMotorViewModel.ensureWebSocketConnected(ip: String? = null) {
         val settings = repository.getSettingsOnce()
         val motor = repository.getSelectedMotorOnce()
         val targetIp = ip ?: if (settings.autoIpMode) settings.activeIp else motor?.ipAddress ?: settings.activeIp
-        val targetSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
+        val targetSerial = (motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial).trim()
         val wsPort = uiState.value.espHandshakeConfig?.wsPort ?: MotorWebSocketClient.DEFAULT_WS_PORT
-        if (NetworkValidator.isPrivateLanIp(targetIp) && !repository.isWebSocketConnectedTo(targetIp, wsPort)) {
+        if (targetSerial.length >= 6 &&
+            NetworkValidator.isPrivateLanIp(targetIp) &&
+            !repository.isWebSocketConnectedTo(targetIp, wsPort)
+        ) {
             repository.connectWebSocket(ip = targetIp, wsPort = wsPort, serialNumber = targetSerial)
         }
     }
@@ -441,7 +445,8 @@ internal suspend fun WifiMotorViewModel.probeAndConnectFirstCandidate(
     probeTimeoutMs: Int,
     bannerPrefix: String,
     connectWebSocket: Boolean,
-    isBackgroundPoll: Boolean = false
+    isBackgroundPoll: Boolean = false,
+    trustedIps: Set<String> = emptySet()
 ): MotorCommandResult.Success? {
     for ((candidateIp, candidatePort) in candidates) {
         val host = repository.probeSingleHost(
@@ -451,6 +456,12 @@ internal suspend fun WifiMotorViewModel.probeAndConnectFirstCandidate(
             isLastConnected = candidateIp == settings.lastConnectedIp
         )
         if (host != null) {
+            // Security: never send the secret Device Serial to an unverified LAN port-80 host
+            if (candidateIp !in trustedIps &&
+                !repository.isGenuineSmartKeyModule(candidateIp, candidatePort, timeoutMs = 600)
+            ) {
+                continue
+            }
             val statusResult = probeStatusFlexible(candidateIp, candidatePort, isBackgroundPoll = isBackgroundPoll)
             if (statusResult is MotorCommandResult.Success) {
                 if (candidateIp != settings.activeIp || candidatePort != settings.activePort) {
@@ -507,6 +518,15 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
         } else {
             allCandidates
         }
+        val savedTrustedIps = if (snapshot.isHotspotActive) {
+            listOfNotNull(
+                settings.lastConnectedIp.takeIf { it.isNotBlank() },
+                settings.activeIp.takeIf { it.isNotBlank() },
+                motor?.ipAddress?.takeIf { it.isNotBlank() }
+            ).toSet()
+        } else {
+            emptySet()
+        }
 
         transientState.update {
             it.copy(
@@ -523,7 +543,8 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                 settings = settings,
                 probeTimeoutMs = 450,
                 bannerPrefix = "Terhubung ke perangkat",
-                connectWebSocket = false
+                connectWebSocket = false,
+                trustedIps = savedTrustedIps
             )
         } else {
             null
@@ -547,7 +568,8 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                         settings = settings,
                         probeTimeoutMs = 500,
                         bannerPrefix = "Terhubung otomatis",
-                        connectWebSocket = true
+                        connectWebSocket = true,
+                        trustedIps = udpHosts.map { it.ip }.toSet()
                     )
                     if (udpRes != null) {
                         discoveredMatched = true
@@ -573,7 +595,8 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                         settings = settings,
                         probeTimeoutMs = 500,
                         bannerPrefix = "Terhubung otomatis",
-                        connectWebSocket = true
+                        connectWebSocket = true,
+                        trustedIps = emptySet()
                     )
                     if (mdnsRes != null) {
                         discoveredMatched = true
@@ -713,6 +736,18 @@ internal fun WifiMotorViewModel.performPollStatusSilently() {
         return
     }
     viewModelScope.launch {
+        val preSnapshot = refreshLocalNetworkNow()
+        if (!local.isModuleConnected && !preSnapshot.isHotspotActive) {
+            val preSettings = repository.getSettingsOnce()
+            val preMotor = repository.getSelectedMotorOnce()
+            val targetIp = preMotor?.ipAddress?.takeIf { it.isNotBlank() } ?: preSettings.activeIp
+            val targetPort = preMotor?.port ?: preSettings.activePort
+            if (!NetworkValidator.isPrivateLanIp(targetIp) ||
+                !repository.isGenuineSmartKeyModule(targetIp, targetPort, timeoutMs = 600)
+            ) {
+                return@launch
+            }
+        }
         val result = repository.executeAction(
             action = MotorAction.STATUS,
             triggerHaptic = false,
@@ -839,7 +874,9 @@ internal fun WifiMotorViewModel.performOnNetworkAvailabilityChanged(available: B
         val settings = repository.getSettingsOnce()
         if (available) {
             if (settings.autoReconnectEnabled) {
-                if (!transientState.value.isWebSocketConnected) {
+                if (!transientState.value.isWebSocketConnected &&
+                    (snapshot.isHotspotActive || transientState.value.isModuleConnected)
+                ) {
                     if (!repository.retryWebSocketNow(resetBackoff = true) && transientState.value.isModuleConnected) {
                         ensureWebSocketConnected()
                     }
@@ -1008,18 +1045,31 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
                 )
             }
 
-            // Coba sambungkan ulang WebSocket langsung ke target terakhir terlebih dahulu
-            repository.retryWebSocketNow(resetBackoff = false)
+            // Coba sambungkan ulang WebSocket langsung ke target terakhir hanya saat Hotspot aktif
+            // (di WiFi publik/kantor, verifikasi /setup/info terlebih dahulu agar Serial tidak terkirim ke host lain)
+            if (snapshot.isHotspotActive) {
+                repository.retryWebSocketNow(resetBackoff = false)
+            }
 
             val motor = repository.getSelectedMotorOnce()
             val candidates = buildReconnectCandidates(settings, snapshot, motor)
+            val savedTrustedIps = if (snapshot.isHotspotActive) {
+                listOfNotNull(
+                    settings.lastConnectedIp.takeIf { it.isNotBlank() },
+                    settings.activeIp.takeIf { it.isNotBlank() },
+                    motor?.ipAddress?.takeIf { it.isNotBlank() }
+                ).toSet()
+            } else {
+                emptySet()
+            }
             var reconnected = probeAndConnectFirstCandidate(
                 candidates = candidates,
                 settings = settings,
                 probeTimeoutMs = 500,
                 bannerPrefix = "Tersambung kembali otomatis",
                 connectWebSocket = true,
-                isBackgroundPoll = true
+                isBackgroundPoll = true,
+                trustedIps = savedTrustedIps
             ) != null
             if (!reconnected) {
                 val udpHosts = repository.discoverUdpModules(
@@ -1034,7 +1084,8 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
                         probeTimeoutMs = 500,
                         bannerPrefix = "Tersambung kembali otomatis",
                         connectWebSocket = true,
-                        isBackgroundPoll = true
+                        isBackgroundPoll = true,
+                        trustedIps = udpHosts.map { it.ip }.toSet()
                     ) != null
                 }
             }
@@ -1047,14 +1098,18 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
                         probeTimeoutMs = 500,
                         bannerPrefix = "Tersambung kembali otomatis",
                         connectWebSocket = true,
-                        isBackgroundPoll = true
+                        isBackgroundPoll = true,
+                        trustedIps = emptySet()
                     ) != null
                 }
             }
-            if (!reconnected && (attempt == 2 || attempt % 4 == 0)) {
+            // Security & battery: only perform a /24 port-80 sweep when phone Hotspot is active,
+            // and verify Bikora/Sarama identity via secret-free /setup/info before ever sending Serial.
+            if (!reconnected && snapshot.isHotspotActive && (attempt == 2 || attempt % 4 == 0)) {
                 val hotspotPrefix = snapshot.subnetPrefix
                 if (!hotspotPrefix.isNullOrBlank()) {
                     var sweepFound = false
+                    val testedHosts = mutableSetOf<String>()
                     repository.scanSubnet(
                         subnetPrefix = hotspotPrefix,
                         port = motor?.port ?: settings.activePort,
@@ -1064,6 +1119,9 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
                     ).collect { progress ->
                         if (!sweepFound) {
                             for (host in progress.discoveredHosts) {
+                                val hostKey = "${host.ip}:${host.port}"
+                                if (!testedHosts.add(hostKey)) continue
+                                if (!repository.isGenuineSmartKeyModule(host.ip, host.port, timeoutMs = 600)) continue
                                 val cmdResult = repository.executeAction(
                                     action = MotorAction.STATUS,
                                     triggerHaptic = false,

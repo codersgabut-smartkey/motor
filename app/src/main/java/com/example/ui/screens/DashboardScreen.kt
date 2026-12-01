@@ -136,27 +136,67 @@ fun DashboardScreen(
         }
     }
 
-    if (uiState.gloveModeActive) {
-        GloveCockpitView(
-            uiState = uiState,
-            onToggleIgnition = onToggleIgnition,
-            onStarterPressDown = onStarterPressDown,
-            onStarterRelease = onStarterRelease,
-            onExecuteAction = onExecuteAction,
-            onQuickReconnect = onQuickReconnect,
-            onRefreshStatus = {
-                onRefreshNetwork()
-                onExecuteAction(MotorAction.STATUS)
-            },
-            onLaunchVoiceCommand = onLaunchVoiceCommand,
-            onExitGloveMode = onExitGloveMode,
-            modifier = modifier
-        )
-        return
-    }
-
     val context = LocalContext.current
     val activeMotor = uiState.selectedMotor
+    var showSleepDialog by remember { mutableStateOf(false) }
+
+    if (uiState.gloveModeActive) {
+        Box(modifier = modifier.fillMaxSize()) {
+            GloveCockpitView(
+                uiState = uiState,
+                onToggleIgnition = onToggleIgnition,
+                onStarterPressDown = onStarterPressDown,
+                onStarterRelease = onStarterRelease,
+                onExecuteAction = onExecuteAction,
+                onQuickReconnect = onQuickReconnect,
+                onRefreshStatus = {
+                    onRefreshNetwork()
+                    onExecuteAction(MotorAction.STATUS)
+                },
+                onLaunchVoiceCommand = onLaunchVoiceCommand,
+                onExitGloveMode = onExitGloveMode,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (uiState.lowBatteryAlertMessage != null ||
+                uiState.walkAwayAlertMessage != null ||
+                uiState.alarmVibrationAlert != null
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (uiState.alarmVibrationAlert != null) {
+                        VibrationAlertBanner(
+                            message = uiState.alarmVibrationAlert,
+                            onLockAman = {
+                                onDismissAlarmAlert()
+                                onExecuteAction(MotorAction.MODE_AMAN)
+                            },
+                            onDismiss = onDismissAlarmAlert
+                        )
+                    }
+                    if (uiState.walkAwayAlertMessage != null) {
+                        WalkAwayAlertBanner(
+                            message = uiState.walkAwayAlertMessage,
+                            onDismiss = onDismissWalkAwayAlert
+                        )
+                    }
+                    if (uiState.lowBatteryAlertMessage != null) {
+                        LowBatterySafeguardBanner(
+                            message = uiState.lowBatteryAlertMessage,
+                            onOpenSeat = { onExecuteAction(MotorAction.SEAT) },
+                            onDismiss = onDismissLowBatteryAlert,
+                            hasSeat = activeMotor?.hasSeatActuator ?: true
+                        )
+                    }
+                }
+            }
+        }
+    } else {
     val targetIp = if (uiState.settings.autoIpMode) {
         uiState.settings.activeIp
     } else {
@@ -164,7 +204,6 @@ fun DashboardScreen(
     }
     val targetPort = activeMotor?.port ?: uiState.settings.activePort
     val formattedIp = if (targetPort == 80) targetIp else "$targetIp:$targetPort"
-    var showSleepDialog by remember { mutableStateOf(false) }
     var showMotorPickerSheet by remember { mutableStateOf(false) }
     var showWarmUpSheet by remember { mutableStateOf(false) }
     var showParkingSheet by remember { mutableStateOf(false) }
@@ -779,6 +818,7 @@ fun DashboardScreen(
             onClearParkingSpot = onClearParkingSpot,
             onDismiss = { showParkingSheet = false }
         )
+    }
     }
 
     if (showSleepDialog || uiState.pendingVoiceSleepConfirmation) {

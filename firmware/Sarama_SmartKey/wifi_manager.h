@@ -23,6 +23,8 @@ void startSetupApService() {
   stopUdpDiscoveryService();
   setupApSsid = buildSetupApSsid();
   inSetupApMode = true;
+  setupApIdleClosed = false;
+  wifiModemSleepActive = false;
   setupApStartedMs = now;
   wifiWasConnected = false;
   hotspotEverConnected = false;
@@ -30,6 +32,8 @@ void startSetupApService() {
   wifiDisconnectBeepDone = false;
   disconnectStartedMs = 0;
   failSafeTriggered = false;
+  rfAuthorizedStart = false;
+  autoStartReady = false;
   hotspotCountdownWarnActive = false;
   hotspotWarnPulse = false;
   lastConnectedActivityMs = now;
@@ -48,8 +52,15 @@ void startSetupApService() {
   Serial.print(F("[SETUP AP] Aktif -> SSID: "));
   Serial.print(setupApSsid);
   Serial.print(F(" | Sandi: "));
-  Serial.print(apPass);
-  Serial.print(usesSerialPass ? F(" (Serial Unit)") : F(" (Default)"));
+  if (usesSerialPass) {
+    char maskedPass[16];
+    formatMaskedSerialHint(maskedPass, sizeof(maskedPass));
+    Serial.print(maskedPass);
+    Serial.print(F(" (Serial Unit — lihat stiker)"));
+  } else {
+    Serial.print(apPass);
+    Serial.print(F(" (Default)"));
+  }
   Serial.println(F(" | IP: 192.168.4.1"));
 }
 
@@ -80,6 +91,7 @@ void applyProvisionedWifiCredentials(const String& ssid, const String& pass) {
   flushConfigNow();
 
   inSetupApMode = false;
+  setupApIdleClosed = false;
   WiFi.softAPdisconnect(true);
   delay(50);
   startWifiServices();
@@ -93,6 +105,8 @@ void startWifiServices() {
     return;
   }
   inSetupApMode = false;
+  setupApIdleClosed = false;
+  wifiModemSleepActive = false;
   unsigned long now = millis();
   WiFi.forceSleepWake();
   delay(10);
@@ -194,23 +208,44 @@ void handleUdpDiscovery() {
 
 void updateWifiStation(unsigned long now) {
   if (inSetupApMode) {
-    if (WiFi.softAPgetStationNum() == 0 &&
-        elapsedSince(now, lastConnectedActivityMs) >= SETUP_AP_IDLE_TIMEOUT_MS) {
+    bool engineBusy = kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE;
+    if (WiFi.softAPgetStationNum() > 0 || engineBusy) {
+      lastConnectedActivityMs = now;
+      return;
+    }
+    if (elapsedSince(now, lastConnectedActivityMs) >= SETUP_AP_IDLE_TIMEOUT_MS) {
       Serial.println(F("[SETUP AP] Idle 10 menit tanpa perangkat — menutup Setup AP demi keamanan."));
       inSetupApMode = false;
       WiFi.softAPdisconnect(true);
       delay(40);
       if (cfg.wifiProvisioned && strlen(activeWifiSsid()) > 0) {
         startWifiServices();
-      } else {
+      } else if (cfg.rfNormal != 0) {
         enterPowerSaveSleep();
+      } else {
+        // Modul belum diprovisioning & belum ada remote RF: matikan radio sepenuhnya dan kunci STA loop agar aki tidak terkuras
+        setupApIdleClosed = true;
+        wifiModemSleepActive = false;
+        WiFi.mode(WIFI_OFF);
+        WiFi.forceSleepBegin();
+        delay(1);
       }
     }
     return;
   }
+
+  // Jangan pernah membangunkan radio WiFi dengan SSID kosong bila Setup AP sudah ditutup atau modul belum diprovisioning
+  if (setupApIdleClosed || !cfg.wifiProvisioned || strlen(activeWifiSsid()) == 0) {
+    return;
+  }
+
   bool connected = (WiFi.status() == WL_CONNECTED);
 
   if (connected) {
+    if (wifiModemSleepActive) {
+      WiFi.setSleepMode(WIFI_NONE_SLEEP);
+      wifiModemSleepActive = false;
+    }
     lastConnectedActivityMs    = now;
     disconnectStartedMs        = 0;
     failSafeTriggered          = false;
@@ -232,14 +267,7 @@ void updateWifiStation(unsigned long now) {
       startUdpDiscoveryService();
       autoRssiInit = false;
       autoDeadbandTicks = 0;
-      if (cfg.autoStartOn && cfg.modeAman && autoStartLockedAway) {
-        autoStartLockedAway = false;
-        cfg.modeAman = false;
-        alarmTriggered = false;
-        alarmHornPulse = false;
-        saveConfig();
-      }
-      if (cfg.autoStartOn && !cfg.modeAman && !kontakOn) {
+      if (cfg.autoStartOn && !kontakOn && (!cfg.modeAman || autoStartLockedAway)) {
         autoStartReady = true;
         nearCount = 0;
         awayCount = 0;
@@ -257,6 +285,7 @@ void updateWifiStation(unsigned long now) {
     wifiWasConnected    = false;
     disconnectStartedMs = now;
     wifiConnectBeepDone = false;
+    autoStartReady      = false;
     autoRssiInit        = false;
     nearCount           = 0;
     awayCount           = 0;
@@ -306,23 +335,25 @@ void updateWifiStation(unsigned long now) {
   }
 
   // Failsafe 10 detik putus hotspot -> matikan motor & aktifkan Mode Aman
-  // (Jika motor dihidupkan menggunakan Remote Fisik RF / Kunci Fisik, jangan matikan mesin saat tanpa Hotspot HP)
+  // (Jika motor dihidupkan menggunakan Remote Fisik RF / Kunci Fisik, tandai failsafe selesai agar saat mesin dimatikan nanti tidak langsung terkunci retroaktif)
   if (hotspotEverConnected &&
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
-      !rfAuthorizedStart &&
-      !physicalKeyOwnsKontak &&
       lostMs >= HOTSPOT_LOSS_TIMEOUT_MS) {
-    bool wasEngineOrKontakActive = kontakOn || dsPhase != DS_IDLE || starterOn || starterPreDelayActive;
-    bool shouldAutoRearmOnReturn = cfg.autoStartOn && !cfg.modeAman;
-    failSafeTriggered = true;
-    hotspotCountdownWarnActive = false;
-    hotspotWarnPulse = false;
-    if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
-      setRelay(PIN_RELAY_BEEP, false);
+    if (rfAuthorizedStart || physicalKeyOwnsKontak) {
+      failSafeTriggered = true;
+    } else {
+      bool wasEngineOrKontakActive = kontakOn || dsPhase != DS_IDLE || starterOn || starterPreDelayActive;
+      bool shouldAutoRearmOnReturn = cfg.autoStartOn && !cfg.modeAman;
+      failSafeTriggered = true;
+      hotspotCountdownWarnActive = false;
+      hotspotWarnPulse = false;
+      if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
+        setRelay(PIN_RELAY_BEEP, false);
+      }
+      applyModeAman(wasEngineOrKontakActive || !cfg.autoStartOn);
+      autoStartLockedAway = shouldAutoRearmOnReturn;
     }
-    applyModeAman(wasEngineOrKontakActive || !cfg.autoStartOn);
-    autoStartLockedAway = shouldAutoRearmOnReturn;
   }
 
   // 24 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing untuk membangunkan WiFi) -> otomatis kunci Mode Aman & masuk Mode Hemat Aki
@@ -333,7 +364,25 @@ void updateWifiStation(unsigned long now) {
     return;
   }
 
-  if (elapsedSince(now, lastWifiAttemptMs) >= WIFI_RECONNECT_MS) {
+  // Backoff progresif & WIFI_MODEM_SLEEP saat motor parkir lama tanpa Hotspot HP (menghemat aki motor jangka panjang)
+  unsigned long idleDisconnectedMs = elapsedSince(now, lastConnectedActivityMs);
+  unsigned long reconnectIntervalMs = WIFI_RECONNECT_MS;
+  if (!kontakOn) {
+    if (idleDisconnectedMs >= WIFI_BACKOFF_SLOW_AFTER_MS) {
+      reconnectIntervalMs = WIFI_RECONNECT_SLOW_MS;
+    } else if (idleDisconnectedMs >= WIFI_BACKOFF_MED_AFTER_MS) {
+      reconnectIntervalMs = WIFI_RECONNECT_MED_MS;
+    }
+    if (idleDisconnectedMs >= WIFI_BACKOFF_MED_AFTER_MS && !wifiModemSleepActive) {
+      WiFi.setSleepMode(WIFI_MODEM_SLEEP);
+      wifiModemSleepActive = true;
+    }
+  } else if (wifiModemSleepActive) {
+    WiFi.setSleepMode(WIFI_NONE_SLEEP);
+    wifiModemSleepActive = false;
+  }
+
+  if (elapsedSince(now, lastWifiAttemptMs) >= reconnectIntervalMs) {
     lastWifiAttemptMs = now;
     WiFi.disconnect(false);
     delay(40);
@@ -343,7 +392,8 @@ void updateWifiStation(unsigned long now) {
 }
 
 void updateAutoStartRssi(unsigned long now) {
-  if (!cfg.autoStartOn || cfg.modeAman || sleepModeActive) return;
+  if (!cfg.autoStartOn || sleepModeActive) return;
+  if (cfg.modeAman && !autoStartLockedAway) return;
   if (elapsedSince(now, lastAutoCheckMs) < AUTO_START_CHECK_MS) return;
   lastAutoCheckMs = now;
 
@@ -370,7 +420,7 @@ void updateAutoStartRssi(unsigned long now) {
     if (smoothRssi >= cfg.rssiThreshold) {
       awayCount = 0;
       autoDeadbandTicks = 0;
-      if (!kontakOn && dsPhase == DS_IDLE && autoStartReady) {
+      if (!kontakOn && !alarmTriggered && dsPhase == DS_IDLE && autoStartReady) {
         nearCount++;
         if (nearCount >= 2) {
           nearCount = 0;

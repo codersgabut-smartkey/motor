@@ -154,17 +154,37 @@ object EspHandshakeParser {
         )
     )
 
-    fun detectAndParse(rawPayload: String): EspHandshakeConfig? {
+    /**
+     * Strict JSON-only handshake parser for live HTTP/WebSocket module responses.
+     * Never falls back to arbitrary HTML link or plain-text scraping so generic routers,
+     * printers, or plain "OK" responses cannot spoof a SmartKey module or wipe capabilities.
+     */
+    fun detectAndParseJson(rawPayload: String): EspHandshakeConfig? {
         val trimmed = rawPayload.trim()
         if (trimmed.isEmpty()) return null
 
         val hasExplicitSignalMarker = trimmed.contains("handshake", ignoreCase = true) ||
             trimmed.contains("ESP_HANDSHAKE", ignoreCase = true)
 
-        val jsonCandidate = extractJsonObjectCandidate(trimmed)
-        if (jsonCandidate != null) {
-            val rootObj = runCatching { SimpleJsonParser.parse(jsonCandidate) as? Map<*, *> }.getOrNull()
-            if (rootObj != null) {
+        val jsonCandidate = extractJsonObjectCandidate(trimmed) ?: return null
+        val rootObj = runCatching { SimpleJsonParser.parse(jsonCandidate) as? Map<*, *> }.getOrNull()
+            ?: return null
+        return parseHandshakeFromJsonObject(rootObj, jsonCandidate, hasExplicitSignalMarker)
+    }
+
+    fun detectAndParse(rawPayload: String): EspHandshakeConfig? {
+        val trimmed = rawPayload.trim()
+        if (trimmed.isEmpty()) return null
+        detectAndParseJson(trimmed)?.let { return it }
+        // FALLBACK: Parse raw Arduino C++ sketch code, HTML links/routes, or plain command lists!
+        return parseFromArduinoSketchOrHtml(trimmed)
+    }
+
+    private fun parseHandshakeFromJsonObject(
+        rootObj: Map<*, *>,
+        jsonCandidate: String,
+        hasExplicitSignalMarker: Boolean
+    ): EspHandshakeConfig? {
                 val signalStr = rootObj.stringValue("signal", "type", "event", "status", "mode")?.lowercase()
                 val handshakeBool = rootObj.boolValue("handshake")
                 val hasHandshakeSignal = handshakeBool == true ||
@@ -295,11 +315,7 @@ object EspHandshakeParser {
                         syncedAtMs = System.currentTimeMillis()
                     )
                 }
-            }
-        }
-
-        // FALLBACK: Parse raw Arduino C++ sketch code, HTML links/routes, or plain command lists!
-        return parseFromArduinoSketchOrHtml(trimmed)
+        return null
     }
 
     fun parseFromArduinoSketchOrHtml(raw: String): EspHandshakeConfig? {

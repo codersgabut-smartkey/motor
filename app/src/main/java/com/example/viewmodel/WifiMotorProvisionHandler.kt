@@ -133,12 +133,16 @@ internal fun WifiMotorViewModel.performProvisionModuleHotspot(
         }
         val targetIp = current.detectedApInfo?.apIp?.takeIf { it.isNotBlank() }
             ?: WifiMotorRepository.DEFAULT_SETUP_AP_IP
+        val authSerial = current.detectedApInfo?.deviceSerial?.trim()
+            ?.takeIf { it.length >= 6 }
+            ?: cleanSerial
         val result = repository.provisionModuleWifi(
             ip = targetIp,
             port = 80,
             serialNumber = cleanSerial,
             ssid = cleanSsid,
-            password = cleanPass
+            password = cleanPass,
+            authSerial = authSerial
         )
         when (result) {
             is ProvisionResult.Success -> {

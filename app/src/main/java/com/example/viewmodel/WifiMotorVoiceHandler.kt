@@ -16,19 +16,41 @@ internal fun WifiMotorViewModel.performConfirmPendingVoiceShutdown() {
         it.copy(pendingVoiceShutdownConfirmation = null)
     }
     if (pending.cancelWarmUp && transientState.value.warmUpTimer.isRunning) {
+        warmUpEndElapsedMs = 0L
         warmUpJob?.cancel()
         warmUpJob = null
         transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
     }
     voiceActionJob?.cancel()
     voiceActionJob = viewModelScope.launch {
+        var allSucceeded = true
         pending.actions.forEachIndexed { index, action ->
-            executeAction(action)
+            val ok = executeActionAndAwaitResult(action)
+            if (!ok) allSucceeded = false
             if (index < pending.actions.lastIndex) {
                 delay(350L)
             }
         }
+        transientState.update {
+            it.copy(
+                pendingTtsAnnouncement = if (allSucceeded) {
+                    "Baik, mesin motor dimatikan."
+                } else {
+                    "Maaf, gagal mematikan mesin motor. Periksa koneksi perangkat."
+                }
+            )
+        }
     }
+}
+
+private suspend fun WifiMotorViewModel.executeActionAndAwaitResult(action: MotorAction): Boolean {
+    val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+    performExecuteAction(action) { succeeded ->
+        if (!deferred.isCompleted) {
+            deferred.complete(succeeded)
+        }
+    }
+    return deferred.await()
 }
 
 /**
@@ -46,9 +68,6 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
         when (SmartOfflineVoiceEngine.parseVoiceConfirmationResponse(cleaned)) {
             true -> {
                 confirmPendingVoiceShutdown()
-                transientState.update {
-                    it.copy(pendingTtsAnnouncement = "Baik, mesin motor dimatikan.")
-                }
                 return
             }
             false -> {
@@ -83,9 +102,6 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
     }
 
     val snapshot = uiState.value
-    val isHotspotConnected = snapshot.isModuleConnected ||
-        snapshot.isWebSocketConnected ||
-        snapshot.localNetwork.isHotspotActive
 
     if (!snapshot.settings.smartOfflineVoiceEnabled) {
         val matched = SmartOfflineVoiceEngine.interpretClassic(
@@ -114,8 +130,7 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                 }
                 return
             }
-            if (!isHotspotConnected &&
-                snapshot.settings.voiceShutdownConfirmEnabled &&
+            if (snapshot.settings.voiceShutdownConfirmEnabled &&
                 snapshot.ignitionOn &&
                 (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN)
             ) {
@@ -158,19 +173,26 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                 return
             }
             if (action == MotorAction.IGNITION_OFF && snapshot.warmUpTimer.isRunning) {
-                stopWarmUpAndKillEngine()
-            } else {
-                executeAction(action)
+                warmUpEndElapsedMs = 0L
+                warmUpJob?.cancel()
+                warmUpJob = null
+                transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
             }
-            transientState.update {
-                it.copy(
-                    pendingVoiceShutdownConfirmation = if (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN) {
-                        null
-                    } else {
-                        it.pendingVoiceShutdownConfirmation
-                    },
-                    pendingTtsAnnouncement = reply
-                )
+            if (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN) {
+                transientState.update { it.copy(pendingVoiceShutdownConfirmation = null) }
+            }
+            voiceActionJob?.cancel()
+            voiceActionJob = viewModelScope.launch {
+                val ok = executeActionAndAwaitResult(action)
+                transientState.update {
+                    it.copy(
+                        pendingTtsAnnouncement = if (ok) {
+                            reply
+                        } else {
+                            "Maaf, perintah ${action.label.lowercase()} gagal dijalankan. Periksa koneksi motor."
+                        }
+                    )
+                }
             }
         } else {
             voiceErrorCount += 1
@@ -231,8 +253,7 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
     val requestsSleep = decision.actions.contains(MotorAction.SLEEP)
     val nonSleepActions = decision.actions.filterNot { it == MotorAction.SLEEP }
     val includesShutdownAction = nonSleepActions.any { it == MotorAction.IGNITION_OFF || it == MotorAction.MODE_AMAN }
-    val requiresShutdownConfirm = !isHotspotConnected &&
-        snapshot.settings.voiceShutdownConfirmEnabled &&
+    val requiresShutdownConfirm = snapshot.settings.voiceShutdownConfirmEnabled &&
         snapshot.ignitionOn &&
         includesShutdownAction
 
@@ -256,7 +277,13 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
         !requestsSleep &&
         immediateActions.contains(MotorAction.STATUS)
 
-    val finalReply = when {
+    val defersTtsUntilHardwareFinish = !requestsSleep &&
+        pendingShutdownConfirmation == null &&
+        !includesLiveStatusReport &&
+        decision.warmUpMinutes == null &&
+        (immediateActions.isNotEmpty() || decision.cancelWarmUp)
+
+    val immediateTtsReply = when {
         requestsSleep -> "Konfirmasi di layar dibutuhkan untuk mengaktifkan Mode Hemat Daya."
         pendingShutdownConfirmation != null -> {
             if (shutdownActions.contains(MotorAction.MODE_AMAN)) {
@@ -265,7 +292,7 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                 "Kontak motor sedang menyala. Yakin ingin mematikan mesin? Ucapkan ya atau batal."
             }
         }
-        includesLiveStatusReport -> null
+        includesLiveStatusReport || decision.warmUpMinutes != null || defersTtsUntilHardwareFinish -> null
         else -> decision.reply
     }
 
@@ -277,7 +304,7 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                 includesShutdownAction -> null
                 else -> it.pendingVoiceShutdownConfirmation
             },
-            pendingTtsAnnouncement = finalReply ?: it.pendingTtsAnnouncement
+            pendingTtsAnnouncement = immediateTtsReply ?: it.pendingTtsAnnouncement
         )
     }
 
@@ -291,7 +318,22 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
     voiceActionJob?.cancel()
     when {
         decision.cancelWarmUp && pendingShutdownConfirmation == null -> {
-            stopWarmUpAndKillEngine()
+            warmUpEndElapsedMs = 0L
+            warmUpJob?.cancel()
+            warmUpJob = null
+            transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
+            voiceActionJob = viewModelScope.launch {
+                val ok = executeActionAndAwaitResult(MotorAction.IGNITION_OFF)
+                transientState.update {
+                    it.copy(
+                        pendingTtsAnnouncement = if (ok) {
+                            decision.reply
+                        } else {
+                            "Maaf, gagal mematikan pemanasan mesin. Periksa koneksi perangkat."
+                        }
+                    )
+                }
+            }
         }
         decision.warmUpMinutes != null -> {
             emitCommandFeedback(
@@ -310,7 +352,7 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                             isError = false
                         )
                     }
-                    executeAction(action)
+                    executeActionAndAwaitResult(action)
                     if (index < preStatusActions.lastIndex) {
                         delay(350L)
                     }
@@ -336,6 +378,7 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
         }
         immediateActions.isNotEmpty() -> {
             voiceActionJob = viewModelScope.launch {
+                var allSucceeded = true
                 immediateActions.forEachIndexed { index, action ->
                     if (action == MotorAction.DIRECT_START) {
                         emitCommandFeedback(
@@ -343,9 +386,21 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                             isError = false
                         )
                     }
-                    executeAction(action)
+                    val ok = executeActionAndAwaitResult(action)
+                    if (!ok) allSucceeded = false
                     if (index < immediateActions.lastIndex) {
                         delay(350L)
+                    }
+                }
+                if (defersTtsUntilHardwareFinish) {
+                    transientState.update {
+                        it.copy(
+                            pendingTtsAnnouncement = if (allSucceeded) {
+                                decision.reply
+                            } else {
+                                "Maaf, perintah gagal dijalankan. Periksa koneksi perangkat motor."
+                            }
+                        )
                     }
                 }
             }
@@ -484,6 +539,7 @@ private fun WifiMotorViewModel.buildVoiceContextFromUiState(
         autoReconnectEnabled = snapshot.settings.autoReconnectEnabled,
         walkAwayAlertEnabled = snapshot.settings.walkAwayAlertEnabled,
         alarmNotificationEnabled = snapshot.settings.alarmNotificationEnabled,
+        vibrationSensorEnabled = snapshot.settings.vibrationSensorEnabled,
         customDynamicSwitches = snapshot.espHandshakeConfig?.extraCustomSwitches.orEmpty(),
         engineStartedInCycle = engineStartedInCycle,
         moduleRssi = snapshot.moduleRssi,
@@ -511,7 +567,8 @@ private suspend fun WifiMotorViewModel.buildFreshVoiceContextSnapshot(
     val effectiveSettings = settings.copy(
         deviceSerial = effectiveSerial,
         autoStartEnabled = local.optimisticAutoStart ?: settings.autoStartEnabled,
-        silenceMode = local.optimisticSilenceMode ?: settings.silenceMode
+        silenceMode = local.optimisticSilenceMode ?: settings.silenceMode,
+        vibrationSensorEnabled = local.optimisticVibrationSensor ?: settings.vibrationSensorEnabled
     )
     val rawHandshake = motor?.lastHandshakeJson.orEmpty()
     val baseHandshake = resolveCachedHandshake(rawHandshake)
@@ -556,6 +613,7 @@ private suspend fun WifiMotorViewModel.buildFreshVoiceContextSnapshot(
         autoReconnectEnabled = effectiveSettings.autoReconnectEnabled,
         walkAwayAlertEnabled = effectiveSettings.walkAwayAlertEnabled,
         alarmNotificationEnabled = effectiveSettings.alarmNotificationEnabled,
+        vibrationSensorEnabled = effectiveSettings.vibrationSensorEnabled,
         customDynamicSwitches = mergedHandshake?.extraCustomSwitches.orEmpty(),
         engineStartedInCycle = engineStartedInCycle,
         moduleRssi = local.moduleRssi,
@@ -595,7 +653,9 @@ private fun WifiMotorViewModel.executeVoiceAppAction(appAction: VoiceAppAction) 
         VoiceAppAction.CAPTURE_PARKING,
         VoiceAppAction.WALK_AWAY_ON,
         VoiceAppAction.ALARM_NOTIF_ON -> {
-            transientState.update { it.copy(pendingVoiceAppAction = appAction) }
+            transientState.update { current ->
+                current.copy(pendingVoiceAppActions = current.pendingVoiceAppActions + appAction)
+            }
         }
     }
 }

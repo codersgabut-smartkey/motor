@@ -113,7 +113,7 @@ fun PatternLockPad(
     val shakeOffset = remember { Animatable(0f) }
 
     LaunchedEffect(resetNonce) {
-        if (resetNonce > 0) {
+        if (resetNonce > 0 && feedbackState != PatternPadFeedback.ERROR) {
             selectedNodes = emptyList()
             currentFinger = null
             isDragging = false
@@ -122,6 +122,8 @@ fun PatternLockPad(
 
     LaunchedEffect(feedbackState, resetNonce) {
         if (feedbackState == PatternPadFeedback.ERROR) {
+            currentFinger = null
+            isDragging = false
             val offsets = listOf(-16f, 16f, -10f, 10f, -5f, 5f, 0f)
             offsets.forEach { target ->
                 shakeOffset.animateTo(target, animationSpec = tween(durationMillis = 36))

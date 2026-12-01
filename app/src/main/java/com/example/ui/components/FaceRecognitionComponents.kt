@@ -121,7 +121,6 @@ fun FaceLiveScannerRing(
     var scanState by remember { mutableStateOf(FaceScanUiState.SCANNING) }
     val matchedOnce = remember { AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -151,14 +150,18 @@ fun FaceLiveScannerRing(
     )
 
     DisposableEffect(lifecycleOwner, context, hideCameraPreview, requireEyesOpen) {
+        val isDisposed = AtomicBoolean(false)
+        val analyzerExecutor = Executors.newSingleThreadExecutor()
         val lastAnalyzeMs = AtomicLong(0L)
         var consecutiveMatches = 0
         var consecutiveMismatches = 0
         val livenessTracker = com.example.network.FaceLivenessTracker()
         var boundProvider: ProcessCameraProvider? = null
+        var boundAnalysis: ImageAnalysis? = null
         val faceDetector = runCatching { FaceRecognitionEngine.createDetector() }.getOrNull()
         if (faceDetector == null) {
             mainHandler.post {
+                if (isDisposed.get()) return@post
                 scanState = FaceScanUiState.CAMERA_UNAVAILABLE
                 latestOnStatus(
                     FaceScanUiState.CAMERA_UNAVAILABLE,
@@ -166,6 +169,7 @@ fun FaceLiveScannerRing(
                 )
             }
             return@DisposableEffect onDispose {
+                isDisposed.set(true)
                 runCatching { analyzerExecutor.shutdown() }
             }
         }
@@ -173,6 +177,7 @@ fun FaceLiveScannerRing(
         val cameraProviderFuture = runCatching { ProcessCameraProvider.getInstance(context) }.getOrNull()
         if (cameraProviderFuture == null) {
             mainHandler.post {
+                if (isDisposed.get()) return@post
                 scanState = FaceScanUiState.CAMERA_UNAVAILABLE
                 latestOnStatus(
                     FaceScanUiState.CAMERA_UNAVAILABLE,
@@ -180,13 +185,21 @@ fun FaceLiveScannerRing(
                 )
             }
             return@DisposableEffect onDispose {
-                runCatching { faceDetector.close() }
+                isDisposed.set(true)
+                val scheduled = runCatching {
+                    analyzerExecutor.execute { runCatching { faceDetector.close() } }
+                }.isSuccess
+                if (!scheduled) runCatching { faceDetector.close() }
                 runCatching { analyzerExecutor.shutdown() }
             }
         }
         cameraProviderFuture.addListener({
             try {
                 val provider = cameraProviderFuture.get()
+                if (isDisposed.get()) {
+                    runCatching { provider.unbindAll() }
+                    return@addListener
+                }
                 boundProvider = provider
                 val preview = if (!hideCameraPreview) {
                     Preview.Builder().build().also {
@@ -197,12 +210,14 @@ fun FaceLiveScannerRing(
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
+                boundAnalysis = analysis
 
                 analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
                     try {
-                        if (matchedOnce.get()) return@setAnalyzer
+                        if (isDisposed.get() || matchedOnce.get()) return@setAnalyzer
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastAnalyzeMs.get() < 150L) return@setAnalyzer
+                        val throttleMs = if (requireEyesOpen && !livenessTracker.isLivenessConfirmed) 90L else 150L
+                        if (now - lastAnalyzeMs.get() < throttleMs) return@setAnalyzer
                         lastAnalyzeMs.set(now)
 
                         val bmp = imageProxy.toBitmap()
@@ -214,6 +229,7 @@ fun FaceLiveScannerRing(
                             detector = faceDetector
                         )
                         bmp.recycle()
+                        if (isDisposed.get()) return@setAnalyzer
 
                         if (requireEyesOpen) {
                             livenessTracker.observeFrame(
@@ -233,6 +249,7 @@ fun FaceLiveScannerRing(
                                     val livenessOk = !requireEyesOpen || livenessTracker.isLivenessConfirmed
                                     if (consecutiveMatches >= 2 && livenessOk && matchedOnce.compareAndSet(false, true)) {
                                         mainHandler.post {
+                                            if (isDisposed.get()) return@post
                                             scanState = FaceScanUiState.RECOGNIZED
                                             HapticHelper.vibrateTick(context, strong = false)
                                             latestOnStatus(FaceScanUiState.RECOGNIZED, "Wajah dikenali")
@@ -240,6 +257,7 @@ fun FaceLiveScannerRing(
                                         }
                                     } else if (consecutiveMatches >= 2 && !livenessOk) {
                                         mainHandler.post {
+                                            if (isDisposed.get()) return@post
                                             scanState = FaceScanUiState.SCANNING
                                             latestOnStatus(
                                                 FaceScanUiState.SCANNING,
@@ -252,6 +270,7 @@ fun FaceLiveScannerRing(
                                     consecutiveMismatches++
                                     if (consecutiveMismatches >= 6) {
                                         mainHandler.post {
+                                            if (isDisposed.get()) return@post
                                             scanState = FaceScanUiState.UNRECOGNIZED
                                             latestOnStatus(
                                                 FaceScanUiState.UNRECOGNIZED,
@@ -263,17 +282,17 @@ fun FaceLiveScannerRing(
                             }
                             FaceFrameStatus.EYES_CLOSED -> {
                                 // Do not reset consecutiveMatches while user blinks for liveness confirmation
+                                val msg = if (consecutiveMatches >= 1) "Buka mata kembali" else "Buka mata"
                                 mainHandler.post {
+                                    if (isDisposed.get()) return@post
                                     scanState = FaceScanUiState.SCANNING
-                                    latestOnStatus(
-                                        FaceScanUiState.SCANNING,
-                                        if (consecutiveMatches >= 1) "Buka mata kembali" else "Buka mata"
-                                    )
+                                    latestOnStatus(FaceScanUiState.SCANNING, msg)
                                 }
                             }
                             FaceFrameStatus.TOO_DARK -> {
                                 consecutiveMatches = 0
                                 mainHandler.post {
+                                    if (isDisposed.get()) return@post
                                     scanState = FaceScanUiState.SCANNING
                                     latestOnStatus(FaceScanUiState.SCANNING, "Terlalu gelap")
                                 }
@@ -281,6 +300,7 @@ fun FaceLiveScannerRing(
                             FaceFrameStatus.TOO_FAR -> {
                                 consecutiveMatches = 0
                                 mainHandler.post {
+                                    if (isDisposed.get()) return@post
                                     scanState = FaceScanUiState.SCANNING
                                     latestOnStatus(FaceScanUiState.SCANNING, "Dekatkan wajah")
                                 }
@@ -289,6 +309,7 @@ fun FaceLiveScannerRing(
                                 consecutiveMatches = 0
                                 livenessTracker.reset()
                                 mainHandler.post {
+                                    if (isDisposed.get()) return@post
                                     scanState = FaceScanUiState.CAMERA_UNAVAILABLE
                                     latestOnStatus(
                                         FaceScanUiState.CAMERA_UNAVAILABLE,
@@ -299,8 +320,9 @@ fun FaceLiveScannerRing(
                             else -> {
                                 consecutiveMatches = 0
                                 livenessTracker.reset()
-                                if (scanState != FaceScanUiState.SCANNING) {
-                                    mainHandler.post {
+                                mainHandler.post {
+                                    if (isDisposed.get()) return@post
+                                    if (scanState != FaceScanUiState.SCANNING) {
                                         scanState = FaceScanUiState.SCANNING
                                         latestOnStatus(FaceScanUiState.SCANNING, "Pindai wajah")
                                     }
@@ -314,6 +336,11 @@ fun FaceLiveScannerRing(
                     }
                 }
 
+                if (isDisposed.get()) {
+                    runCatching { analysis.clearAnalyzer() }
+                    runCatching { provider.unbindAll() }
+                    return@addListener
+                }
                 provider.unbindAll()
                 val selector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
                     CameraSelector.DEFAULT_FRONT_CAMERA
@@ -326,19 +353,29 @@ fun FaceLiveScannerRing(
                     provider.bindToLifecycle(lifecycleOwner, selector, analysis)
                 }
             } catch (_: Throwable) {
-                mainHandler.post {
-                    scanState = FaceScanUiState.CAMERA_UNAVAILABLE
-                    latestOnStatus(
-                        FaceScanUiState.CAMERA_UNAVAILABLE,
-                        "Kamera tidak tersedia"
-                    )
+                if (!isDisposed.get()) {
+                    mainHandler.post {
+                        if (isDisposed.get()) return@post
+                        scanState = FaceScanUiState.CAMERA_UNAVAILABLE
+                        latestOnStatus(
+                            FaceScanUiState.CAMERA_UNAVAILABLE,
+                            "Kamera tidak tersedia"
+                        )
+                    }
                 }
             }
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
+            isDisposed.set(true)
+            runCatching { boundAnalysis?.clearAnalyzer() }
             runCatching { boundProvider?.unbindAll() }
-            runCatching { faceDetector.close() }
+            val closeScheduled = runCatching {
+                analyzerExecutor.execute { runCatching { faceDetector.close() } }
+            }.isSuccess
+            if (!closeScheduled) {
+                runCatching { faceDetector.close() }
+            }
             runCatching { analyzerExecutor.shutdown() }
         }
     }
@@ -502,7 +539,6 @@ fun FaceEnrollmentDialog(
                     }
                 } else {
                     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-                    val analyzerExecutor = remember(restartNonce) { Executors.newSingleThreadExecutor() }
                     val previewView = remember {
                         PreviewView(context).apply {
                             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -511,15 +547,20 @@ fun FaceEnrollmentDialog(
                     }
 
                     DisposableEffect(lifecycleOwner, cameraGranted, restartNonce) {
+                        val isDisposed = AtomicBoolean(false)
+                        val analyzerExecutor = Executors.newSingleThreadExecutor()
                         val samples = mutableListOf<FloatArray>()
                         val lastSampleMs = AtomicLong(0L)
                         var boundProvider: ProcessCameraProvider? = null
+                        var boundAnalysis: ImageAnalysis? = null
                         val enrollDetector = runCatching { FaceRecognitionEngine.createDetector() }.getOrNull()
                         if (enrollDetector == null) {
                             mainHandler.post {
+                                if (isDisposed.get()) return@post
                                 statusText = "Layanan Face ID tidak siap di perangkat ini. Pastikan Google Play Services aktif."
                             }
                             return@DisposableEffect onDispose {
+                                isDisposed.set(true)
                                 runCatching { analyzerExecutor.shutdown() }
                             }
                         }
@@ -527,16 +568,25 @@ fun FaceEnrollmentDialog(
                         val future = runCatching { ProcessCameraProvider.getInstance(context) }.getOrNull()
                         if (future == null) {
                             mainHandler.post {
+                                if (isDisposed.get()) return@post
                                 statusText = "Kamera depan tidak dapat dibuka di perangkat ini."
                             }
                             return@DisposableEffect onDispose {
-                                runCatching { enrollDetector.close() }
+                                isDisposed.set(true)
+                                val scheduled = runCatching {
+                                    analyzerExecutor.execute { runCatching { enrollDetector.close() } }
+                                }.isSuccess
+                                if (!scheduled) runCatching { enrollDetector.close() }
                                 runCatching { analyzerExecutor.shutdown() }
                             }
                         }
                         future.addListener({
                             try {
                                 val provider = future.get()
+                                if (isDisposed.get()) {
+                                    runCatching { provider.unbindAll() }
+                                    return@addListener
+                                }
                                 boundProvider = provider
                                 val preview = Preview.Builder().build().also {
                                     it.surfaceProvider = previewView.surfaceProvider
@@ -545,10 +595,11 @@ fun FaceEnrollmentDialog(
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                                     .build()
+                                boundAnalysis = analysis
 
                                 analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
                                     try {
-                                        if (samples.size >= FaceRecognitionEngine.ENROLL_TARGET_SAMPLES) return@setAnalyzer
+                                        if (isDisposed.get() || samples.size >= FaceRecognitionEngine.ENROLL_TARGET_SAMPLES) return@setAnalyzer
                                         val now = SystemClock.elapsedRealtime()
                                         if (now - lastSampleMs.get() < 300L) return@setAnalyzer
 
@@ -561,6 +612,7 @@ fun FaceEnrollmentDialog(
                                             detector = enrollDetector
                                         )
                                         bmp.recycle()
+                                        if (isDisposed.get()) return@setAnalyzer
 
                                         when (result.status) {
                                             FaceFrameStatus.EXTRACTED -> {
@@ -572,6 +624,7 @@ fun FaceEnrollmentDialog(
                                                     FaceRecognitionEngine.serializeTemplates(samples.toList())
                                                 } else null
                                                 mainHandler.post {
+                                                    if (isDisposed.get()) return@post
                                                     capturedCount = countNow
                                                     HapticHelper.vibrateTick(context, strong = false)
                                                     if (finishedStr != null) {
@@ -583,20 +636,27 @@ fun FaceEnrollmentDialog(
                                                 }
                                             }
                                             FaceFrameStatus.EYES_CLOSED -> mainHandler.post {
+                                                if (isDisposed.get()) return@post
                                                 statusText = "Buka kedua mata Anda saat mendaftar wajah"
                                             }
                                             FaceFrameStatus.TOO_DARK -> mainHandler.post {
+                                                if (isDisposed.get()) return@post
                                                 statusText = "Cahaya terlalu redup, cari tempat lebih terang"
                                             }
                                             FaceFrameStatus.TOO_FAR -> mainHandler.post {
+                                                if (isDisposed.get()) return@post
                                                 statusText = "Dekatkan wajah sedikit ke kamera depan"
                                             }
                                             FaceFrameStatus.MODEL_UNAVAILABLE -> mainHandler.post {
+                                                if (isDisposed.get()) return@post
                                                 statusText = "Menyiapkan modul Face ID lewat Google Play Services... pastikan internet aktif sebentar"
                                             }
-                                            else -> mainHandler.post {
-                                                if (samples.isEmpty()) {
-                                                    statusText = "Posisikan wajah di tengah lingkaran kamera"
+                                            else -> {
+                                                val isSamplesEmpty = samples.isEmpty()
+                                                mainHandler.post {
+                                                    if (!isDisposed.get() && isSamplesEmpty) {
+                                                        statusText = "Posisikan wajah di tengah lingkaran kamera"
+                                                    }
                                                 }
                                             }
                                         }
@@ -607,6 +667,11 @@ fun FaceEnrollmentDialog(
                                     }
                                 }
 
+                                if (isDisposed.get()) {
+                                    runCatching { analysis.clearAnalyzer() }
+                                    runCatching { provider.unbindAll() }
+                                    return@addListener
+                                }
                                 provider.unbindAll()
                                 val selector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
                                     CameraSelector.DEFAULT_FRONT_CAMERA
@@ -615,15 +680,25 @@ fun FaceEnrollmentDialog(
                                 }
                                 provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
                             } catch (_: Throwable) {
-                                mainHandler.post {
-                                    statusText = "Kamera depan tidak dapat dibuka di perangkat ini."
+                                if (!isDisposed.get()) {
+                                    mainHandler.post {
+                                        if (isDisposed.get()) return@post
+                                        statusText = "Kamera depan tidak dapat dibuka di perangkat ini."
+                                    }
                                 }
                             }
                         }, ContextCompat.getMainExecutor(context))
 
                         onDispose {
+                            isDisposed.set(true)
+                            runCatching { boundAnalysis?.clearAnalyzer() }
                             runCatching { boundProvider?.unbindAll() }
-                            runCatching { enrollDetector.close() }
+                            val closeScheduled = runCatching {
+                                analyzerExecutor.execute { runCatching { enrollDetector.close() } }
+                            }.isSuccess
+                            if (!closeScheduled) {
+                                runCatching { enrollDetector.close() }
+                            }
                             runCatching { analyzerExecutor.shutdown() }
                         }
                     }

@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -49,6 +51,7 @@ class WifiMotorViewModel(
     internal var disconnectVerifyJob: Job? = null
     internal var concurrentWifiVerifyJob: Job? = null
     internal var rfRefreshJob: Job? = null
+    private var starterRestartHoldJob: Job? = null
     @Volatile internal var rfStateGeneration = 0L
     @Volatile internal var activeCommandCount = 0
     @Volatile internal var lastWsStatusPushAtMs = 0L
@@ -96,13 +99,22 @@ class WifiMotorViewModel(
     @Volatile internal var engineStartedInCycle = false
     @Volatile internal var directStartInFlight = false
     @Volatile internal var warmUpAutoShutdownInFlight = false
+    @Volatile internal var warmUpEndElapsedMs: Long = 0L
     @Volatile private var lastBackgroundedAtElapsedMs = 0L
+    @Volatile private var hasShownKeystoreRecoveryNotice = false
+
+    @Volatile private var suppressNextBackgroundLock = false
+
+    fun suppressNextBackgroundLock() {
+        suppressNextBackgroundLock = true
+    }
 
     internal fun resolveCachedHandshake(rawHandshake: String): EspHandshakeConfig? {
         handshakeCache?.takeIf { it.rawJson == rawHandshake }?.let { return it.parsed }
         val parsed = when {
             rawHandshake == "NONE" -> null
-            rawHandshake.isNotBlank() -> EspHandshakeParser.detectAndParse(rawHandshake)
+            rawHandshake.isNotBlank() -> EspHandshakeParser.detectAndParseJson(rawHandshake)
+                ?: EspHandshakeParser.defaultEsp8266RemotConfig
             else -> EspHandshakeParser.defaultEsp8266RemotConfig
         }
         synchronized(handshakeCacheLock) {
@@ -206,7 +218,7 @@ class WifiMotorViewModel(
             espHandshakeConfig = mergedHandshake,
             isSyncingHandshake = local.isSyncingHandshake,
             handshakeStatusNote = local.handshakeStatusNote,
-            pendingVoiceAppAction = local.pendingVoiceAppAction,
+            pendingVoiceAppActions = local.pendingVoiceAppActions,
             commandFeedback = local.commandFeedback,
             connectionToast = local.connectionToast,
             backgroundDiscoveryState = discoveryState
@@ -222,7 +234,41 @@ class WifiMotorViewModel(
     init {
         viewModelScope.launch {
             repository.ensureDefaultMotorsSeeded()
+            val savedSettings = repository.getSettingsOnce()
+            val nowWallMs = System.currentTimeMillis()
+            if (savedSettings.lockoutUntilWallMs > nowWallMs) {
+                val remainingMs = (savedSettings.lockoutUntilWallMs - nowWallMs)
+                    .coerceIn(0L, LOCKOUT_DURATION_MS)
+                transientState.update {
+                    it.copy(
+                        lockFailedAttempts = 0,
+                        lockoutUntilElapsedMs = SystemClock.elapsedRealtime() + remainingMs
+                    )
+                }
+            } else if (savedSettings.lockFailedAttempts > 0) {
+                val clampedAttempts = savedSettings.lockFailedAttempts.coerceIn(0, MAX_LOCK_ATTEMPTS - 1)
+                transientState.update { it.copy(lockFailedAttempts = clampedAttempts) }
+                if (savedSettings.lockoutUntilWallMs > 0L) {
+                    repository.updateAppLockoutState(clampedAttempts, 0L)
+                }
+            } else if (savedSettings.lockoutUntilWallMs > 0L) {
+                repository.updateAppLockoutState(0, 0L)
+            }
             refreshLocalNetworkNow()
+        }
+        viewModelScope.launch {
+            repository.settingsFlow
+                .map { it.keystoreRecoveryNeeded }
+                .distinctUntilChanged()
+                .collect { recoveryNeeded ->
+                    if (recoveryNeeded && !hasShownKeystoreRecoveryNotice) {
+                        hasShownKeystoreRecoveryNotice = true
+                        emitCommandFeedback(
+                            message = "Keamanan sistem perangkat berubah — silakan masukkan ulang Kode Perangkat atau daftarkan ulang Wajah.",
+                            isError = true
+                        )
+                    }
+                }
         }
         viewModelScope.launch {
             startBatterySafeguardLoop()
@@ -380,8 +426,10 @@ class WifiMotorViewModel(
                 if (it.isWebSocketReconnecting) it.copy(isWebSocketReconnecting = false) else it
             }
         }
+        val effectiveShouldLock = shouldLockApp && !suppressNextBackgroundLock
+        suppressNextBackgroundLock = false
         val settings = uiState.value.settings
-        if (shouldLockApp && settings.requireAppPin && settings.hasAnyAppLockCredential) {
+        if (effectiveShouldLock && settings.requireAppPin && settings.hasAnyAppLockCredential) {
             if (settings.autoLockDelay == AutoLockDelay.IMMEDIATE) {
                 lastBackgroundedAtElapsedMs = 0L
                 lockAppIfProtected()
@@ -394,6 +442,7 @@ class WifiMotorViewModel(
     }
 
     fun onAppForegrounded() {
+        suppressNextBackgroundLock = false
         val bgAt = lastBackgroundedAtElapsedMs
         lastBackgroundedAtElapsedMs = 0L
         if (bgAt <= 0L) return
@@ -571,10 +620,13 @@ class WifiMotorViewModel(
         }
 
         // When Kontak is ON: check if user is doing quick 3x tap to shut down & lock
+        val engineRunning = engineStartedInCycle || current.engineStartedInCycle
         if (tapGap <= 600L && current.smartClickCount in 1..2) {
             val nextClicks = current.smartClickCount + 1
             registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
             if (nextClicks >= 3) {
+                starterRestartHoldJob?.cancel()
+                starterRestartHoldJob = null
                 emitCommandFeedback(
                     message = "Pola 3x cepat terdeteksi! Mematikan motor & mengunci Mode Aman...",
                     isError = false
@@ -587,16 +639,31 @@ class WifiMotorViewModel(
             registerSmartStarterClick(1, processing = false)
         }
 
+        if (engineRunning) {
+            // Anti-bendix-grind protection: while engine is already running, short taps
+            // (taps 1 & 2 of 3x-tap shutdown) must NOT crank the starter motor.
+            // Holding >= 650ms intentionally cranks for emergency restart (matches firmware).
+            starterRestartHoldJob?.cancel()
+            starterRestartHoldJob = viewModelScope.launch {
+                delay(STARTER_RESTART_HOLD_DELAY_MS)
+                val latest = transientState.value
+                if (!latest.ignitionOn || latest.isStarterPressed || directStartInFlight) return@launch
+                transientState.update { it.copy(isStarterPressed = true) }
+                executeAction(MotorAction.STARTER_PRESS)
+            }
+            return
+        }
+
         transientState.update { it.copy(isStarterPressed = true) }
         executeAction(MotorAction.STARTER_PRESS)
     }
 
     fun onStarterRelease() {
+        starterRestartHoldJob?.cancel()
+        starterRestartHoldJob = null
         if (!transientState.value.isStarterPressed) return
         transientState.update { it.copy(isStarterPressed = false) }
-        if (transientState.value.ignitionOn) {
-            executeAction(MotorAction.STARTER_RELEASE)
-        }
+        executeAction(MotorAction.STARTER_RELEASE)
     }
 
     fun ensureStarterReleasedSafety() {
@@ -632,7 +699,7 @@ class WifiMotorViewModel(
             repository.updateShakeToControlEnabled(enabled)
             emitCommandFeedback(
                 message = if (enabled) {
-                    "Goyang HP diaktifkan: goyang 1x untuk Hidup / Mati motor"
+                    "Goyang HP diaktifkan: goyang 2x cepat untuk Hidup / Mati motor (nonaktif saat Mode Stang)"
                 } else {
                     "Goyang HP dimatikan"
                 },
@@ -654,7 +721,7 @@ class WifiMotorViewModel(
 
     fun onShakeGestureDetected() {
         val state = uiState.value
-        if (!state.settings.shakeToControlEnabled || !state.isPinUnlocked) return
+        if (!state.settings.shakeToControlEnabled || !state.isPinUnlocked || state.gloveModeActive) return
         val current = transientState.value
         if (current.isStarterPressed || directStartInFlight || activeCommandCount > 0) return
 
@@ -820,7 +887,10 @@ class WifiMotorViewModel(
     }
 
     fun consumePendingVoiceAppAction() {
-        transientState.update { it.copy(pendingVoiceAppAction = null) }
+        transientState.update { current ->
+            if (current.pendingVoiceAppActions.isEmpty()) current
+            else current.copy(pendingVoiceAppActions = current.pendingVoiceAppActions.drop(1))
+        }
     }
 
     fun confirmPendingVoiceSleep() {
@@ -906,8 +976,15 @@ class WifiMotorViewModel(
         rfStateGeneration++
         warmUpJob?.cancel()
         warmUpJob = null
+        warmUpEndElapsedMs = 0L
+        starterRestartHoldJob?.cancel()
+        starterRestartHoldJob = null
         disconnectVerifyJob?.cancel()
         disconnectVerifyJob = null
+        concurrentWifiVerifyJob?.cancel()
+        concurrentWifiVerifyJob = null
+        smartClickTimeoutJob?.cancel()
+        smartClickTimeoutJob = null
         engineStartedInCycle = false
         directStartInFlight = false
         hadActiveConnection = false
@@ -918,6 +995,7 @@ class WifiMotorViewModel(
         inFlightRemoteSeq = 0L
         inFlightAutoStartSeq = 0L
         inFlightSilenceSeq = 0L
+        inFlightVibrationSensorSeq = 0L
         if (transientState.value.isModuleConnected) {
             suppressNextDisconnectToast = true
         }
@@ -933,14 +1011,18 @@ class WifiMotorViewModel(
                 lockModeAman = false,
                 engineStartedInCycle = false,
                 isStarterPressed = false,
+                smartClickCount = 0,
+                isSmartProcessing = false,
                 connectionToast = null,
                 warmUpTimer = WarmUpTimerState(),
                 alarmVibrationAlert = null,
                 walkAwayAlertMessage = null,
                 optimisticAutoStart = null,
                 optimisticSilenceMode = null,
+                optimisticVibrationSensor = null,
                 pendingVoiceSleepConfirmation = false,
                 pendingVoiceShutdownConfirmation = null,
+                pendingVoiceAppActions = emptyList(),
                 connectionState = ConnectionBannerState.Idle,
                 scanState = it.scanState.copy(isScanning = false, statusNote = null),
                 rfPairingState = RfPairingUiState(),
@@ -967,8 +1049,11 @@ class WifiMotorViewModel(
         val cleanSerial = motor.serialNumber.trim()
         if (cleanSerial.isNotEmpty() && cleanSerial.length < 6) return
         viewModelScope.launch {
-            repository.saveMotor(motor.copy(serialNumber = cleanSerial), makeActive = makeActive)
-            if (makeActive || motor.isSelected) {
+            val connectionChanged = repository.saveMotor(
+                motor.copy(serialNumber = cleanSerial),
+                makeActive = makeActive
+            )
+            if ((makeActive || motor.isSelected) && connectionChanged) {
                 verifyConnectionWithUpdatedSerial()
             }
         }
@@ -988,12 +1073,43 @@ class WifiMotorViewModel(
     fun saveActiveIpConfig(ip: String, portText: String) {
         val cleanIp = ip.trim()
         val parsedPort = portText.trim().toIntOrNull()
-        if (!NetworkValidator.isValidIpv4(cleanIp)) return
-        if (!NetworkValidator.isPrivateLanIp(cleanIp)) return
-        if (parsedPort == null || !NetworkValidator.isValidPort(parsedPort)) return
+        if (!NetworkValidator.isValidIpv4(cleanIp)) {
+            emitCommandFeedback(
+                message = "Format alamat IP tidak valid (contoh: 192.168.43.10).",
+                isError = true
+            )
+            return
+        }
+        if (!NetworkValidator.isPrivateLanIp(cleanIp)) {
+            emitCommandFeedback(
+                message = "Gunakan alamat IP jaringan lokal (192.168.x.x / 10.x.x.x / 172.16-31.x.x).",
+                isError = true
+            )
+            return
+        }
+        if (parsedPort == null || !NetworkValidator.isValidPort(parsedPort)) {
+            emitCommandFeedback(
+                message = "Port tidak valid (gunakan angka 1–65535, bawaan 80).",
+                isError = true
+            )
+            return
+        }
         viewModelScope.launch {
             repository.updateAutoIpMode(false)
             repository.updateActiveIpAndPort(cleanIp, parsedPort)
+            repository.disconnectWebSocket("IP manual diperbarui")
+            transientState.update {
+                it.copy(
+                    isModuleConnected = false,
+                    isWebSocketConnected = false,
+                    connectionState = ConnectionBannerState.Sending("Menyambungkan ke $cleanIp:$parsedPort...")
+                )
+            }
+            emitCommandFeedback(
+                message = "IP manual $cleanIp:$parsedPort disimpan — menyambungkan...",
+                isError = false
+            )
+            quickReconnect(autoFallbackScan = false)
         }
     }
 
@@ -1031,13 +1147,15 @@ class WifiMotorViewModel(
             }
         }
 
+        if (cleanPin.length == 4) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
         viewModelScope.launch {
             if (cleanSerial.length >= 6) {
                 repository.updateDeviceSerial(cleanSerial)
             }
             if (cleanPin.length == 4) {
                 repository.updateAppPin(cleanPin, requirePinOnLaunch)
-                transientState.update { it.copy(pinUnlockedSession = true) }
             }
             repository.updateSafeHoldButtons(safeHoldEnabled)
             repository.updateAlarmNotificationEnabled(alarmNotifEnabled)
@@ -1082,9 +1200,9 @@ class WifiMotorViewModel(
         val clean1 = pin1.trim()
         val clean2 = pin2.trim()
         if (clean1.isEmpty() && clean2.isEmpty()) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
             viewModelScope.launch {
                 repository.updateAppPin("", false)
-                transientState.update { it.copy(pinUnlockedSession = true) }
             }
             return true
         }
@@ -1093,9 +1211,9 @@ class WifiMotorViewModel(
             if (clean1.length != 4 || clean1.any { !it.isDigit() }) return false
             if (clean1 != clean2) return false
         }
+        transientState.update { it.copy(pinUnlockedSession = true) }
         viewModelScope.launch {
             repository.updateAppPin(clean1, requireOnLaunch)
-            transientState.update { it.copy(pinUnlockedSession = true) }
         }
         return true
     }
@@ -1103,9 +1221,9 @@ class WifiMotorViewModel(
     fun saveAppPattern(pattern: String, requireOnLaunch: Boolean): Boolean {
         val clean = pattern.trim()
         if (clean.isEmpty()) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
             viewModelScope.launch {
                 repository.updateAppPattern("", false)
-                transientState.update { it.copy(pinUnlockedSession = true) }
             }
             return true
         }
@@ -1118,9 +1236,9 @@ class WifiMotorViewModel(
             }
             nodes.joinToString("-")
         }
+        transientState.update { it.copy(pinUnlockedSession = true) }
         viewModelScope.launch {
             repository.updateAppPattern(targetPattern, requireOnLaunch)
-            transientState.update { it.copy(pinUnlockedSession = true) }
         }
         return true
     }
@@ -1133,6 +1251,9 @@ class WifiMotorViewModel(
     fun toggleRequireAppPin(enabled: Boolean) {
         if (uiState.value.settings.requireAppPin == enabled) return
         if (enabled && !uiState.value.settings.hasAnyAppLockCredential) return
+        if (enabled) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
         viewModelScope.launch { repository.updateRequireAppPin(enabled) }
     }
 
@@ -1144,6 +1265,9 @@ class WifiMotorViewModel(
     fun toggleFingerprintUnlock(enabled: Boolean) {
         if (uiState.value.settings.fingerprintUnlockEnabled == enabled) return
         val shouldActivateLock = enabled && uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        if (shouldActivateLock) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
         viewModelScope.launch {
             repository.updateFingerprintUnlock(enabled)
             if (shouldActivateLock) {
@@ -1155,6 +1279,9 @@ class WifiMotorViewModel(
     fun toggleFaceUnlock(enabled: Boolean) {
         if (uiState.value.settings.faceUnlockEnabled == enabled) return
         val shouldActivateLock = enabled && uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        if (shouldActivateLock) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
         viewModelScope.launch {
             repository.updateFaceUnlock(enabled)
             if (shouldActivateLock) {
@@ -1166,6 +1293,9 @@ class WifiMotorViewModel(
     fun saveEnrolledFaceTemplate(templateData: String) {
         if (templateData.isBlank()) return
         val shouldActivateLock = uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        if (shouldActivateLock) {
+            transientState.update { it.copy(pinUnlockedSession = true) }
+        }
         viewModelScope.launch {
             repository.updateFaceTemplate(templateData = templateData, enableFaceUnlock = true)
             if (shouldActivateLock) {
@@ -1226,70 +1356,44 @@ class WifiMotorViewModel(
         }
     }
 
+    private fun isCurrentlyLockedOut(): Boolean {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed < transientState.value.lockoutUntilElapsedMs) return true
+        val persistedLockoutWallMs = uiState.value.settings.lockoutUntilWallMs
+        val nowWall = System.currentTimeMillis()
+        if (persistedLockoutWallMs > nowWall) {
+            val remaining = (persistedLockoutWallMs - nowWall).coerceIn(0L, LOCKOUT_DURATION_MS)
+            transientState.update { it.copy(lockoutUntilElapsedMs = nowElapsed + remaining) }
+            return true
+        }
+        return false
+    }
+
     private fun recordFailedLockAttempt() {
-        val nowMs = SystemClock.elapsedRealtime()
-        transientState.update { state ->
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val nowWallMs = System.currentTimeMillis()
+        val updated = transientState.updateAndGet { state ->
             val nextAttempts = state.lockFailedAttempts + 1
             if (nextAttempts >= MAX_LOCK_ATTEMPTS) {
                 state.copy(
                     lockFailedAttempts = 0,
-                    lockoutUntilElapsedMs = nowMs + LOCKOUT_DURATION_MS
+                    lockoutUntilElapsedMs = nowElapsedMs + LOCKOUT_DURATION_MS
                 )
             } else {
                 state.copy(lockFailedAttempts = nextAttempts)
             }
         }
-    }
-
-    fun verifyAppPin(enteredPin: String): Boolean {
-        val nowMs = SystemClock.elapsedRealtime()
-        if (nowMs < transientState.value.lockoutUntilElapsedMs) return false
-        val storedPin = uiState.value.settings.appPin
-        val valid = com.example.data.LocalCryptoHelper.verifySecret(enteredPin, storedPin)
-        if (valid) {
-            if (!com.example.data.LocalCryptoHelper.isHashedSecret(storedPin)) {
-                val requireOnLaunch = uiState.value.settings.requireAppPin
-                viewModelScope.launch { repository.updateAppPin(enteredPin, requireOnLaunch) }
-            }
-            transientState.update {
-                it.copy(
-                    pinUnlockedSession = true,
-                    lockFailedAttempts = 0,
-                    lockoutUntilElapsedMs = 0L
-                )
-            }
-            quickReconnect(autoFallbackScan = false)
+        val persistedLockoutWallMs = if (updated.lockoutUntilElapsedMs > nowElapsedMs) {
+            nowWallMs + (updated.lockoutUntilElapsedMs - nowElapsedMs)
         } else {
-            recordFailedLockAttempt()
+            0L
         }
-        return valid
+        viewModelScope.launch {
+            repository.updateAppLockoutState(updated.lockFailedAttempts, persistedLockoutWallMs)
+        }
     }
 
-    fun verifyAppPattern(enteredPattern: String): Boolean {
-        val nowMs = SystemClock.elapsedRealtime()
-        if (nowMs < transientState.value.lockoutUntilElapsedMs) return false
-        val expected = uiState.value.settings.appPattern
-        val valid = com.example.data.LocalCryptoHelper.verifySecret(enteredPattern, expected)
-        if (valid) {
-            if (!com.example.data.LocalCryptoHelper.isHashedSecret(expected)) {
-                val requireOnLaunch = uiState.value.settings.requireAppPin
-                viewModelScope.launch { repository.updateAppPattern(enteredPattern, requireOnLaunch) }
-            }
-            transientState.update {
-                it.copy(
-                    pinUnlockedSession = true,
-                    lockFailedAttempts = 0,
-                    lockoutUntilElapsedMs = 0L
-                )
-            }
-            quickReconnect(autoFallbackScan = false)
-        } else {
-            recordFailedLockAttempt()
-        }
-        return valid
-    }
-
-    fun unlockViaBiometric() {
+    private fun markAppUnlocked() {
         transientState.update {
             it.copy(
                 pinUnlockedSession = true,
@@ -1297,7 +1401,141 @@ class WifiMotorViewModel(
                 lockoutUntilElapsedMs = 0L
             )
         }
+        viewModelScope.launch {
+            repository.updateAppLockoutState(0, 0L)
+        }
         quickReconnect(autoFallbackScan = false)
+    }
+
+    fun verifyAppPinAsync(enteredPin: String, onResult: (Boolean) -> Unit) {
+        if (isCurrentlyLockedOut()) {
+            onResult(false)
+            return
+        }
+        val storedPin = uiState.value.settings.appPin
+        val requireOnLaunch = uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            val valid = withContext(Dispatchers.Default) {
+                com.example.data.LocalCryptoHelper.verifySecret(enteredPin, storedPin)
+            }
+            if (valid) {
+                if (!com.example.data.LocalCryptoHelper.isHashedSecret(storedPin)) {
+                    repository.updateAppPin(enteredPin, requireOnLaunch)
+                }
+                markAppUnlocked()
+            } else {
+                recordFailedLockAttempt()
+            }
+            onResult(valid)
+        }
+    }
+
+    fun verifyAppPatternAsync(enteredPattern: String, onResult: (Boolean) -> Unit) {
+        if (isCurrentlyLockedOut()) {
+            onResult(false)
+            return
+        }
+        val expected = uiState.value.settings.appPattern
+        val requireOnLaunch = uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            val valid = withContext(Dispatchers.Default) {
+                com.example.data.LocalCryptoHelper.verifySecret(enteredPattern, expected)
+            }
+            if (valid) {
+                if (!com.example.data.LocalCryptoHelper.isHashedSecret(expected)) {
+                    repository.updateAppPattern(enteredPattern, requireOnLaunch)
+                }
+                markAppUnlocked()
+            } else {
+                recordFailedLockAttempt()
+            }
+            onResult(valid)
+        }
+    }
+
+    fun verifyAppPin(enteredPin: String): Boolean {
+        if (isCurrentlyLockedOut()) return false
+        val storedPin = uiState.value.settings.appPin
+        val valid = com.example.data.LocalCryptoHelper.verifySecret(enteredPin, storedPin)
+        if (valid) {
+            if (!com.example.data.LocalCryptoHelper.isHashedSecret(storedPin)) {
+                val requireOnLaunch = uiState.value.settings.requireAppPin
+                viewModelScope.launch { repository.updateAppPin(enteredPin, requireOnLaunch) }
+            }
+            markAppUnlocked()
+        } else {
+            recordFailedLockAttempt()
+        }
+        return valid
+    }
+
+    fun verifyAppPattern(enteredPattern: String): Boolean {
+        if (isCurrentlyLockedOut()) return false
+        val expected = uiState.value.settings.appPattern
+        val valid = com.example.data.LocalCryptoHelper.verifySecret(enteredPattern, expected)
+        if (valid) {
+            if (!com.example.data.LocalCryptoHelper.isHashedSecret(expected)) {
+                val requireOnLaunch = uiState.value.settings.requireAppPin
+                viewModelScope.launch { repository.updateAppPattern(enteredPattern, requireOnLaunch) }
+            }
+            markAppUnlocked()
+        } else {
+            recordFailedLockAttempt()
+        }
+        return valid
+    }
+
+    fun verifyOwnerPinAsync(enteredPin: String, onResult: (Boolean) -> Unit) {
+        if (isCurrentlyLockedOut()) {
+            onResult(false)
+            return
+        }
+        val storedPin = uiState.value.settings.appPin
+        val requireOnLaunch = uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            val valid = withContext(Dispatchers.Default) {
+                com.example.data.LocalCryptoHelper.verifySecret(enteredPin, storedPin)
+            }
+            if (valid) {
+                if (!com.example.data.LocalCryptoHelper.isHashedSecret(storedPin)) {
+                    repository.updateAppPin(enteredPin, requireOnLaunch)
+                }
+                transientState.update { it.copy(lockFailedAttempts = 0, lockoutUntilElapsedMs = 0L) }
+                repository.updateAppLockoutState(0, 0L)
+            } else {
+                recordFailedLockAttempt()
+            }
+            onResult(valid)
+        }
+    }
+
+    fun verifyOwnerPatternAsync(enteredPattern: String, onResult: (Boolean) -> Unit) {
+        if (isCurrentlyLockedOut()) {
+            onResult(false)
+            return
+        }
+        val expected = uiState.value.settings.appPattern
+        val requireOnLaunch = uiState.value.settings.requireAppPin
+        viewModelScope.launch {
+            val valid = withContext(Dispatchers.Default) {
+                com.example.data.LocalCryptoHelper.verifySecret(enteredPattern, expected)
+            }
+            if (valid) {
+                if (!com.example.data.LocalCryptoHelper.isHashedSecret(expected)) {
+                    repository.updateAppPattern(enteredPattern, requireOnLaunch)
+                }
+                transientState.update { it.copy(lockFailedAttempts = 0, lockoutUntilElapsedMs = 0L) }
+                repository.updateAppLockoutState(0, 0L)
+            } else {
+                recordFailedLockAttempt()
+            }
+            onResult(valid)
+        }
+    }
+
+    fun unlockViaBiometric() {
+        if (isCurrentlyLockedOut()) return
+        markAppUnlocked()
     }
 
     fun toggleHaptic(enabled: Boolean) {
@@ -1363,8 +1601,10 @@ class WifiMotorViewModel(
             repository.updateAutoReconnect(enabled)
             repository.setWebSocketAutoReconnect(enabled)
             if (enabled) {
-                refreshLocalNetworkNow()
-                if (!transientState.value.isWebSocketConnected) {
+                val snapshot = refreshLocalNetworkNow()
+                if (!transientState.value.isWebSocketConnected &&
+                    (snapshot.isHotspotActive || transientState.value.isModuleConnected)
+                ) {
                     if (!repository.retryWebSocketNow(resetBackoff = true) && transientState.value.isModuleConnected) {
                         ensureWebSocketConnected()
                     }
@@ -1419,6 +1659,7 @@ class WifiMotorViewModel(
         const val SEAT_COOLDOWN_MS = 1300L
         const val TOGGLE_COOLDOWN_MS = 380L
         const val SHAKE_COOLDOWN_MS = 2200L
+        const val STARTER_RESTART_HOLD_DELAY_MS = 650L
         const val MAX_LOCK_ATTEMPTS = 5
         const val LOCKOUT_DURATION_MS = 30_000L
 

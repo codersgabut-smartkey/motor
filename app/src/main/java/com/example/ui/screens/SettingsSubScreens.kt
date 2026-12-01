@@ -90,7 +90,9 @@ fun PasswordScreen(
     initialTab: AppLockMethod = AppLockMethod.PIN,
     onBack: () -> Unit,
     onSaveAppPin: (String, String, Boolean) -> Boolean,
-    onSaveAppPattern: (String, Boolean) -> Boolean = { _, _ -> false }
+    onSaveAppPattern: (String, Boolean) -> Boolean = { _, _ -> false },
+    onVerifyOwnerPin: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onVerifyOwnerPattern: ((String, (Boolean) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val existingPin = uiState.settings.appPin
@@ -502,9 +504,14 @@ fun PasswordScreen(
                                 }
 
                                 if (hasExistingPattern) {
+                                    val patternSummary = if (com.example.data.LocalCryptoHelper.isHashedSecret(existingPattern)) {
+                                        "Tersimpan (Terenkripsi)"
+                                    } else {
+                                        "Tersimpan (${existingPattern.split('-').count { it.isNotEmpty() }} titik)"
+                                    }
                                     InfoKeyValueRow(
                                         label = "Status Pola Saat Ini",
-                                        value = "Tersimpan (${existingPattern.split('-').size} titik)"
+                                        value = patternSummary
                                     )
                                 }
 
@@ -704,6 +711,10 @@ fun PasswordScreen(
             expectedPin = existingPin,
             expectedPattern = existingPattern,
             preferredLockMethod = uiState.settings.effectivePrimaryLockMethod,
+            failedAttempts = uiState.lockFailedAttempts,
+            lockoutUntilElapsedMs = uiState.lockoutUntilElapsedMs,
+            onVerifyPin = onVerifyOwnerPin,
+            onVerifyPattern = onVerifyOwnerPattern,
             onVerified = {
                 pendingVerifiedAction = null
                 executePendingAction(actionType)
@@ -719,7 +730,9 @@ fun PasswordScreen(
 fun SerialScreen(
     uiState: WifiMotorUiState,
     onBack: () -> Unit,
-    onSaveSerial: (String) -> Boolean
+    onSaveSerial: (String) -> Boolean,
+    onVerifyOwnerPin: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onVerifyOwnerPattern: ((String, (Boolean) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val effectiveActiveSerial = uiState.selectedMotor?.serialNumber?.takeIf { it.isNotBlank() }
@@ -742,8 +755,8 @@ fun SerialScreen(
 
     fun requestSerialReplaceAuth() {
         val hasAppLock = uiState.settings.hasAnyAppLockCredential
-        val allowFingerprint = uiState.settings.fingerprintUnlockEnabled &&
-            BiometricAuthHelper.isBiometricOrDeviceCredentialAvailable(context)
+        val canUseDeviceBiometric = BiometricAuthHelper.isBiometricOrDeviceCredentialAvailable(context)
+        val allowFingerprint = uiState.settings.fingerprintUnlockEnabled && canUseDeviceBiometric
         when {
             hasAppLock && allowFingerprint -> {
                 BiometricAuthHelper.authenticate(
@@ -757,7 +770,18 @@ fun SerialScreen(
                 )
             }
             hasAppLock -> showSerialAuthGate = true
-            else -> showSerialConfirmDialog = true
+            canUseDeviceBiometric -> {
+                BiometricAuthHelper.authenticateWithDeviceCredential(
+                    context = context,
+                    title = "Verifikasi Ganti Kode Perangkat",
+                    subtitle = "Konfirmasi kunci layar HP sebelum mengganti Kode Perangkat motor.",
+                    onSuccess = { commitSerialUpdate() },
+                    onError = { msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+            else -> commitSerialUpdate()
         }
     }
 
@@ -857,7 +881,7 @@ fun SerialScreen(
                             }
                             OutlinedTextField(
                                 value = serialInput,
-                                onValueChange = { serialInput = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(16) },
+                                onValueChange = { serialInput = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(20) },
                                 label = { Text(if (hasSavedSerial) "Ganti Kode Perangkat Baru" else "Kode Perangkat") },
                                 placeholder = { Text(if (hasSavedSerial) "Ketik kode baru jika ingin mengganti" else "Minimal 6 huruf/angka") },
                                 supportingText = {
@@ -878,7 +902,7 @@ fun SerialScreen(
                                                 val pasted = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                                                     ?.filter { ch -> ch.isLetterOrDigit() }
                                                     ?.uppercase()
-                                                    ?.take(16)
+                                                    ?.take(20)
                                                     .orEmpty()
                                                 if (pasted.isNotEmpty()) {
                                                     serialInput = pasted
@@ -981,11 +1005,7 @@ fun SerialScreen(
                 Button(
                     onClick = {
                         showSerialConfirmDialog = false
-                        if (uiState.settings.hasAnyAppLockCredential || BiometricAuthHelper.isBiometricOrDeviceCredentialAvailable(context)) {
-                            requestSerialReplaceAuth()
-                        } else {
-                            commitSerialUpdate()
-                        }
+                        requestSerialReplaceAuth()
                     },
                     modifier = Modifier.testTag("btn_confirm_replace_serial")
                 ) {
@@ -1007,6 +1027,10 @@ fun SerialScreen(
             expectedPin = appPin,
             expectedPattern = uiState.settings.appPattern,
             preferredLockMethod = uiState.settings.effectivePrimaryLockMethod,
+            failedAttempts = uiState.lockFailedAttempts,
+            lockoutUntilElapsedMs = uiState.lockoutUntilElapsedMs,
+            onVerifyPin = onVerifyOwnerPin,
+            onVerifyPattern = onVerifyOwnerPattern,
             onVerified = {
                 showSerialAuthGate = false
                 commitSerialUpdate()

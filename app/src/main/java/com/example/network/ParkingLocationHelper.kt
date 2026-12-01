@@ -12,6 +12,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -26,7 +27,10 @@ data class CapturedLocation(
 )
 
 sealed class ParkingCaptureResult {
-    data class Locked(val location: CapturedLocation) : ParkingCaptureResult()
+    data class Locked(
+        val location: CapturedLocation,
+        val isApproximate: Boolean = false
+    ) : ParkingCaptureResult()
     data class LowAccuracyTimeout(val bestAccuracyMeters: Float?) : ParkingCaptureResult()
     data object PermissionMissing : ParkingCaptureResult()
     data object GpsDisabled : ParkingCaptureResult()
@@ -35,24 +39,35 @@ sealed class ParkingCaptureResult {
 object ParkingLocationHelper {
 
     const val TARGET_ACCURACY_METERS = 10f
+    const val FALLBACK_ACCURACY_METERS = 40f
     private const val MAX_FRESH_CACHE_AGE_MS = 10_000L
     private const val MAX_FIX_AGE_MS = 15_000L
 
-    fun hasLocationPermission(context: Context): Boolean {
-        val fine = ContextCompat.checkSelfPermission(
+    fun hasPreciseLocationPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return fine || coarse
+    }
+
+    fun hasLocationPermission(context: Context): Boolean {
+        return hasPreciseLocationPermission(context)
+    }
+
+    private fun computeFixAgeMs(location: Location): Long {
+        val elapsedNanos = location.elapsedRealtimeNanos
+        return if (elapsedNanos > 0L) {
+            ((SystemClock.elapsedRealtimeNanos() - elapsedNanos) / 1_000_000L).coerceAtLeast(0L)
+        } else {
+            (System.currentTimeMillis() - location.time).coerceAtLeast(0L)
+        }
     }
 
     /**
-     * Captures a high-accuracy foreground GPS fix. Strictly only succeeds when
-     * horizontal accuracy is below [maxAccuracyMeters] (default: < 10m).
+     * Captures a high-accuracy foreground GPS fix (< [maxAccuracyMeters], default 10m).
+     * In covered/indoor parking structures where < 10m is unreachable within [timeoutMs],
+     * falls back to saving the best fresh fix within [FALLBACK_ACCURACY_METERS] (<= 40m)
+     * marked with `isApproximate = true`.
      */
     @SuppressLint("MissingPermission")
     suspend fun captureAccurateLocation(
@@ -61,7 +76,7 @@ object ParkingLocationHelper {
         timeoutMs: Long = 18_000L,
         onAccuracyUpdate: (Float) -> Unit = {}
     ): ParkingCaptureResult = withContext(Dispatchers.Main) {
-        if (!hasLocationPermission(context)) return@withContext ParkingCaptureResult.PermissionMissing
+        if (!hasPreciseLocationPermission(context)) return@withContext ParkingCaptureResult.PermissionMissing
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             ?: return@withContext ParkingCaptureResult.GpsDisabled
 
@@ -75,27 +90,30 @@ object ParkingLocationHelper {
         val freshHighAccuracy = findFreshAccurateLastKnown(lm, maxAccuracyMeters)
         if (freshHighAccuracy != null) {
             return@withContext ParkingCaptureResult.Locked(
-                CapturedLocation(
+                location = CapturedLocation(
                     latitude = freshHighAccuracy.latitude,
                     longitude = freshHighAccuracy.longitude,
                     accuracyMeters = freshHighAccuracy.accuracy
-                )
+                ),
+                isApproximate = false
             )
         }
 
         var bestObservedAccuracy: Float? = null
+        var bestObservedLocation: Location? = null
 
         val lockedLocation: Location? = withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { cont ->
                 val listener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
-                        val ageMs = System.currentTimeMillis() - location.time
+                        val ageMs = computeFixAgeMs(location)
                         if (ageMs > MAX_FIX_AGE_MS) return
                         if (!location.hasAccuracy() || location.accuracy <= 0f) return
 
                         val acc = location.accuracy
                         if (bestObservedAccuracy == null || acc < bestObservedAccuracy!!) {
                             bestObservedAccuracy = acc
+                            bestObservedLocation = location
                         }
                         onAccuracyUpdate(acc)
 
@@ -147,27 +165,41 @@ object ParkingLocationHelper {
             }
         }
 
-        if (lockedLocation != null && lockedLocation.accuracy < maxAccuracyMeters) {
-            ParkingCaptureResult.Locked(
-                CapturedLocation(
-                    latitude = lockedLocation.latitude,
-                    longitude = lockedLocation.longitude,
-                    accuracyMeters = lockedLocation.accuracy
+        val fallbackLocation = bestObservedLocation ?: findFreshAccurateLastKnown(lm, FALLBACK_ACCURACY_METERS)
+        when {
+            lockedLocation != null && lockedLocation.accuracy < maxAccuracyMeters -> {
+                ParkingCaptureResult.Locked(
+                    location = CapturedLocation(
+                        latitude = lockedLocation.latitude,
+                        longitude = lockedLocation.longitude,
+                        accuracyMeters = lockedLocation.accuracy
+                    ),
+                    isApproximate = false
                 )
-            )
-        } else {
-            ParkingCaptureResult.LowAccuracyTimeout(bestAccuracyMeters = bestObservedAccuracy)
+            }
+            fallbackLocation != null && fallbackLocation.accuracy <= FALLBACK_ACCURACY_METERS -> {
+                ParkingCaptureResult.Locked(
+                    location = CapturedLocation(
+                        latitude = fallbackLocation.latitude,
+                        longitude = fallbackLocation.longitude,
+                        accuracyMeters = fallbackLocation.accuracy
+                    ),
+                    isApproximate = true
+                )
+            }
+            else -> {
+                ParkingCaptureResult.LowAccuracyTimeout(bestAccuracyMeters = bestObservedAccuracy)
+            }
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun findFreshAccurateLastKnown(lm: LocationManager, maxAccuracyMeters: Float): Location? {
-        val now = System.currentTimeMillis()
         val providers = runCatching { lm.getProviders(true) }.getOrNull().orEmpty()
         var best: Location? = null
         for (provider in providers) {
             val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
-            val ageMs = now - loc.time
+            val ageMs = computeFixAgeMs(loc)
             if (ageMs <= MAX_FRESH_CACHE_AGE_MS &&
                 loc.hasAccuracy() &&
                 loc.accuracy > 0f &&

@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +54,7 @@ fun HoldToConfirmCard(
     borderWidth: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     holdDurationMs: Int = 750,
+    isHardwareReady: Boolean = true,
     onShortTapHint: () -> Unit = {},
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.(isHolding: Boolean, progress: Float) -> Unit
@@ -66,9 +68,11 @@ fun HoldToConfirmCard(
 
     val latestOnConfirm by rememberUpdatedState(onConfirm)
     val latestOnShortTapHint by rememberUpdatedState(onShortTapHint)
+    val latestHardwareReady by rememberUpdatedState(isHardwareReady)
+    val effectiveRequireHold = requireHold && isHardwareReady
 
     val pressScaleState = animateFloatAsState(
-        targetValue = if (isHolding || isPressed) 0.96f else 1f,
+        targetValue = if (isHardwareReady && (isHolding || isPressed)) 0.96f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -76,7 +80,7 @@ fun HoldToConfirmCard(
         label = "hold_card_scale"
     )
 
-    val interactionModifier = if (requireHold) {
+    val interactionModifier = if (effectiveRequireHold) {
         Modifier.pointerInput(holdDurationMs) {
             detectTapGestures(
                 onPress = {
@@ -118,9 +122,11 @@ fun HoldToConfirmCard(
     } else {
         Modifier.clickable(
             interactionSource = interactionSource,
-            indication = androidx.compose.material3.ripple(),
+            indication = if (isHardwareReady) androidx.compose.material3.ripple() else null,
             onClick = {
-                HapticHelper.vibrateTick(context, strong = false)
+                if (latestHardwareReady) {
+                    HapticHelper.vibrateTick(context, strong = false)
+                }
                 latestOnConfirm()
             }
         )
@@ -133,11 +139,19 @@ fun HoldToConfirmCard(
                 scaleX = s
                 scaleY = s
             }
+            .then(if (shadowElevation > 0.dp) Modifier.shadow(shadowElevation, shape) else Modifier)
             .clip(shape)
             .background(containerColor)
+            .then(
+                if (borderWidth > 0.dp && borderColor.alpha > 0f) {
+                    Modifier.border(borderWidth, borderColor, shape)
+                } else {
+                    Modifier
+                }
+            )
             .then(interactionModifier)
     ) {
-        if (requireHold && progress.value > 0f) {
+        if (effectiveRequireHold && progress.value > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()

@@ -140,7 +140,7 @@ String buildHandshakeJson() {
   json.reserve(440);
   json += F("{\"signal\":\"handshake\",\"device\":\"");
   json += DEVICE_NAME;
-  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.5.0-sarama-ota\",\"wsAck\":true,\"wsChallengeAuth\":true,\"requireSerial\":");
+  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"" FIRMWARE_VERSION "\",\"wsAck\":true,\"wsChallengeAuth\":true,\"requireSerial\":");
   json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
   json += F(",\"provisioned\":");
   json += (cfg.wifiProvisioned ? F("true") : F("false"));
@@ -327,7 +327,7 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
   bool handled = true;
   if      (cmd.equalsIgnoreCase("s1on") || cmd.equalsIgnoreCase("kontak hidup"))                              { actionKontakOn(); }
   else if (cmd.equalsIgnoreCase("s1off") || cmd.equalsIgnoreCase("kontak mati") || cmd.equalsIgnoreCase("motor mati")) { actionKontakOff(); }
-  else if (cmd.equalsIgnoreCase("s3on"))                                                                     { actionStarterPress(); }
+  else if (cmd.equalsIgnoreCase("s3on"))                                                                     { actionStarterPress(fromWebSocket ? (int8_t)wsClientNum : (int8_t)-1); }
   else if (cmd.equalsIgnoreCase("s3off"))                                                                    { actionStarterRelease(); }
   else if (cmd.equalsIgnoreCase("langsung hidup") || cmd.equalsIgnoreCase("mesin hidup"))                    { actionLangsungHidup(); }
   else if (cmd.equalsIgnoreCase("mode aman") || cmd.equalsIgnoreCase("aman"))                                { actionModeAman(); }
@@ -352,15 +352,36 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
     if (sep > 0) {
       int crankVal = args.substring(0, sep).toInt();
       int pumpVal  = args.substring(sep + 1).toInt();
-      actionSetStarterCalibration(
+      bool saved = actionSetStarterCalibration(
         (uint16_t)constrain(crankVal, (int)STARTER_CRANK_MIN_MS, (int)STARTER_CRANK_MAX_MS),
         (uint16_t)constrain(pumpVal, (int)FUEL_PUMP_MIN_MS, (int)FUEL_PUMP_MAX_MS)
       );
+      if (!saved) {
+        if (fromWebSocket) {
+          String errPayload = F("{\"type\":\"error\",\"code\":\"STARTER_BUSY\",\"message\":\"Tunggu proses starter selesai terlebih dahulu.\"}");
+          webSocket.sendTXT(wsClientNum, errPayload);
+        }
+        return false;
+      }
     } else {
       handled = false;
     }
   }
   else if (cmd.equalsIgnoreCase("sleep")) {
+    if (kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
+      if (fromWebSocket) {
+        String errPayload = F("{\"type\":\"error\",\"code\":\"SLEEP_REJECTED\",\"message\":\"Matikan kontak dan mesin motor terlebih dahulu.\"}");
+        webSocket.sendTXT(wsClientNum, errPayload);
+      }
+      return false;
+    }
+    if (cfg.rfNormal == 0) {
+      if (fromWebSocket) {
+        String errPayload = F("{\"type\":\"error\",\"code\":\"SLEEP_NO_RF\",\"message\":\"Remote RF belum terpasang — Mode Hemat Daya dinonaktifkan.\"}");
+        webSocket.sendTXT(wsClientNum, errPayload);
+      }
+      return false;
+    }
     if (!cfg.modeAman) {
       cfg.modeAman = true;
       saveConfig();
@@ -368,7 +389,8 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
     flushConfigNow();
     allRelaysOffSafe();
     if (fromWebSocket) sendWsStatusTo(wsClientNum, ackId);
-    enterPowerSaveSleep();
+    sleepPending = true;
+    sleepPendingAtMs = millis() + 80UL;
     return true;
   } else {
     handled = false;
@@ -411,6 +433,13 @@ void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t lengt
         wsClientSessionAuthed[num] = false;
         wsClientNonce[num][0] = '\0';
         wsClientConnectedMs[num] = 0;
+      }
+      if (starterOwnerWsClient == (int8_t)num) {
+        starterOwnerWsClient = -1;
+        if (!physicalStarterOwnsCrank && dsPhase == DS_IDLE && (starterOn || starterPreDelayActive)) {
+          stopStarterOutputKeepKontak();
+          broadcastWsStatus();
+        }
       }
       break;
     case WStype_TEXT: {

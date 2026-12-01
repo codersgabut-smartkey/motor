@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
 import com.example.data.MotorAction
 import com.example.network.MotorCommandResult
@@ -11,7 +12,7 @@ import kotlinx.coroutines.launch
 /**
  * Starts an automatic engine warm-up timer:
  * 1. Sends DIRECT_START (langsung%20hidup) to turn on and crank the engine.
- * 2. Counts down [durationMinutes] and automatically sends IGNITION_OFF (s1off) when finished.
+ * 2. Counts down [durationMinutes] using monotonic elapsedRealtime (anti-drift) and automatically sends IGNITION_OFF (s1off) when finished.
  */
 internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
     val current = transientState.value
@@ -30,9 +31,11 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
         engineStartedInCycle
 
     warmUpJob?.cancel()
+    if (!alreadyRunning) {
+        directStartInFlight = true
+    }
     warmUpJob = viewModelScope.launch {
         if (!alreadyRunning) {
-            directStartInFlight = true
             try {
                 transientState.update {
                     it.copy(connectionState = ConnectionBannerState.Sending("Menghidupkan mesin untuk pemanasan $safeMinutes menit..."))
@@ -43,6 +46,7 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
                         transientState.update {
                             it.copy(
                                 isModuleConnected = false,
+                                isWebSocketConnected = false,
                                 connectionState = ConnectionBannerState.Offline(startResult.message)
                             )
                         }
@@ -51,16 +55,19 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
                     is MotorCommandResult.Success -> {
                         engineStartedInCycle = true
                         applyParsedStatus(startResult.parsedStatus, startResult.latencyMs, "Pemanasan $safeMinutes menit dimulai")
-                        if (startResult.parsedStatus == null) {
-                            transientState.update {
-                                it.copy(
+                        transientState.update { current ->
+                            if (startResult.parsedStatus == null) {
+                                current.copy(
                                     ignitionOn = true,
                                     lockModeAman = false,
                                     isModuleConnected = true,
                                     engineStartedInCycle = true
                                 )
+                            } else {
+                                current.copy(engineStartedInCycle = true)
                             }
                         }
+                        warmUpEndElapsedMs = SystemClock.elapsedRealtime() + totalSeconds * 1000L
                         transientState.update {
                             it.copy(
                                 warmUpTimer = WarmUpTimerState(
@@ -78,6 +85,7 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
                 directStartInFlight = false
             }
         } else {
+            warmUpEndElapsedMs = SystemClock.elapsedRealtime() + totalSeconds * 1000L
             transientState.update {
                 it.copy(
                     warmUpTimer = WarmUpTimerState(
@@ -91,12 +99,16 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
             }
         }
 
-        while (transientState.value.warmUpTimer.isRunning && transientState.value.warmUpTimer.remainingSeconds > 0) {
-            delay(1000L)
+        while (transientState.value.warmUpTimer.isRunning) {
+            val remainingMs = warmUpEndElapsedMs - SystemClock.elapsedRealtime()
+            val nextRemSec = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(0)
             transientState.update { state ->
-                val nextRem = (state.warmUpTimer.remainingSeconds - 1).coerceAtLeast(0)
-                state.copy(warmUpTimer = state.warmUpTimer.copy(remainingSeconds = nextRem))
+                if (state.warmUpTimer.isRunning && state.warmUpTimer.remainingSeconds != nextRemSec) {
+                    state.copy(warmUpTimer = state.warmUpTimer.copy(remainingSeconds = nextRemSec))
+                } else state
             }
+            if (remainingMs <= 0L) break
+            delay(minOf(1000L, remainingMs.coerceAtLeast(100L)))
         }
 
         if (!transientState.value.warmUpTimer.isRunning) return@launch
@@ -115,12 +127,14 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
                 transientState.update {
                     it.copy(
                         isModuleConnected = false,
+                        isWebSocketConnected = false,
                         connectionState = ConnectionBannerState.Offline(stopResult.message)
                     )
                 }
             }
 
             repository.notifyWarmUpFinished(motorName = motorName, shutdownSucceeded = shutdownOk)
+            warmUpEndElapsedMs = 0L
             transientState.update {
                 it.copy(
                     warmUpTimer = WarmUpTimerState(),
@@ -141,6 +155,9 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
 internal fun WifiMotorViewModel.performExtendWarmUpTimer(extraMinutes: Int) {
     if (!transientState.value.warmUpTimer.isRunning) return
     val extraSec = extraMinutes * 60
+    if (warmUpEndElapsedMs > 0L) {
+        warmUpEndElapsedMs += extraSec * 1000L
+    }
     transientState.update { current ->
         val timer = current.warmUpTimer
         current.copy(
@@ -154,6 +171,7 @@ internal fun WifiMotorViewModel.performExtendWarmUpTimer(extraMinutes: Int) {
 
 internal fun WifiMotorViewModel.performStopWarmUpAndKillEngine() {
     warmUpAutoShutdownInFlight = false
+    warmUpEndElapsedMs = 0L
     warmUpJob?.cancel()
     warmUpJob = null
     transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
@@ -162,6 +180,7 @@ internal fun WifiMotorViewModel.performStopWarmUpAndKillEngine() {
 
 internal fun WifiMotorViewModel.performCancelWarmUpKeepRunning() {
     warmUpAutoShutdownInFlight = false
+    warmUpEndElapsedMs = 0L
     warmUpJob?.cancel()
     warmUpJob = null
     transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
@@ -193,13 +212,17 @@ internal fun WifiMotorViewModel.performCaptureParkingSpotNow(
                 }
             )
             val statusMsg: String? = when (result) {
-                is ParkingCaptureResult.Locked -> null
+                is ParkingCaptureResult.Locked -> {
+                    if (result.isApproximate && !silent) {
+                        "Tersimpan (estimasi ±${result.location.accuracyMeters.toInt().coerceAtLeast(1)}m — area tertutup)."
+                    } else null
+                }
                 is ParkingCaptureResult.LowAccuracyTimeout -> {
                     if (silent) null
                     else if (result.bestAccuracyMeters != null) {
-                        "Akurasi terbaik ±${result.bestAccuracyMeters.toInt()}m (perlu <10m). Belum disimpan."
+                        "Akurasi terbaik ±${result.bestAccuracyMeters.toInt()}m (perlu ≤40m). Belum disimpan."
                     } else {
-                        "Sinyal GPS belum akurat (<10m). Coba di area lebih terbuka."
+                        "Sinyal GPS belum akurat. Coba di area lebih terbuka."
                     }
                 }
                 ParkingCaptureResult.GpsDisabled ->
@@ -213,6 +236,8 @@ internal fun WifiMotorViewModel.performCaptureParkingSpotNow(
                     parkingCaptureStatus = statusMsg
                 )
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (_: Exception) {
             transientState.update {
                 it.copy(

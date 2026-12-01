@@ -15,6 +15,10 @@ void setRfLearnMode(RfLearnTarget target, unsigned long now) {
 }
 
 void updateRf433Receiver(unsigned long now) {
+  if (lastRfCode != 0 && (elapsedSince(now, lastRfMs) >= RF_DEBOUNCE_MS)) {
+    lastRfCode = 0;
+  }
+
   // Reset status tahan Tombol 1 (LOCK) bila tombol sudah dilepas
   if (rfLockLastPacketMs != 0 && (elapsedSince(now, rfLockLastPacketMs) > RF_HOLD_PACKET_GAP_MS)) {
     rfLockHoldStartMs       = 0;
@@ -328,26 +332,50 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
   bool rawKeyOn = readPhysicalKontakOn();
   
   // Abaikan kedipan LOW sesaat akibat tegangan aki drop (voltage sag) saat motor baru distarter (selama starterOn aktif atau 1500ms setelah starter)
+  static bool starterSagActive = false;
   static unsigned long lastStarterActiveMs = 0;
   if (starterOn || dsPhase != DS_IDLE) {
+    starterSagActive = true;
     lastStarterActiveMs = now;
+  } else if (starterSagActive && elapsedSince(now, lastStarterActiveMs) >= 1500UL) {
+    starterSagActive = false;
   }
-  bool starterSagImmunity = (elapsedSince(now, lastStarterActiveMs) < 1500UL);
+  bool starterSagImmunity = starterSagActive;
 
   if (rawKeyOn != physicalKeyLastRaw) {
     physicalKeyLastRaw = rawKeyOn;
     physicalKeyChangedMs = now;
   }
   unsigned long debounceTime = starterSagImmunity ? 300UL : PHYSICAL_KEY_DEBOUNCE_MS;
-  if (elapsedSince(now, physicalKeyChangedMs) >= debounceTime && rawKeyOn != physicalKeyStable) {
+  bool holdOffKeyOffForSag = !rawKeyOn && physicalKeyOwnsKontak && starterSagImmunity;
+  if (!holdOffKeyOffForSag && elapsedSince(now, physicalKeyChangedMs) >= debounceTime && rawKeyOn != physicalKeyStable) {
     physicalKeyStable = rawKeyOn;
     if (physicalKeyStable) {
       if (!cfg.modeAman) {
         // Mode Normal: kunci kontak asli tetap berfungsi seperti standar pabrik meski WiFi dalam Mode Hemat
-        // Hanya set milik kunci fisik jika kontak sebelumnya memang OFF (cegah feedback jika D6 menyala dari App/RF)
         if (!kontakOn) {
           physicalKeyOwnsKontak = true;
           actionKontakOnPhysicalFactory();
+        } else if (!physicalKeyOwnsKontak &&
+                   kontakTurnedOnAtMs > 0 &&
+                   elapsedSince(now, kontakTurnedOnAtMs) >= 1500UL) {
+          // Handover aman saat berkendara (mis. baterai HP hampir habis):
+          // Pengendara memutar kunci kontak fisik ke ON saat mesin sudah menyala dari Aplikasi/RF.
+          // Jeda >=1,5 dtk dari kontakTurnedOnAtMs memastikan bukan feedback relay D6 sesaat.
+          physicalKeyOwnsKontak = true;
+          smartKeyStarterActive = false;
+          if (hotspotCountdownWarnActive) {
+            hotspotCountdownWarnActive = false;
+            hotspotWarnPulse = false;
+            if (beepRemaining == 0 && !alarmTriggered && !isFinderSequenceActive()) {
+              setRelay(PIN_RELAY_BEEP, false);
+            }
+          }
+          queueBeep(1);
+          Serial.println(F("[KONTAK_FISIK] Handover aktif: kendali dialihkan ke Kunci Kontak Fisik (aman bila HP padam)."));
+          if (!sleepModeActive) {
+            broadcastWsStatus();
+          }
         }
       } else {
         // Mode Aman aktif & kunci dipaksa ON -> tahan semua relay OFF + beep peringatan 10 dtk (WiFi tetap sesuai status saat ini)
@@ -376,8 +404,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
         }
       }
     } else {
-      // Jika sedang dalam masa tahan anti voltage sag starter, jangan matikan kontak
-      if (physicalKeyOwnsKontak && !starterSagImmunity) {
+      if (physicalKeyOwnsKontak) {
         physicalKeyOwnsKontak = false;
         if (kontakOn) {
           actionKontakOff();
@@ -393,11 +420,9 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
                           (rfLockLastPacketMs != 0 && !rfLockHoldSleepFired) ||
                           (rfUnlockLastPacketMs != 0 && !rfUnlockHoldWakeFired);
 
-  // Jika di Mode Normal & bukan sesi SmartKey: hanya perlu polling A0 saat Kontak ON (0% polling saat kontak OFF / parkir)
-  // Jika di Mode Aman: polling A0 aktif untuk mendeteksi 3x klik cepat (baik saat kontak OFF maupun ON)
-  bool needPollA0 = !sleepModeActive &&
-                    (!rfHoldInProgress || physicalStarterOwnsCrank) &&
-                    (cfg.modeAman || smartKeyStarterActive || kontakOn);
+  // Izinkan polling A0 saat Kontak ON meskipun WiFi dalam Mode Hemat (agar starter fisik standar pabrik tetap jalan setelah kunci D2 ON / RF unlock)
+  bool needPollA0 = (!rfHoldInProgress || physicalStarterOwnsCrank) &&
+                    (kontakOn || (!sleepModeActive && (cfg.modeAman || smartKeyStarterActive)));
 
   if (!needPollA0) {
     physicalStarterLastRaw = false;
@@ -455,17 +480,20 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
             starterClickCount = 0;
             starterLastReleaseMs = 0;
 
-            // OPSI 2 TERPROTEKSI: Wajib ada HP Pemilik (WiFi/Hotspot terhubung) atau Remote RF
-            bool isAuthorized = (WiFi.status() == WL_CONNECTED) || rfAuthorizedStart;
-            if (!isAuthorized && cfg.autoStartOn && autoStartReady) {
-              isAuthorized = true;
-            }
+            // OPSI 2 TERPROTEKSI: Wajib ada HP Pemilik DEKAT motor (Hotspot tersambung + RSSI >= -78 dBm) atau Remote RF
+            int currentRssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : -127;
+            bool phoneNearby = (WiFi.status() == WL_CONNECTED) &&
+                               (currentRssi < 0) &&
+                               (currentRssi >= SMARTKEY_STARTER_MIN_RSSI_DBM);
+            bool isAuthorized = phoneNearby || rfAuthorizedStart;
 
             if (isAuthorized) {
-              Serial.println(F("[SMARTKEY_STARTER] 3x Klik Terproteksi VALID -> Hidupkan Kontak!"));
+              Serial.println(F("[SMARTKEY_STARTER] 3x Klik Terproteksi VALID (HP dekat) -> Hidupkan Kontak!"));
               actionKontakOnFromSmartStarter();
             } else {
-              Serial.println(F("[SMARTKEY_STARTER] 3x Klik DITOLAK: HP Pemilik tidak terdeteksi di dekat motor!"));
+              Serial.print(F("[SMARTKEY_STARTER] 3x Klik DITOLAK: HP Pemilik tidak dekat motor (RSSI="));
+              Serial.print(currentRssi);
+              Serial.println(F(" dBm)!"));
               forceBeepCount(3); // 3x beep peringatan akses ditolak
             }
           }
@@ -564,7 +592,9 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
       if (beepRemaining == 0 && !isFinderSequenceActive() && !hotspotCountdownWarnActive) {
         setRelay(PIN_RELAY_BEEP, false);
       }
-      broadcastWsStatus();
+      if (!sleepModeActive) {
+        broadcastWsStatus();
+      }
     } else if (beepRemaining == 0 && !isFinderSequenceActive() && (elapsedSince(now, alarmLastBlinkMs) >= alarmInterval)) {
       alarmLastBlinkMs = now;
       alarmHornPulse = !alarmHornPulse;
@@ -573,7 +603,8 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
   }
 
   // 4. Sensor Getar HW-072 pada Pin D0 (GPIO16 dengan INPUT_PULLDOWN_16)
-  //    - Hanya aktif mutlak saat ENABLE_VIBRATION_SENSOR_D0 && cfg.modeAman && !kontakOn && !sleepModeActive
+  //    - Aktif saat ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn
+  //      (tetap aktif saat Mode Hemat Daya agar proteksi anti-maling tidak padam saat parkir lama)
   //    - Dilengkapi: Arming Delay 2,5 dtk, Buzzer/Sirine Blanking (anti-loop bunyi terus),
   //      Proteksi Pin Stuck-HIGH (trimpot terlalu sensitif), dan Filter Multi-Pulsa (anti-EMI WiFi)
   static bool          vibModeWasActive      = false;
@@ -598,14 +629,21 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
   }
   vibPrevAlarmTriggered = alarmTriggered;
 
-  bool audioOrRelayBusy = alarmTriggered || (beepRemaining > 0) || isFinderSequenceActive() || hotspotCountdownWarnActive;
+  bool audioOrRelayBusy = alarmTriggered || (beepRemaining > 0) || isFinderSequenceActive() || hotspotCountdownWarnActive || jokActive;
   if (audioOrRelayBusy) {
     vibLastAudioActiveMs = now;
+  } else if (vibLastAudioActiveMs != 0 && elapsedSince(now, vibLastAudioActiveMs) >= VIBRATION_POST_QUIET_MS) {
+    vibLastAudioActiveMs = 0;
+  }
+  if (vibLastAlarmEndedMs != 0 && elapsedSince(now, vibLastAlarmEndedMs) >= VIBRATION_ALARM_COOLDOWN_MS) {
+    vibLastAlarmEndedMs = 0;
   }
 
-  bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn && !sleepModeActive;
+  static bool vibArmingGraceDone = false;
+  bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn;
   if (!canMonitorVibration) {
     vibModeWasActive      = false;
+    vibArmingGraceDone    = false;
     vibArmed              = false;
     vibIdleLowSinceMs     = 0;
     vibStuckWarnLogged    = false;
@@ -618,6 +656,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
     if (!vibModeWasActive) {
       vibModeWasActive      = true;
       vibModeEnteredMs      = now;
+      vibArmingGraceDone    = false;
       vibArmed              = false;
       vibIdleLowSinceMs     = 0;
       vibStuckWarnLogged    = false;
@@ -628,21 +667,23 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
       vibWindowStartMs      = 0;
     }
 
-    bool inArmingGrace  = (elapsedSince(now, vibModeEnteredMs) < VIBRATION_ARM_DELAY_MS);
+    if (!vibArmingGraceDone && elapsedSince(now, vibModeEnteredMs) >= VIBRATION_ARM_DELAY_MS) {
+      vibArmingGraceDone = true;
+    }
+    bool inArmingGrace  = !vibArmingGraceDone;
     bool inAudioQuiet   = audioOrRelayBusy || (vibLastAudioActiveMs != 0 && elapsedSince(now, vibLastAudioActiveMs) < VIBRATION_POST_QUIET_MS);
     bool inAlarmCool    = (vibLastAlarmEndedMs != 0 && elapsedSince(now, vibLastAlarmEndedMs) < VIBRATION_ALARM_COOLDOWN_MS);
     bool rawVibActive   = (digitalRead(PIN_VIBRATION_SENSOR) == (VIBRATION_SENSOR_ACTIVE_LOW ? LOW : HIGH));
 
     if (inArmingGrace || inAudioQuiet || inAlarmCool) {
-      // Abaikan seluruh getaran selama jeda aktivasi, bunyi buzzer/sirine, dan cooldown
+      // Abaikan seluruh getaran selama jeda aktivasi, bunyi buzzer/sirine/selenoid jok, dan cooldown; wajib diam stabil lagi sebelum armed
+      vibArmed              = false;
+      vibIdleLowSinceMs     = 0;
       vibLastActive         = rawVibActive;
       vibHighStartMs        = 0;
       vibPulseCountedInHigh = false;
       vibPulseCount         = 0;
       vibWindowStartMs      = 0;
-      if (rawVibActive) {
-        vibIdleLowSinceMs = 0;
-      }
     } else if (!vibArmed) {
       // Wajib stabil diam (LOW) minimal 350ms sebelum sensor resmi aktif (cegah bunyi nonstop jika trimpot HW-072 terlalu sensitif / kabel salah)
       if (!rawVibActive) {
@@ -652,6 +693,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
           vibArmed           = true;
           vibStuckWarnLogged = false;
           vibLastActive      = false;
+          vibHighStartMs     = 0;
           vibPulseCount      = 0;
         }
       } else {
@@ -669,7 +711,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
 
       bool triggerVibrationAlarm = false;
       if (rawVibActive) {
-        if (!vibLastActive) {
+        if (!vibLastActive || vibHighStartMs == 0) {
           vibHighStartMs        = now;
           vibPulseCountedInHigh = false;
         } else {
@@ -712,7 +754,9 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
         alarmLastBlinkMs = now;
         alarmHornPulse = true;
         setRelay(PIN_RELAY_BEEP, true);
-        broadcastWsStatus();
+        if (!sleepModeActive) {
+          broadcastWsStatus();
+        }
       }
     }
   }
@@ -744,6 +788,10 @@ void handleSerialLine(String cmd) {
     return;
   }
   if (cmd.equalsIgnoreCase("getar off")) {
+    if (cfg.modeAman) {
+      Serial.println(F("[VIBRATION] Ditolak: Buka Mode Normal terlebih dahulu untuk menonaktifkan sensor getar."));
+      return;
+    }
     actionGetarOff();
     Serial.println(F("[VIBRATION] Sensor Getar D0 dinonaktifkan (OFF)."));
     return;
@@ -767,6 +815,10 @@ void handleSerialLine(String cmd) {
     return;
   }
   if (startsWithIgnoreCase(cmd, "starter set ")) {
+    if (cfg.modeAman) {
+      Serial.println(F("[STARTER] Ditolak: Buka Mode Normal terlebih dahulu sebelum mengubah kalibrasi."));
+      return;
+    }
     String rest = cmd.substring(12);
     rest.trim();
     int sp = rest.indexOf(' ');
@@ -784,24 +836,42 @@ void handleSerialLine(String cmd) {
   }
   if (cmd.equalsIgnoreCase("wifi")) {
     Serial.print(F("Mode   : ")); Serial.println(inSetupApMode ? F("SETUP AP") : F("CLIENT STA"));
-    Serial.print(F("Serial : ")); Serial.println(activeSerialPrefix());
+    Serial.print(F("Serial : "));
+    if (cfg.modeAman) {
+      char maskedSn[16];
+      formatMaskedSerialHint(maskedSn, sizeof(maskedSn));
+      Serial.print(maskedSn);
+      Serial.println(F(" (Mode Aman — buka Mode Normal untuk lihat penuh)"));
+    } else {
+      Serial.println(activeSerialPrefix());
+    }
     if (inSetupApMode) {
       char apPass[64];
       bool usesSerialPass = buildSetupApPassword(apPass, sizeof(apPass));
       Serial.print(F("AP     : ")); Serial.println(setupApSsid);
-      Serial.print(F("Sandi  : ")); Serial.print(apPass);
-      Serial.println(usesSerialPass ? F(" (Serial Unit)") : F(" (Default)"));
+      Serial.print(F("Sandi  : "));
+      if (cfg.modeAman && usesSerialPass) {
+        Serial.println(F("*** (tersembunyi di Mode Aman)"));
+      } else {
+        Serial.print(apPass);
+        Serial.println(usesSerialPass ? F(" (Serial Unit)") : F(" (Default)"));
+      }
       Serial.println(F("IP AP  : 192.168.4.1"));
     } else {
-      Serial.print(F("SSID   : ")); Serial.println(activeWifiSsid());
+      Serial.print(F("SSID   : "));
+      if (cfg.modeAman) {
+        Serial.println(F("(tersembunyi di Mode Aman)"));
+      } else {
+        Serial.println(activeWifiSsid());
+      }
       Serial.print(F("Konek  : ")); Serial.println(WiFi.status() == WL_CONNECTED ? F("YA") : F("BELUM"));
       Serial.print(F("IP     : ")); Serial.println(WiFi.localIP());
     }
     return;
   }
   if (startsWithIgnoreCase(cmd, "wifi set ")) {
-    if (kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
-      Serial.println(F("[WIFI] Ditolak: Matikan Kontak terlebih dahulu."));
+    if (cfg.modeAman || kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
+      Serial.println(F("[WIFI] Ditolak: Buka Mode Normal & matikan Kontak terlebih dahulu."));
       return;
     }
     String rest = cmd.substring(9);
@@ -843,6 +913,10 @@ void handleSerialLine(String cmd) {
     return;
   }
   if (cmd.equalsIgnoreCase("rf list")) {
+    if (cfg.modeAman) {
+      Serial.println(F("[RF] Tersembunyi di Mode Aman — buka Mode Normal untuk melihat kode remote."));
+      return;
+    }
     printRfList();
     return;
   }
@@ -859,7 +933,7 @@ void handleSerialLine(String cmd) {
     Serial.println(F("[RF] Semua kode remote dihapus."));
     return;
   }
-  if (cmd.startsWith("rf learn") || cmd.startsWith("RF LEARN")) {
+  if (startsWithIgnoreCase(cmd, "rf learn")) {
     if (cfg.modeAman || kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
       Serial.println(F("[RF] Ditolak: Buka Mode Normal & matikan Kontak terlebih dahulu sebelum pairing."));
       return;
@@ -875,14 +949,22 @@ void processSerialCommand() {
   while (Serial.available() > 0) {
     char ch = (char)Serial.read();
     if (ch == '\r' || ch == '\n') {
-      if (serialCmdLen > 0) {
+      if (serialCmdOverflow) {
+        serialCmdLen = 0;
+        serialCmdOverflow = false;
+        Serial.println(F("[SERIAL] Perintah terlalu panjang (maks 127 karakter) — dibatalkan."));
+      } else if (serialCmdLen > 0) {
         serialCmdBuf[serialCmdLen] = '\0';
         String line(serialCmdBuf);
         serialCmdLen = 0;
         handleSerialLine(line);
       }
-    } else if (serialCmdLen < sizeof(serialCmdBuf) - 1) {
-      serialCmdBuf[serialCmdLen++] = ch;
+    } else if (!serialCmdOverflow) {
+      if (serialCmdLen < sizeof(serialCmdBuf) - 1) {
+        serialCmdBuf[serialCmdLen++] = ch;
+      } else {
+        serialCmdOverflow = true;
+      }
     }
   }
 }

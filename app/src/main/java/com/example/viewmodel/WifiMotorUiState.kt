@@ -207,11 +207,14 @@ data class WifiMotorUiState(
     val espHandshakeConfig: EspHandshakeConfig? = null,
     val isSyncingHandshake: Boolean = false,
     val handshakeStatusNote: String? = null,
-    val pendingVoiceAppAction: VoiceAppAction? = null,
+    val pendingVoiceAppActions: List<VoiceAppAction> = emptyList(),
     val commandFeedback: CommandFeedbackToast? = null,
     val connectionToast: ConnectionStatusToast? = null,
     val backgroundDiscoveryState: DiscoveryServiceState = DiscoveryServiceState()
-)
+) {
+    val pendingVoiceAppAction: VoiceAppAction?
+        get() = pendingVoiceAppActions.firstOrNull()
+}
 
 internal data class DynamicFeatureOverride(
     val boolState: Boolean? = null,
@@ -266,7 +269,7 @@ internal data class TransientState(
     val optimisticSilenceMode: Boolean? = null,
     val optimisticVibrationSensor: Boolean? = null,
     val lastCommandLatencyMs: Long? = null,
-    val pendingVoiceAppAction: VoiceAppAction? = null,
+    val pendingVoiceAppActions: List<VoiceAppAction> = emptyList(),
     val commandFeedback: CommandFeedbackToast? = null,
     val connectionToast: ConnectionStatusToast? = null
 )

@@ -146,6 +146,16 @@ private enum class ProtectedSettingsAction(
         featureName = "Kunci PIN Aplikasi",
         promptSubtitle = "Konfirmasi pemilik sebelum menonaktifkan kunci PIN saat aplikasi dibuka",
         actionButtonLabel = "Verifikasi & Nonaktifkan"
+    ),
+    MANAGE_FACE_DATA(
+        featureName = "Data Wajah (Face ID)",
+        promptSubtitle = "Konfirmasi pemilik sebelum mendaftarkan ulang atau menghapus data wajah",
+        actionButtonLabel = "Lanjutkan"
+    ),
+    DISABLE_FACE_EYES_OPEN(
+        featureName = "Proteksi Mata Terbuka",
+        promptSubtitle = "Konfirmasi pemilik sebelum menonaktifkan proteksi mata terbuka Face ID",
+        actionButtonLabel = "Verifikasi & Nonaktifkan"
     )
 }
 
@@ -201,6 +211,9 @@ fun SettingsHubScreen(
     onClearStarterCalibrationStatus: () -> Unit = {},
     onToggleBackgroundDiscovery: (Boolean) -> Unit = {},
     onTriggerBackgroundScanNow: () -> Unit = {},
+    onSuppressNextBackgroundLock: () -> Unit = {},
+    onVerifyOwnerPin: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onVerifyOwnerPattern: ((String, (Boolean) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -259,6 +272,12 @@ fun SettingsHubScreen(
             }
             ProtectedSettingsAction.DISABLE_APP_PIN_LOCK -> {
                 onToggleRequirePin(false)
+            }
+            ProtectedSettingsAction.MANAGE_FACE_DATA -> {
+                showFaceEnrollDialog = true
+            }
+            ProtectedSettingsAction.DISABLE_FACE_EYES_OPEN -> {
+                onToggleFaceRequireEyesOpen(false)
             }
         }
     }
@@ -468,7 +487,7 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Goyang HP",
-                                subtitle = "Goyang HP 1x untuk menghidupkan motor saat mati, atau mematikan saat hidup",
+                                subtitle = "Goyang HP 2x cepat untuk menghidupkan motor saat mati, atau mematikan saat hidup (nonaktif saat Mode Stang)",
                                 icon = Icons.Filled.Vibration,
                                 iconTint = onlineTint,
                                 checked = settings.shakeToControlEnabled,
@@ -959,7 +978,7 @@ fun SettingsHubScreen(
                                             return@SettingsSwitchRow
                                         }
                                         if (enabled && !settings.hasEnrolledFace) {
-                                            showFaceEnrollDialog = true
+                                            requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA)
                                             return@SettingsSwitchRow
                                         }
                                         onToggleFaceUnlock(enabled)
@@ -975,7 +994,13 @@ fun SettingsHubScreen(
                                         iconTint = securityTint,
                                         checked = settings.faceRequireEyesOpen,
                                         testTag = "switch_face_require_eyes_open",
-                                        onCheckedChange = onToggleFaceRequireEyesOpen
+                                        onCheckedChange = { enabled ->
+                                            if (!enabled && settings.faceRequireEyesOpen) {
+                                                requestProtectedAccess(ProtectedSettingsAction.DISABLE_FACE_EYES_OPEN)
+                                            } else {
+                                                onToggleFaceRequireEyesOpen(enabled)
+                                            }
+                                        }
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                     SettingsSwitchRow(
@@ -990,13 +1015,13 @@ fun SettingsHubScreen(
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                     SettingsNavRow(
                                         title = "Kelola Data Wajah",
-                                        subtitle = "Pindai ulang atau hapus data wajah tersimpan",
+                                        subtitle = "Dilindungi Biometrik/PIN • Pindai ulang atau hapus data wajah",
                                         icon = Icons.Filled.Face,
                                         iconTint = connectionTint,
                                         badgeText = "Terdaftar",
                                         badgeColor = onlineTint,
                                         testTag = "tile_manage_face_data",
-                                        onClick = { showFaceEnrollDialog = true }
+                                        onClick = { requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA) }
                                     )
                                 }
 
@@ -1657,7 +1682,7 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Konfirmasi Suara Matikan Mesin",
-                                subtitle = "Otomatis langsung mati tanpa konfirmasi saat Hotspot terhubung • Minta konfirmasi jika belum terhubung & kontak ON",
+                                subtitle = "Minta konfirmasi sebelum mematikan mesin atau mengaktifkan Mode Aman lewat perintah suara saat kontak menyala",
                                 icon = Icons.Filled.Security,
                                 iconTint = warningTint,
                                 checked = settings.voiceShutdownConfirmEnabled,
@@ -1707,9 +1732,11 @@ fun SettingsHubScreen(
         OtaFirmwareDialog(
             isModuleConnected = uiState.isModuleConnected,
             ignitionOn = uiState.ignitionOn,
+            lockModeAman = uiState.lockModeAman,
             activeIp = uiState.selectedMotor?.ipAddress ?: settings.activeIp,
             otaState = uiState.otaState,
             onStartOtaUpdate = onStartOtaUpdate,
+            onSuppressNextBackgroundLock = onSuppressNextBackgroundLock,
             onDismiss = {
                 if (!uiState.otaState.isUploading) {
                     onResetOtaState()
@@ -1726,6 +1753,10 @@ fun SettingsHubScreen(
             expectedPin = settings.appPin,
             expectedPattern = settings.appPattern,
             preferredLockMethod = settings.effectivePrimaryLockMethod,
+            failedAttempts = uiState.lockFailedAttempts,
+            lockoutUntilElapsedMs = uiState.lockoutUntilElapsedMs,
+            onVerifyPin = onVerifyOwnerPin,
+            onVerifyPattern = onVerifyOwnerPattern,
             onVerified = {
                 pendingAuthAction = null
                 openProtectedAction(action)

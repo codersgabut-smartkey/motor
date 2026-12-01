@@ -20,7 +20,8 @@
  *  1. "WebSockets" oleh Markus Sattler (Links2004)
  *  2. "rc-switch"  oleh sui77
  *
- *  EXPORT OTA:
+ *  EXPORT OTA (Arduino IDE -> Tools):
+ *  Board: LOLIN(WEMOS) D1 R2 & mini | Disarankan MMU: 16KB cache + 48KB IRAM (ruang IRAM lega).
  *  Sketch -> Export Compiled Binary -> file Sarama_SmartKey.ino.bin otomatis
  *  menggabungkan seluruh tab .h dan siap dikirim via OTA dari aplikasi Android.
  * ============================================================================
@@ -72,8 +73,14 @@ void setup() {
   allRelaysOffSafe();
 
   Serial.println();
-  Serial.print(F("=== Sarama_SmartKey | SN: "));
-  Serial.print(activeSerialPrefix());
+  Serial.print(F("=== Bikora / Sarama_SmartKey | SN: "));
+  if (cfg.modeAman) {
+    char maskedSn[16];
+    formatMaskedSerialHint(maskedSn, sizeof(maskedSn));
+    Serial.print(maskedSn);
+  } else {
+    Serial.print(activeSerialPrefix());
+  }
   Serial.println(cfg.wifiProvisioned ? F(" | Mode Produksi Aktif ===") : F(" | Mode Setup AP Pertama ==="));
 
   // Baca kondisi awal kunci kontak fisik D2 (jika diaktifkan) & starter fisik (A0 <350) saat boot
@@ -114,9 +121,21 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  if (otaRebootPending && (long)(now - otaRebootAtMs) >= 0) {
-    delay(40);
-    ESP.restart();
+  if (otaRebootPending) {
+    updateBeepTimer(now);
+    if ((long)(now - otaRebootAtMs) >= 0) {
+      allRelaysOffSafe();
+      delay(40);
+      ESP.restart();
+    } else {
+      delay(2);
+    }
+    return;
+  }
+
+  if (sleepPending && (long)(now - sleepPendingAtMs) >= 0) {
+    sleepPending = false;
+    enterPowerSaveSleep();
     return;
   }
 

@@ -5,7 +5,11 @@
 // ============================================================================
 
 inline unsigned long elapsedSince(unsigned long now, unsigned long startMs) {
-  return ((long)(now - startMs) >= 0) ? (unsigned long)(now - startMs) : 0UL;
+  unsigned long futureSkew = (unsigned long)(startMs - now);
+  if (futureSkew > 0UL && futureSkew <= 60000UL) {
+    return 0UL;
+  }
+  return (unsigned long)(now - startMs);
 }
 
 inline void setRelay(uint8_t pin, bool on) {
@@ -55,7 +59,12 @@ void allRelaysOffSafe() {
   engineStartedInCycle       = false;
   starterOn                  = false;
   starterPreDelayActive      = false;
+  starterOwnerWsClient       = -1;
+  physicalKeyOwnsKontak      = false;
   physicalStarterOwnsCrank   = false;
+  smartKeyStarterActive      = false;
+  kontakTurnedOnAtMs         = 0;
+  starterClickCount          = 0;
   rfAuthorizedStart          = false;
   alarmTriggered             = false;
   alarmHornPulse             = false;
@@ -104,20 +113,39 @@ bool isValidSerialString(const char* s) {
 }
 
 void generateFactorySerialFromChip(char* outBuf, size_t outSize) {
-  if (outSize < 12) {
+  if (outSize < 14) {
     if (outSize > 0) outBuf[0] = '\0';
     return;
   }
   uint8_t mac[6] = {0};
   WiFi.macAddress(mac);
   uint32_t chipId = ESP.getChipId();
-  uint32_t hash = 2166136261UL ^ chipId;
-  for (uint8_t i = 0; i < 6; i++) {
-    hash ^= mac[i];
-    hash *= 16777619UL;
+  uint32_t entropyPool[10];
+  entropyPool[0] = chipId;
+  entropyPool[1] = (uint32_t)analogRead(PIN_STARTER_FISIK) ^ (micros() << 10);
+  for (uint8_t i = 0; i < 8; i++) {
+    delayMicroseconds(13);
+    entropyPool[i + 2] = RANDOM_REG32 ^ ESP.getCycleCount() ^ (micros() + (uint32_t)i * 2654435761UL);
   }
-  uint32_t tailMix = (chipId * 2654435761UL) ^ hash;
-  snprintf(outBuf, outSize, "SRM%08lX", (unsigned long)tailMix);
+
+  br_sha256_context shaCtx;
+  br_sha256_init(&shaCtx);
+  br_sha256_update(&shaCtx, mac, sizeof(mac));
+  br_sha256_update(&shaCtx, entropyPool, sizeof(entropyPool));
+  uint8_t digest[32];
+  br_sha256_out(&shaCtx, digest);
+
+  // 40-bit entropy acak permanen (disimpan ke EEPROM ber-CRC16): tidak dapat dihitung offline dari MAC/ChipId
+  snprintf(
+    outBuf,
+    outSize,
+    "SRM%02X%02X%02X%02X%02X",
+    digest[0],
+    digest[1],
+    digest[2],
+    digest[3],
+    digest[4]
+  );
 }
 
 void formatMaskedSerialHint(char* outBuf, size_t outSize) {
@@ -161,8 +189,14 @@ void flushConfigNow() {
   if (!eepromDirty) return;
   cfg.magic = EEPROM_MAGIC;
   cfg.crc16 = computePersistStateCrc16(cfg);
+  if (hasLastCommittedCfg && memcmp(&cfg, &lastCommittedCfg, sizeof(PersistState)) == 0) {
+    eepromDirty = false;
+    return;
+  }
   EEPROM.put(0, cfg);
   EEPROM.commit();
+  memcpy(&lastCommittedCfg, &cfg, sizeof(PersistState));
+  hasLastCommittedCfg = true;
   eepromDirty = false;
 }
 
@@ -335,6 +369,9 @@ void loadConfig() {
   if (changed) {
     eepromDirty = true;
     flushConfigNow();
+  } else {
+    memcpy(&lastCommittedCfg, &cfg, sizeof(PersistState));
+    hasLastCommittedCfg = true;
   }
 }
 
@@ -446,7 +483,7 @@ void updateBeepTimer(unsigned long now) {
 }
 
 void enterPowerSaveSleep() {
-  if (sleepModeActive) {
+  if (sleepModeActive || kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
     return;
   }
   if (!cfg.modeAman) {

@@ -85,6 +85,13 @@ class LocalIpScanner(private val context: Context) {
         }
     }
 
+    init {
+        val cm = runCatching {
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        }.getOrNull()
+        ensureNetworkCallbackRegistered(cm)
+    }
+
     private fun ensureNetworkCallbackRegistered(cm: ConnectivityManager?) {
         if (cm == null || !callbackRegistered.compareAndSet(false, true)) return
         runCatching {
@@ -158,6 +165,7 @@ class LocalIpScanner(private val context: Context) {
             wifiClientIps.add(wifiLinkIpv4)
         }
         LocalSubnetBinder.updateWifiClientIps(wifiClientIps)
+        LocalSubnetBinder.updateExcludedIps(cellularOrVpnIps)
 
         val discoveredInterfaces = buildList {
             try {
@@ -423,8 +431,13 @@ class LocalIpScanner(private val context: Context) {
                 lowerName.startsWith("rmnet") ||
                 lowerName.startsWith("v4-rmnet") ||
                 lowerName.startsWith("ccmni") ||
+                lowerName.startsWith("v4-ccmni") ||
                 lowerName.startsWith("pdp") ||
+                lowerName.startsWith("v4-pdp") ||
                 lowerName.startsWith("tun") ||
+                lowerName.startsWith("wg") ||
+                lowerName.startsWith("ipsec") ||
+                lowerName.startsWith("tailscale") ||
                 lowerName.startsWith("ppp") ||
                 lowerName.startsWith("dummy") ||
                 lowerName.startsWith("clat") ||

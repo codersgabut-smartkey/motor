@@ -66,7 +66,9 @@ class UdpDiscoveryHelper(private val context: Context) {
             }
             if (hotspotBindIp != null) {
                 val hotspotPrefix = hotspotBindIp.split(".").take(3).joinToString(".")
+                val hotspotOsBroadcasts = collectLocalInterfaceBroadcasts(setOf(hotspotBindIp))
                 val hotspotTargets = buildList {
+                    hotspotOsBroadcasts.forEach { add(it) }
                     if (NetworkValidator.isPrivateLanIp("$hotspotPrefix.1")) {
                         add("$hotspotPrefix.255")
                     }
@@ -74,30 +76,73 @@ class UdpDiscoveryHelper(private val context: Context) {
                 }.distinct()
                 val merged = LinkedHashMap<String, DiscoveredHost>()
                 coroutineScope {
-                    val hotspotJob = async {
-                        discoverOnSocket(
-                            bindLocalIp = hotspotBindIp,
-                            targets = hotspotTargets,
-                            snapshot = snapshot,
-                            timeoutMs = timeoutMs,
-                            lastConnectedIp = lastConnectedIp,
-                            stopOnFirst = stopOnFirst
-                        )
-                    }
-                    val wildcardJob = async {
-                        discoverOnSocket(
-                            bindLocalIp = null,
-                            targets = targets,
-                            snapshot = snapshot,
-                            timeoutMs = timeoutMs,
-                            lastConnectedIp = lastConnectedIp,
-                            stopOnFirst = stopOnFirst
-                        )
-                    }
-                    for (host in hotspotJob.await() + wildcardJob.await()) {
-                        val existing = merged[host.ip]
-                        if (existing == null || host.latencyMs < existing.latencyMs) {
-                            merged[host.ip] = host
+                    if (stopOnFirst) {
+                        val firstFound = kotlinx.coroutines.CompletableDeferred<List<DiscoveredHost>>()
+                        val hotspotJob = async {
+                            val found = discoverOnSocket(
+                                bindLocalIp = hotspotBindIp,
+                                targets = hotspotTargets,
+                                snapshot = snapshot,
+                                timeoutMs = timeoutMs,
+                                lastConnectedIp = lastConnectedIp,
+                                stopOnFirst = true
+                            )
+                            if (found.isNotEmpty()) firstFound.complete(found)
+                            found
+                        }
+                        val wildcardJob = async {
+                            val found = discoverOnSocket(
+                                bindLocalIp = null,
+                                targets = targets,
+                                snapshot = snapshot,
+                                timeoutMs = timeoutMs,
+                                lastConnectedIp = lastConnectedIp,
+                                stopOnFirst = true
+                            )
+                            if (found.isNotEmpty()) firstFound.complete(found)
+                            found
+                        }
+                        val completionWatcher = async {
+                            val a = runCatching { hotspotJob.await() }.getOrDefault(emptyList())
+                            val b = runCatching { wildcardJob.await() }.getOrDefault(emptyList())
+                            firstFound.complete(a + b)
+                        }
+                        val winners = firstFound.await()
+                        hotspotJob.cancel()
+                        wildcardJob.cancel()
+                        completionWatcher.cancel()
+                        for (host in winners) {
+                            val existing = merged[host.ip]
+                            if (existing == null || host.latencyMs < existing.latencyMs) {
+                                merged[host.ip] = host
+                            }
+                        }
+                    } else {
+                        val hotspotJob = async {
+                            discoverOnSocket(
+                                bindLocalIp = hotspotBindIp,
+                                targets = hotspotTargets,
+                                snapshot = snapshot,
+                                timeoutMs = timeoutMs,
+                                lastConnectedIp = lastConnectedIp,
+                                stopOnFirst = false
+                            )
+                        }
+                        val wildcardJob = async {
+                            discoverOnSocket(
+                                bindLocalIp = null,
+                                targets = targets,
+                                snapshot = snapshot,
+                                timeoutMs = timeoutMs,
+                                lastConnectedIp = lastConnectedIp,
+                                stopOnFirst = false
+                            )
+                        }
+                        for (host in hotspotJob.await() + wildcardJob.await()) {
+                            val existing = merged[host.ip]
+                            if (existing == null || host.latencyMs < existing.latencyMs) {
+                                merged[host.ip] = host
+                            }
                         }
                     }
                 }

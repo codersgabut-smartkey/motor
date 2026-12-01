@@ -289,7 +289,7 @@ fun FirstRunSecuritySetupDialog(
                                         OutlinedTextField(
                                             value = serialInput,
                                             onValueChange = {
-                                                serialInput = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(16)
+                                                serialInput = it.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(20)
                                                 errorMessage = null
                                             },
                                             label = { Text("Kode Perangkat (min. 6 karakter)") },

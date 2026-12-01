@@ -100,6 +100,8 @@ struct PersistState {
 };
 
 PersistState cfg;
+PersistState lastCommittedCfg;
+bool         hasLastCommittedCfg = false;
 
 // --- Status Motor, Koneksi & OTA ---
 bool kontakOn                   = false;
@@ -114,6 +116,8 @@ bool hotspotEverConnected       = false;
 bool wifiConnectBeepDone        = false;
 bool wifiDisconnectBeepDone     = false;
 bool inSetupApMode              = false;
+bool setupApIdleClosed          = false; // True bila Setup AP ditutup otomatis karena idle 10 mnt (unit belum diprovisioning)
+bool wifiModemSleepActive       = false; // True saat WiFi parked-standby diturunkan ke WIFI_MODEM_SLEEP demi hemat aki
 bool hotspotCountdownWarnActive = false;
 bool hotspotWarnPulse           = false;
 bool failSafeTriggered          = false;
@@ -123,8 +127,10 @@ bool udpDiscoveryRunning        = false;
 bool eepromDirty                = false;
 bool otaUpdateAuthorized        = false;
 bool otaUpdateSucceeded         = false;
+bool otaUploadSeen              = false;
 bool otaRebootPending           = false;
 bool wifiSwitchPending          = false;
+bool sleepPending               = false;
 
 unsigned long lastWifiAttemptMs       = 0;
 unsigned long disconnectStartedMs     = 0;
@@ -141,6 +147,8 @@ unsigned long lastTelemetryPushMs     = 0;
 unsigned long hotspotWarnLastBlinkMs  = 0;
 unsigned long otaRebootAtMs           = 0;
 unsigned long wifiActionPendingAtMs   = 0;
+unsigned long sleepPendingAtMs        = 0;
+int8_t        starterOwnerWsClient    = -1;
 int           lastPushedRssi          = 0;
 String        otaErrorMessage         = "";
 String        pendingWifiSsid         = "";
@@ -227,8 +235,9 @@ inline int roundRssiFloat(float v) {
 }
 
 // --- Serial Monitor Command Buffer ---
-char   serialCmdBuf[64];
-size_t serialCmdLen = 0;
+char   serialCmdBuf[128];
+size_t serialCmdLen      = 0;
+bool   serialCmdOverflow = false;
 
 // --- Deklarasi Maju (Forward Declarations) Lintas Tab .h ---
 const char* activeWifiSsid();

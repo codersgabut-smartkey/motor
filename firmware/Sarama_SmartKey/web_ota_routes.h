@@ -59,6 +59,16 @@ void handleCariMotor()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMo
 
 void handleSleep() {
   if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return;
+  if (kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(409, F("application/json"), F("{\"ok\":false,\"message\":\"Matikan kontak dan mesin motor terlebih dahulu sebelum masuk Mode Hemat Daya.\"}"));
+    return;
+  }
+  if (cfg.rfNormal == 0) {
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(409, F("application/json"), F("{\"ok\":false,\"message\":\"Remote RF belum terpasang — Mode Hemat Daya dinonaktifkan agar perangkat tidak terkunci.\"}"));
+    return;
+  }
   if (!cfg.modeAman) {
     cfg.modeAman = true;
     saveConfig();
@@ -66,7 +76,8 @@ void handleSleep() {
   flushConfigNow();
   allRelaysOffSafe();
   sendStatusResponse();
-  enterPowerSaveSleep();
+  sleepPending = true;
+  sleepPendingAtMs = millis() + 80UL;
 }
 
 void handleStarterCal() {
@@ -101,13 +112,14 @@ void handleOtaInfo() {
   if (!checkHttpAuthAllowed()) return;
   lastConnectedActivityMs = millis();
   server.sendHeader(F("Connection"), F("close"));
-  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Supported\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.5.0-sarama-ota\"}"));
+  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Supported\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"" FIRMWARE_VERSION "\"}"));
 }
 
 void handleOtaUploadChunk() {
   HTTPUpload& upload = server.upload();
   if (upload.status == UPLOAD_FILE_START) {
     lastConnectedActivityMs = millis();
+    otaUploadSeen = true;
     otaUpdateAuthorized = false;
     otaUpdateSucceeded = false;
     otaErrorMessage = "";
@@ -118,6 +130,14 @@ void handleOtaUploadChunk() {
     }
     resetAuthFailures();
 
+    if (inSetupApMode) {
+      otaErrorMessage = "Keluar dari Mode Setup WiFi terlebih dahulu sebelum update OTA.";
+      return;
+    }
+    if (cfg.modeAman) {
+      otaErrorMessage = "Matikan Mode Aman (UNLOCK) terlebih dahulu sebelum update OTA.";
+      return;
+    }
     if (kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE || jokActive) {
       otaErrorMessage = "Matikan kontak dan mesin motor terlebih dahulu sebelum update OTA.";
       return;
@@ -196,16 +216,37 @@ void handleOtaUploadChunk() {
 
 void handleOtaFinished() {
   server.sendHeader(F("Connection"), F("close"));
-  if (otaUpdateSucceeded) {
+  bool authLockedNow = isAuthLocked(millis());
+  bool seenUpload = otaUploadSeen;
+  bool succeeded = seenUpload && otaUpdateSucceeded && !authLockedNow;
+  String errMsg = otaErrorMessage;
+
+  // Bersihkan state global OTA setelah request selesai agar tidak bocor ke request berikutnya
+  otaUploadSeen = false;
+  otaUpdateSucceeded = false;
+  otaUpdateAuthorized = false;
+  otaErrorMessage = "";
+
+  if (authLockedNow) {
+    server.send(429, F("application/json"), F("{\"ok\":false,\"message\":\"Terlalu banyak percobaan Serial salah. Tunggu 20 detik.\"}"));
+    return;
+  }
+  if (!seenUpload) {
+    server.send(400, F("application/json"), F("{\"ok\":false,\"message\":\"File firmware (.bin) tidak ditemukan pada permintaan OTA.\"}"));
+    return;
+  }
+  if (succeeded) {
     forceBeepCount(3); // 3x Beep Pendek (115ms) tanda update firmware OTA selesai & modul akan restart
     server.send(200, F("application/json"), F("{\"ok\":true,\"message\":\"Firmware berhasil diperbarui. Modul sedang restart...\"}"));
     otaRebootPending = true;
     otaRebootAtMs = millis() + 850UL; // Beri waktu 850ms agar 3x beep selesai berbunyi utuh sebelum restart
   } else {
-    String errMsg = otaErrorMessage.length() > 0 ? otaErrorMessage : String(F("Update firmware OTA gagal."));
-    int httpCode = (errMsg.indexOf(F("kontak")) >= 0) ? 409 : 400;
+    String finalErr = errMsg.length() > 0 ? errMsg : String(F("Update firmware OTA gagal."));
+    int httpCode = (finalErr.indexOf(F("kontak")) >= 0 ||
+                    finalErr.indexOf(F("Mode Aman")) >= 0 ||
+                    finalErr.indexOf(F("Setup WiFi")) >= 0) ? 409 : 400;
     String json = F("{\"ok\":false,\"message\":\"");
-    json += jsonEscapeSimple(errMsg);
+    json += jsonEscapeSimple(finalErr);
     json += F("\"}");
     server.send(httpCode, F("application/json"), json);
   }
@@ -217,7 +258,7 @@ const char RF_PAIR_HTML[] PROGMEM = R"rawliteral(
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pairing Remote RF Sarama</title>
+<title>Pairing Remote RF — Bikora SmartKey</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;background:#0b1220;color:#f1f5f9;margin:0;padding:16px}
   .card{background:#151f32;border:1px solid #283750;border-radius:14px;padding:14px;margin-bottom:12px;max-width:460px;margin-inline:auto}
@@ -402,7 +443,7 @@ const char SETUP_WIFI_HTML[] PROGMEM = R"rawliteral(
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Setup Hotspot Sarama SmartKey</title>
+<title>Setup Hotspot — Bikora SmartKey</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;background:#0b1220;color:#f1f5f9;margin:0;padding:16px}
   .card{background:#151f32;border:1px solid #283750;border-radius:14px;padding:16px;max-width:440px;margin:12px auto}
@@ -421,7 +462,7 @@ const char SETUP_WIFI_HTML[] PROGMEM = R"rawliteral(
 </head>
 <body>
   <div class="card">
-    <h1>Setup Hotspot Sarama SmartKey</h1>
+    <h1>Setup Hotspot Bikora SmartKey</h1>
     <p class="sub">Serial Number modul terdeteksi otomatis. Anda juga dapat menggantinya sesuai keinginan (6-20 huruf/angka).</p>
     <div class="snbox">
       <div class="snlbl">Serial Number Aktif Modul:</div>
@@ -469,7 +510,7 @@ async function submitSetup(){
     let j = null; try{ j = JSON.parse(txt); }catch(_){}
     if(r.ok && (!j || j.ok)){
       msg.className='msg ok';
-      msg.textContent = (j && j.message) ? j.message : 'Berhasil disimpan! Nyalakan Hotspot HP Anda dan buka aplikasi Sarama.';
+      msg.textContent = (j && j.message) ? j.message : 'Berhasil disimpan! Nyalakan Hotspot HP Anda dan buka aplikasi Bikora.';
     } else {
       msg.className='msg err';
       msg.textContent = (j && j.message) ? j.message : (txt || 'Gagal menyimpan pengaturan.');
@@ -512,18 +553,20 @@ void handleSetupInfo() {
   json.reserve(320);
   json += F("{\"ok\":true,\"device\":\"");
   json += DEVICE_NAME;
-  json += F("\",\"firmware\":\"5.4.0-sarama-ota\",\"setupMode\":");
+  json += F("\",\"firmware\":\"" FIRMWARE_VERSION "\",\"setupMode\":");
   json += (inSetupApMode ? F("true") : F("false"));
   json += F(",\"provisioned\":");
   json += (cfg.wifiProvisioned ? F("true") : F("false"));
   json += F(",\"serialHint\":\"");
   json += serialHint;
+#if !COMMERCIAL_LOCKED_SETUP_AP
   if (inSetupApMode) {
-    // Saat di Mode Setup AP (192.168.4.1), tampilkan Serial Number utuh agar pengguna yang
-    // meng-upload via OTA (tanpa kabel USB/Serial Monitor) langsung mengetahui & otomatis terisi di Aplikasi.
+    // Saat COMMERCIAL_LOCKED_SETUP_AP = false (belum cetak stiker Serial per boks), tampilkan Serial utuh
+    // saat Setup AP agar aplikasi Bikora mengisi Kode Perangkat secara otomatis tanpa kabel USB.
     json += F("\",\"deviceSerial\":\"");
     json += jsonEscapeSimple(String(activeSerialPrefix()));
   }
+#endif
   json += F("\",\"requireSerial\":");
   json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
   json += F(",\"apSsid\":\"");
@@ -634,13 +677,20 @@ void handleSetupWifiSubmit() {
 
 void registerSerialCaseVariants(const char* serialActive, const char* suffix, HTTPMethod method, void (*fn)()) {
   if (strlen(serialActive) == 0) return;
-  String upperPath = String("/") + serialActive + suffix;
-  server.on(upperPath.c_str(), method, fn);
+  String exactPath = String("/") + serialActive + suffix;
+  server.on(exactPath.c_str(), method, fn);
+
+  String serialUpper = String(serialActive);
+  serialUpper.toUpperCase();
+  String upperPath = String("/") + serialUpper + suffix;
+  if (!upperPath.equals(exactPath)) {
+    server.on(upperPath.c_str(), method, fn);
+  }
 
   String serialLower = String(serialActive);
   serialLower.toLowerCase();
   String lowerPath = String("/") + serialLower + suffix;
-  if (!lowerPath.equals(upperPath)) {
+  if (!lowerPath.equals(exactPath) && !lowerPath.equals(upperPath)) {
     server.on(lowerPath.c_str(), method, fn);
   }
   if (serialLower.length() > 0) {
@@ -649,8 +699,42 @@ void registerSerialCaseVariants(const char* serialActive, const char* suffix, HT
       serialTitle.setCharAt(0, (char)(serialTitle[0] - 32));
     }
     String titlePath = String("/") + serialTitle + suffix;
-    if (!titlePath.equals(upperPath) && !titlePath.equals(lowerPath)) {
+    if (!titlePath.equals(exactPath) && !titlePath.equals(upperPath) && !titlePath.equals(lowerPath)) {
       server.on(titlePath.c_str(), method, fn);
+    }
+  }
+}
+
+void registerOtaSerialCaseVariants(const char* serialActive) {
+  if (strlen(serialActive) == 0) return;
+  String exactPath = String("/") + serialActive + "ota";
+  server.on(exactPath.c_str(), HTTP_GET, handleOtaInfo);
+  server.on(exactPath.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
+
+  String serialUpper = String(serialActive);
+  serialUpper.toUpperCase();
+  String upperPath = String("/") + serialUpper + "ota";
+  if (!upperPath.equals(exactPath)) {
+    server.on(upperPath.c_str(), HTTP_GET, handleOtaInfo);
+    server.on(upperPath.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
+  }
+
+  String serialLower = String(serialActive);
+  serialLower.toLowerCase();
+  String lowerPath = String("/") + serialLower + "ota";
+  if (!lowerPath.equals(exactPath) && !lowerPath.equals(upperPath)) {
+    server.on(lowerPath.c_str(), HTTP_GET, handleOtaInfo);
+    server.on(lowerPath.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
+  }
+  if (serialLower.length() > 0) {
+    String serialTitle = serialLower;
+    if (serialTitle[0] >= 'a' && serialTitle[0] <= 'z') {
+      serialTitle.setCharAt(0, (char)(serialTitle[0] - 32));
+    }
+    String titlePath = String("/") + serialTitle + "ota";
+    if (!titlePath.equals(exactPath) && !titlePath.equals(upperPath) && !titlePath.equals(lowerPath)) {
+      server.on(titlePath.c_str(), HTTP_GET, handleOtaInfo);
+      server.on(titlePath.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
     }
   }
 }
@@ -733,35 +817,12 @@ void setupWebRoutes() {
   registerSerialCaseVariants(serialActive, "setup/wifi", HTTP_GET, handleSetupWifiSubmit);
   registerSerialCaseVariants(serialActive, "setup/wifi", HTTP_POST, handleSetupWifiSubmit);
 
-  // Update Firmware OTA lewat WiFi (dilindungi Serial Lock, mendukung huruf besar/kecil)
+  // Update Firmware OTA lewat WiFi (dilindungi Serial Lock, mendukung huruf besar/kecil/campuran)
   if (!REQUIRE_SERIAL_LOCK) {
     server.on("/ota", HTTP_GET, handleOtaInfo);
     server.on("/ota", HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
   }
-  if (strlen(serialActive) > 0) {
-    String otaUpper = String("/") + serialActive + "ota";
-    server.on(otaUpper.c_str(), HTTP_GET, handleOtaInfo);
-    server.on(otaUpper.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
-
-    String serialLower = String(serialActive);
-    serialLower.toLowerCase();
-    String otaLower = String("/") + serialLower + "ota";
-    if (!otaLower.equals(otaUpper)) {
-      server.on(otaLower.c_str(), HTTP_GET, handleOtaInfo);
-      server.on(otaLower.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
-    }
-    if (serialLower.length() > 0) {
-      String serialTitle = serialLower;
-      if (serialTitle[0] >= 'a' && serialTitle[0] <= 'z') {
-        serialTitle.setCharAt(0, (char)(serialTitle[0] - 32));
-      }
-      String otaTitle = String("/") + serialTitle + "ota";
-      if (!otaTitle.equals(otaUpper) && !otaTitle.equals(otaLower)) {
-        server.on(otaTitle.c_str(), HTTP_GET, handleOtaInfo);
-        server.on(otaTitle.c_str(), HTTP_POST, handleOtaFinished, handleOtaUploadChunk);
-      }
-    }
-  }
+  registerOtaSerialCaseVariants(serialActive);
 
   server.onNotFound([]() {
     String uri = server.uri();
@@ -816,8 +877,10 @@ void setupWebRoutes() {
       }
     }
 
-    // Saat modul berada di Mode Setup AP (192.168.4.1), izinkan juga submit /setup/wifi langsung
-    // agar pengguna dapat menyimpan Hotspot sekaligus mengganti Serial Number tanpa kabel USB
+#if !COMMERCIAL_LOCKED_SETUP_AP
+    // Saat modul berada di Mode Setup AP (192.168.4.1) pada mode praktis (tanpa stiker Serial),
+    // izinkan submit /setup/wifi langsung agar pengguna dapat menyimpan Hotspot sekaligus mengganti Serial tanpa USB.
+    // Bila COMMERCIAL_LOCKED_SETUP_AP = true, submit wajib memakai prefix /<SERIAL>setup/wifi yang valid.
     if (inSetupApMode && (server.method() == HTTP_GET || server.method() == HTTP_POST)) {
       String cleanPath = uri;
       while (cleanPath.startsWith("/")) cleanPath.remove(0, 1);
@@ -827,6 +890,7 @@ void setupWebRoutes() {
         return;
       }
     }
+#endif
 
     unsigned long now = millis();
     if (isAuthLocked(now)) {

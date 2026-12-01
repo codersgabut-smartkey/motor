@@ -116,20 +116,29 @@ object LocalCryptoHelper {
         }.getOrElse { plain }
     }
 
-    fun decryptAtRest(stored: String): String {
-        if (stored.isEmpty()) return ""
-        if (!isEncryptedAtRest(stored)) return stored
-        val key = getOrCreateKeystoreSecretKey() ?: return ""
+    data class DecryptResult(
+        val value: String,
+        val failed: Boolean = false
+    )
+
+    fun decryptAtRestDetailed(stored: String): DecryptResult {
+        if (stored.isEmpty()) return DecryptResult(value = "", failed = false)
+        if (!isEncryptedAtRest(stored)) return DecryptResult(value = stored, failed = false)
+        val key = getOrCreateKeystoreSecretKey() ?: return DecryptResult(value = "", failed = true)
         return runCatching {
             val parts = stored.split('$')
-            if (parts.size != 3) return ""
+            if (parts.size != 3) return DecryptResult(value = "", failed = true)
             val iv = Base64.getDecoder().decode(parts[1])
             val cipherBytes = Base64.getDecoder().decode(parts[2])
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
-        }.getOrDefault("")
+            DecryptResult(value = String(cipher.doFinal(cipherBytes), Charsets.UTF_8), failed = false)
+        }.getOrElse {
+            DecryptResult(value = "", failed = true)
+        }
     }
+
+    fun decryptAtRest(stored: String): String = decryptAtRestDetailed(stored).value
 
     private fun derivePbkdf2(chars: CharArray, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(chars, salt, PBKDF2_ITERATIONS, PBKDF2_KEY_BITS)
@@ -140,6 +149,7 @@ object LocalCryptoHelper {
         }
     }
 
+    @Synchronized
     private fun getOrCreateKeystoreSecretKey(): SecretKey? {
         return runCatching {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER)

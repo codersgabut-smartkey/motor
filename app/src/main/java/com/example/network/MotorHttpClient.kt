@@ -192,7 +192,7 @@ class MotorHttpClient(
                 val rawBody = response.peekBody(MAX_RESPONSE_BYTES).string().trim()
                 val parsed = parseModuleResponse(rawBody)
                 val handshake = if (parsed == null || rawBody.indexOf('{') >= 0) {
-                    EspHandshakeParser.detectAndParse(rawBody)
+                    EspHandshakeParser.detectAndParseJson(rawBody)
                 } else {
                     null
                 }
@@ -215,7 +215,10 @@ class MotorHttpClient(
                 } else {
                     val failureMessage = when (response.code) {
                         404 -> "Kode Perangkat tidak cocok"
-                        409 -> rawBody.take(180).ifBlank { "Kondisi keamanan perangkat belum terpenuhi." }
+                        409 -> runCatching {
+                            org.json.JSONObject(rawBody).optString("message").trim()
+                        }.getOrNull()?.takeIf { it.isNotBlank() }
+                            ?: rawBody.take(180).ifBlank { "Kondisi keamanan perangkat belum terpenuhi." }
                         429 -> "Terlalu banyak percobaan Kode salah. Tunggu 20 detik."
                         else -> "Perangkat motor tidak merespons dengan benar"
                     }
@@ -308,7 +311,7 @@ class MotorHttpClient(
                     lastLatency = (System.currentTimeMillis() - startTime).coerceAtLeast(1L)
                     if (response.isSuccessful) {
                         val rawBody = response.peekBody(MAX_RESPONSE_BYTES).string().trim()
-                        val config = EspHandshakeParser.detectAndParse(rawBody)
+                        val config = EspHandshakeParser.detectAndParseJson(rawBody)
                         if (config != null) {
                             return@withContext EspHandshakeFetchResult.Detected(
                                 config = config,
@@ -674,10 +677,12 @@ class MotorHttpClient(
         serialNumber: String,
         ssid: String,
         password: String,
-        timeoutMs: Int = 4500
+        timeoutMs: Int = 4500,
+        authSerial: String = serialNumber
     ): ProvisionResult = withContext(Dispatchers.IO) {
         val cleanIp = ip.trim()
         val cleanSerial = sanitizePathToken(serialNumber)
+        val cleanAuthSerial = sanitizePathToken(authSerial).takeIf { it.length >= 6 } ?: cleanSerial
         val cleanSsid = ssid.trim().replace("\r", "").replace("\n", "")
         val cleanPass = password.replace("\r", "").replace("\n", "")
 
@@ -703,7 +708,7 @@ class MotorHttpClient(
                 .scheme("http")
                 .host(cleanIp)
                 .port(port)
-                .addPathSegment("${cleanSerial}setup")
+                .addPathSegment("${cleanAuthSerial}setup")
                 .addPathSegment("wifi")
                 .build()
         } catch (_: IllegalArgumentException) {
@@ -809,6 +814,8 @@ class MotorHttpClient(
         fun createDefaultSharedClient(): OkHttpClient = OkHttpClient.Builder()
             .socketFactory(LocalSubnetSocketFactory())
             .connectionPool(ConnectionPool(2, 5L, TimeUnit.SECONDS))
+            .followRedirects(false)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(false)
             .build()
         private val PERCENT_ENCODED_REGEX = Regex("%[0-9A-Fa-f]{2}")

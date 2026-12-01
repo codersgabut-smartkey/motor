@@ -51,6 +51,7 @@ void actionKontakOn() {
     cfg.modeAman = false;
     saveConfig();
   }
+  rfAuthorizedStart = false;
   autoStartLockedAway = false;
   kontakOn = true;
   kontakTurnedOnAtMs = millis();
@@ -70,6 +71,7 @@ void actionKontakOff() {
   dsPhase = DS_IDLE;
   starterOn = false;
   starterPreDelayActive = false;
+  starterOwnerWsClient = -1;
   physicalKeyOwnsKontak = false;
   physicalStarterOwnsCrank = false;
   rfAuthorizedStart = false;
@@ -89,8 +91,12 @@ void actionKontakOff() {
   broadcastWsStatus();
 }
 
-void actionLangsungHidup(bool skipDefaultBeep = false) {
-  if (!isAppWifiControlAllowed()) {
+void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
+  if (!fromRf && !isAppWifiControlAllowed()) {
+    broadcastWsStatus();
+    return;
+  }
+  if (inSetupApMode) {
     broadcastWsStatus();
     return;
   }
@@ -110,12 +116,15 @@ void actionLangsungHidup(bool skipDefaultBeep = false) {
     cfg.modeAman = false;
     saveConfig();
   }
+  rfAuthorizedStart = fromRf;
   autoStartLockedAway = false;
   starterOn = false;
   starterPreDelayActive = false;
+  starterOwnerWsClient = -1;
   setRelay(PIN_RELAY_STARTER, false);
   setRelay(PIN_RELAY_REM, false);
   kontakOn = true;
+  kontakTurnedOnAtMs = millis();
   engineStartedInCycle = true;
   setRelay(PIN_RELAY_KONTAK, true);
   setRelay(PIN_RELAY_STANDAR, true); // Aktif sejak awal agar pompa bensin NMAX tetap bekerja saat standar samping turun
@@ -129,12 +138,14 @@ void actionLangsungHidup(bool skipDefaultBeep = false) {
 
 void actionLangsungHidupFromRf() {
   stopFinderSequenceCompletely();
-  rfAuthorizedStart = true;
-  actionLangsungHidup(false);
+  actionLangsungHidup(false, true);
 }
 
 void applyModeAman(bool withBeep) {
   stopFinderSequenceCompletely();
+  autoStartReady = false;
+  rfAuthorizedStart = false;
+  starterOwnerWsClient = -1;
   if (cfg.modeAman && !kontakOn && dsPhase == DS_IDLE && !starterOn && !starterPreDelayActive && !alarmTriggered) {
     // Mode Aman sudah aktif dan motor sudah mati — perintah ke-2 diblokir
     broadcastWsStatus();
@@ -149,8 +160,6 @@ void applyModeAman(bool withBeep) {
   starterPreDelayActive = false;
   physicalKeyOwnsKontak = false;
   physicalStarterOwnsCrank = false;
-  rfAuthorizedStart = false;
-  autoStartReady = false;
   nearCount = 0;
   awayCount = 0;
   kontakOn = false;
@@ -246,6 +255,9 @@ void wakeFromPowerSaveSleep() {
   sleepModeActive = false;
   cfg.modeAman = false;
   autoStartLockedAway = false;
+  smartKeyStarterActive = false;
+  physicalKeyOwnsKontak = false;
+  starterOwnerWsClient = -1;
   alarmTriggered = false;
   alarmHornPulse = false;
   if (wasAlarmActive) {
@@ -277,6 +289,7 @@ void actionBukaJok() {
 void stopStarterOutputKeepKontak() {
   starterOn = false;
   starterPreDelayActive = false;
+  starterOwnerWsClient = -1;
   physicalStarterOwnsCrank = false;
   setRelay(PIN_RELAY_STARTER, false);
   setRelay(PIN_RELAY_REM, false);
@@ -287,7 +300,7 @@ void stopStarterOutputKeepKontak() {
   }
 }
 
-void actionStarterPress() {
+void actionStarterPress(int8_t wsClientNum = -1) {
   if (!isAppWifiControlAllowed()) {
     broadcastWsStatus();
     return;
@@ -322,7 +335,7 @@ void actionStarterPress() {
   starterPreDelayActive = true; // Jeda sinkron 180ms sebelum crank D5
   starterPreDelayMs = millis();
   starterOn = false;
-  engineStartedInCycle = true;
+  starterOwnerWsClient = wsClientNum;
 
   queueBeep(1);
   broadcastWsStatus();
@@ -330,10 +343,8 @@ void actionStarterPress() {
 
 void actionStarterRelease() {
   if (!starterOn && !starterPreDelayActive) {
+    starterOwnerWsClient = -1;
     return;
-  }
-  if (!starterOn && starterPreDelayActive) {
-    engineStartedInCycle = false;
   }
   // Tanpa kunci durasi minimal: langsung hentikan starter tepat saat tombol dilepas
   stopStarterOutputKeepKontak();
@@ -352,7 +363,7 @@ void actionAutoStartOn() {
   nearCount = 0;
   autoDeadbandTicks = 0;
   autoRssiInit = false;
-  autoStartReady = !kontakOn;
+  autoStartReady = (!kontakOn && !cfg.modeAman && WiFi.status() == WL_CONNECTED);
   queueBeep(1);
   saveConfig();
   broadcastWsStatus();

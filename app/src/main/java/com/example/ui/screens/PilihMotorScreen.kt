@@ -96,6 +96,9 @@ fun PilihMotorScreen(
     onCaptureParkingSpot: () -> Unit = {},
     onUpdateParkingNote: (String) -> Unit = {},
     onClearParkingSpot: () -> Unit = {},
+    onSuppressNextBackgroundLock: () -> Unit = {},
+    onVerifyOwnerPin: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onVerifyOwnerPattern: ((String, (Boolean) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -103,6 +106,8 @@ fun PilihMotorScreen(
     var editingMotor by remember { mutableStateOf<MotorEntity?>(null) }
     var showEditorDialog by remember { mutableStateOf(false) }
     var motorPendingDelete by remember { mutableStateOf<MotorEntity?>(null) }
+    var motorPendingSerialAuth by remember { mutableStateOf<MotorEntity?>(null) }
+    var showSerialAuthGate by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -253,17 +258,73 @@ fun PilihMotorScreen(
     }
 
     if (showEditorDialog) {
+        val originalSerialForEdit = if (editingMotor?.isSelected == true) {
+            editingMotor?.serialNumber?.ifBlank { uiState.settings.deviceSerial }.orEmpty()
+        } else {
+            editingMotor?.serialNumber.orEmpty()
+        }
         MotorEditorDialog(
             initialMotor = editingMotor,
-            defaultSerial = if (editingMotor?.isSelected == true) {
-                editingMotor?.serialNumber?.ifBlank { uiState.settings.deviceSerial }.orEmpty()
-            } else {
-                editingMotor?.serialNumber.orEmpty()
-            },
+            defaultSerial = originalSerialForEdit,
             onDismiss = { showEditorDialog = false },
             onSave = { motor ->
-                onSaveMotor(motor, true)
                 showEditorDialog = false
+                val serialChanged = originalSerialForEdit.trim().length >= 6 &&
+                    !motor.serialNumber.trim().equals(originalSerialForEdit.trim(), ignoreCase = true)
+                val hasAppLock = uiState.settings.hasAnyAppLockCredential
+                if (serialChanged && hasAppLock) {
+                    motorPendingSerialAuth = motor
+                    val allowFingerprint = uiState.settings.fingerprintUnlockEnabled &&
+                        com.example.network.BiometricAuthHelper.isBiometricOrDeviceCredentialAvailable(context)
+                    if (allowFingerprint) {
+                        com.example.network.BiometricAuthHelper.authenticate(
+                            context = context,
+                            title = "Verifikasi Ganti Kode Perangkat",
+                            subtitle = "Konfirmasi sidik jari sebelum mengganti Kode Perangkat motor.",
+                            negativeButtonText = "Pakai Kunci Aplikasi",
+                            onNegativeButton = { showSerialAuthGate = true },
+                            onSuccess = {
+                                val pending = motorPendingSerialAuth
+                                motorPendingSerialAuth = null
+                                if (pending != null) onSaveMotor(pending, true)
+                            },
+                            onError = { showSerialAuthGate = true }
+                        )
+                    } else {
+                        showSerialAuthGate = true
+                    }
+                } else {
+                    onSaveMotor(motor, true)
+                }
+            },
+            onSuppressNextBackgroundLock = onSuppressNextBackgroundLock
+        )
+    }
+
+    if (showSerialAuthGate && motorPendingSerialAuth != null) {
+        OwnerSecurityAuthGateDialog(
+            featureName = "Penggantian Kode Perangkat",
+            actionButtonLabel = "Verifikasi & Simpan",
+            expectedPin = uiState.settings.appPin,
+            expectedPattern = uiState.settings.appPattern,
+            preferredLockMethod = uiState.settings.effectivePrimaryLockMethod,
+            failedAttempts = uiState.lockFailedAttempts,
+            lockoutUntilElapsedMs = uiState.lockoutUntilElapsedMs,
+            onVerifyPin = onVerifyOwnerPin,
+            onVerifyPattern = onVerifyOwnerPattern,
+            onVerified = {
+                val pending = motorPendingSerialAuth
+                motorPendingSerialAuth = null
+                showSerialAuthGate = false
+                if (pending != null) onSaveMotor(pending, true)
+            },
+            onOpenPinSettings = {
+                motorPendingSerialAuth = null
+                showSerialAuthGate = false
+            },
+            onDismiss = {
+                motorPendingSerialAuth = null
+                showSerialAuthGate = false
             }
         )
     }

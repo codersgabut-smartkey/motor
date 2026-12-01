@@ -473,6 +473,7 @@ fun SmartIgnitionConsoleCard(
                             HoldToConfirmCard(
                                 requireHold = requireHoldToKill,
                                 onConfirm = onToggleIgnition,
+                                isHardwareReady = isModuleConnected,
                                 onShortTapHint = { showHoldTip = true },
                                 containerColor = if (showHoldTip) MaterialTheme.colorScheme.error else ignitionBgColor,
                                 borderColor = if (showHoldTip) {

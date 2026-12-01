@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 data class MotorCommandEvent(
@@ -129,7 +128,6 @@ internal class WifiMotorCommandRunner(
     private val triggerVibrationAlertNotification: (AppSettings, String, String) -> Unit,
     private val persistDetectedHandshake: suspend (EspHandshakeConfig) -> Unit
 ) {
-    private val directStartAbortGen = AtomicLong(0L)
     private val moduleCommandMutex = Mutex()
 
     @Volatile
@@ -181,7 +179,6 @@ internal class WifiMotorCommandRunner(
             return MotorCommandResult.Failure("Lewati sinkron latar saat perintah aktif")
         }
         if (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN || action == MotorAction.SLEEP) {
-            directStartAbortGen.incrementAndGet()
             liveSnapshot.value = liveSnapshot.value.copy(engineStartedInCycle = false)
         }
         if (action == MotorAction.DIRECT_START) {
@@ -245,7 +242,9 @@ internal class WifiMotorCommandRunner(
             triggerInstantActionFeedback(action)
         }
 
-        return moduleCommandMutex.withLock {
+        val isEmergencySafetyAction = action == MotorAction.STARTER_RELEASE || action == MotorAction.IGNITION_OFF
+
+        suspend fun runCommandBody(): MotorCommandResult {
             var effectiveTarget = resolveTarget(overrideIp, overridePort)
             if (overrideSerial != null) {
                 effectiveTarget = effectiveTarget.copy(serial = overrideSerial)
@@ -267,7 +266,7 @@ internal class WifiMotorCommandRunner(
                 action != MotorAction.STARTER_RELEASE
 
             val isProtocolOrAuthRejection = result is MotorCommandResult.Failure &&
-                result.statusCode in setOf(400, 401, 404, 429)
+                result.statusCode in setOf(400, 401, 404, 409, 429)
 
             if (result is MotorCommandResult.Failure &&
                 !isProtocolOrAuthRejection &&
@@ -295,12 +294,12 @@ internal class WifiMotorCommandRunner(
 
             var recoveredNewIp = false
             val stillAuthOrProtoFail = result is MotorCommandResult.Failure &&
-                result.statusCode in setOf(400, 401, 404, 429)
+                result.statusCode in setOf(400, 401, 404, 409, 429)
             if (result is MotorCommandResult.Failure &&
                 !stillAuthOrProtoFail &&
+                isIdempotentRetryable &&
                 overrideIp == null &&
-                allowMdnsFallback &&
-                action != MotorAction.STARTER_RELEASE
+                allowMdnsFallback
             ) {
                 val currentIpStillAlive = ipScanner.probeSingleHost(
                     ip = effectiveTarget.ip,
@@ -309,24 +308,31 @@ internal class WifiMotorCommandRunner(
                     isLastConnected = effectiveTarget.ip == effectiveTarget.settings.lastConnectedIp
                 ) != null
                 if (!currentIpStillAlive) {
-                    val discoveredHost = discoverUdpModule(450L)
+                    val udpHost = discoverUdpModule(450L)
                         ?.takeIf { it.ip.isNotBlank() && it.ip != effectiveTarget.ip }
-                        ?: discoverMdnsModule(650L)
+                    val mdnsHost = if (udpHost == null) {
+                        discoverMdnsModule(650L)
                             ?.takeIf { it.ip.isNotBlank() && it.ip != effectiveTarget.ip }
+                    } else null
+                    val discoveredHost = udpHost ?: mdnsHost
                     if (discoveredHost != null) {
                         val resolvedPort = discoveredHost.port.takeIf { it in 1..65535 } ?: effectiveTarget.port
-                        val recoveredTarget = effectiveTarget.copy(ip = discoveredHost.ip, port = resolvedPort)
-                        val retryResult = httpClient.sendModuleCommand(
-                            ip = recoveredTarget.ip,
-                            port = recoveredTarget.port,
-                            serialNumber = recoveredTarget.serial,
-                            encodedCommand = action.encodedCommand,
-                            timeoutMs = overrideTimeoutMs ?: MotorHttpClient.DEFAULT_TIMEOUT_MS
-                        )
-                        if (retryResult is MotorCommandResult.Success) {
-                            effectiveTarget = recoveredTarget
-                            result = retryResult
-                            recoveredNewIp = true
+                        val identityVerified = udpHost != null ||
+                            httpClient.fetchProvisioningInfo(discoveredHost.ip, resolvedPort, timeoutMs = 600).isSuccess
+                        if (identityVerified) {
+                            val recoveredTarget = effectiveTarget.copy(ip = discoveredHost.ip, port = resolvedPort)
+                            val retryResult = httpClient.sendModuleCommand(
+                                ip = recoveredTarget.ip,
+                                port = recoveredTarget.port,
+                                serialNumber = recoveredTarget.serial,
+                                encodedCommand = action.encodedCommand,
+                                timeoutMs = overrideTimeoutMs ?: MotorHttpClient.DEFAULT_TIMEOUT_MS
+                            )
+                            if (retryResult is MotorCommandResult.Success) {
+                                effectiveTarget = recoveredTarget
+                                result = retryResult
+                                recoveredNewIp = true
+                            }
                         }
                     }
                 }
@@ -357,7 +363,13 @@ internal class WifiMotorCommandRunner(
                     }
                 }
             }
-            result
+            return result
+        }
+
+        return if (isEmergencySafetyAction) {
+            runCommandBody()
+        } else {
+            moduleCommandMutex.withLock { runCommandBody() }
         }
     }
 

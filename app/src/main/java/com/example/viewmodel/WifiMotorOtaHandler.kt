@@ -24,6 +24,18 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
         }
         return
     }
+    if (current.lockModeAman) {
+        transientState.update {
+            it.copy(
+                otaState = OtaUpdateUiState(
+                    selectedFileName = fileName,
+                    statusMessage = "Matikan Mode Aman (pindah ke Mode Normal) terlebih dahulu sebelum memperbarui perangkat.",
+                    isError = true
+                )
+            )
+        }
+        return
+    }
     if (current.ignitionOn || current.isStarterPressed) {
         transientState.update {
             it.copy(
@@ -49,21 +61,21 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
         return
     }
 
-    viewModelScope.launch {
-        repository.pauseWebSocketAutoReconnect()
-        repository.disconnectWebSocket("Persiapan pembaruan perangkat", clearTarget = false)
-        transientState.update {
-            it.copy(
-                otaState = OtaUpdateUiState(
-                    isUploading = true,
-                    progress = 0f,
-                    selectedFileName = fileName,
-                    statusMessage = "Mengirim pembaruan ke perangkat... Jangan matikan Hotspot.",
-                    isError = false,
-                    succeeded = false
-                )
+    transientState.update {
+        it.copy(
+            otaState = OtaUpdateUiState(
+                isUploading = true,
+                progress = 0f,
+                selectedFileName = fileName,
+                statusMessage = "Mengirim pembaruan ke perangkat... Jangan matikan Hotspot.",
+                isError = false,
+                succeeded = false
             )
-        }
+        )
+    }
+
+    viewModelScope.launch {
+        repository.suspendWebSocketForNetworkLoss("Persiapan pembaruan perangkat")
         val result = repository.uploadOtaFirmware(
             firmwareBytes = firmwareBytes,
             fileName = fileName,
@@ -97,10 +109,13 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
                     )
                 }
                 emitCommandFeedback(message = result.message, isError = false)
-                delay(3500L)
+                delay(3800L)
                 if (uiState.value.settings.autoReconnectEnabled) {
-                    repository.resumeWebSocketAutoReconnect(retryImmediately = true)
+                    if (!repository.resumeWebSocketAutoReconnect(retryImmediately = true)) {
+                        ensureWebSocketConnected()
+                    }
                     quickReconnect(autoFallbackScan = false)
+                    startAutoReconnectLoop(immediate = false)
                 }
             }
             is OtaUploadResult.Failure -> {
@@ -116,8 +131,9 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
                         )
                     )
                 }
-                repository.resumeWebSocketAutoReconnect(retryImmediately = false)
-                ensureWebSocketConnected()
+                if (!repository.resumeWebSocketAutoReconnect(retryImmediately = true)) {
+                    ensureWebSocketConnected()
+                }
                 emitCommandFeedback(message = result.message, isError = true)
             }
         }
@@ -130,6 +146,21 @@ internal fun WifiMotorViewModel.performResetOtaState() {
 }
 
 internal fun WifiMotorViewModel.performRefreshRfPairingState(silent: Boolean = false) {
+    val currentState = transientState.value
+    if (!currentState.isModuleConnected && !currentState.isWebSocketConnected) {
+        if (!silent) {
+            transientState.update {
+                it.copy(
+                    rfPairingState = it.rfPairingState.copy(
+                        isLoading = false,
+                        statusMessage = "Perangkat motor belum terhubung. Sambungkan terlebih dahulu untuk membaca remote fisik.",
+                        isError = true
+                    )
+                )
+            }
+        }
+        return
+    }
     if (!silent) {
         transientState.update {
             it.copy(
@@ -146,7 +177,14 @@ internal fun WifiMotorViewModel.performRefreshRfPairingState(silent: Boolean = f
         val prevSnap = transientState.value.rfPairingState.snapshot
         val prevLearning = prevSnap.learningSlot
         val res = repository.fetchRfRemoteState()
-        if (rfStateGeneration != expectedGen) return@launch
+        if (rfStateGeneration != expectedGen) {
+            transientState.update {
+                if (it.rfPairingState.isLoading) {
+                    it.copy(rfPairingState = it.rfPairingState.copy(isLoading = false))
+                } else it
+            }
+            return@launch
+        }
         res.fold(
             onSuccess = { snap ->
                 val justStoppedLearning = prevLearning in 1..4 && snap.learningSlot == 0
@@ -201,8 +239,8 @@ internal fun WifiMotorViewModel.performRefreshRfPairingState(silent: Boolean = f
                 }
             },
             onFailure = { err ->
-                if (!silent) {
-                    transientState.update {
+                transientState.update {
+                    if (!silent) {
                         it.copy(
                             rfPairingState = it.rfPairingState.copy(
                                 isLoading = false,
@@ -210,6 +248,10 @@ internal fun WifiMotorViewModel.performRefreshRfPairingState(silent: Boolean = f
                                 isError = true
                             )
                         )
+                    } else if (it.rfPairingState.isLoading) {
+                        it.copy(rfPairingState = it.rfPairingState.copy(isLoading = false))
+                    } else {
+                        it
                     }
                 }
             }
@@ -220,6 +262,10 @@ internal fun WifiMotorViewModel.performRefreshRfPairingState(silent: Boolean = f
 internal fun WifiMotorViewModel.performStartRfLearnSlot(slot: Int) {
     if (slot !in 1..4) return
     val current = transientState.value
+    if (!current.isModuleConnected && !current.isWebSocketConnected) {
+        notifyModuleNotConnected()
+        return
+    }
     if (current.lockModeAman || current.rfPairingState.snapshot.modeAman) {
         transientState.update {
             it.copy(
@@ -285,6 +331,11 @@ internal fun WifiMotorViewModel.performStartRfLearnSlot(slot: Int) {
 }
 
 internal fun WifiMotorViewModel.performCancelRfLearn() {
+    val current = transientState.value
+    if (!current.isModuleConnected && !current.isWebSocketConnected) {
+        notifyModuleNotConnected()
+        return
+    }
     rfRefreshJob?.cancel()
     val opGen = ++rfStateGeneration
     viewModelScope.launch {
@@ -308,6 +359,10 @@ internal fun WifiMotorViewModel.performCancelRfLearn() {
 
 internal fun WifiMotorViewModel.performClearRfRemoteCodes() {
     val current = transientState.value
+    if (!current.isModuleConnected && !current.isWebSocketConnected) {
+        notifyModuleNotConnected()
+        return
+    }
     if (current.lockModeAman || current.rfPairingState.snapshot.modeAman) {
         transientState.update {
             it.copy(

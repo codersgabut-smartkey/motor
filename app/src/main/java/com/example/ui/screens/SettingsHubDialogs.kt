@@ -388,9 +388,11 @@ internal fun VoiceSettingsDialog(
 internal fun OtaFirmwareDialog(
     isModuleConnected: Boolean,
     ignitionOn: Boolean,
+    lockModeAman: Boolean = false,
     activeIp: String,
     otaState: OtaUpdateUiState,
     onStartOtaUpdate: (ByteArray, String) -> Unit,
+    onSuppressNextBackgroundLock: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -408,40 +410,76 @@ internal fun OtaFirmwareDialog(
         if (uri == null) return@rememberLauncherForActivityResult
         localReadError = null
         scope.launch {
+            val maxAllowedBytes = 1_048_576
             val loaded = withContext(Dispatchers.IO) {
                 try {
                     var resolvedName = "firmware.bin"
-                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    var declaredSize = -1L
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
                         if (cursor.moveToFirst()) {
-                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (idx >= 0) {
-                                resolvedName = cursor.getString(idx) ?: resolvedName
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx >= 0) {
+                                resolvedName = cursor.getString(nameIdx) ?: resolvedName
+                            }
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                declaredSize = cursor.getLong(sizeIdx)
                             }
                         }
                     }
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    resolvedName to bytes
+                    if (declaredSize > maxAllowedBytes) {
+                        return@withContext Triple(resolvedName, null, true)
+                    }
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var tooLarge = false
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            if (out.size() + read > maxAllowedBytes) {
+                                tooLarge = true
+                                break
+                            }
+                            out.write(buf, 0, read)
+                        }
+                    } ?: return@withContext null
+                    Triple(resolvedName, if (tooLarge) null else out.toByteArray(), tooLarge)
                 } catch (_: Exception) {
                     null
                 }
             }
-            if (loaded == null || loaded.second == null) {
+            if (loaded == null) {
                 localReadError = "Gagal membuka file pembaruan dari penyimpanan HP."
             } else {
-                val (name, bytes) = loaded
-                if (!name.endsWith(".bin", ignoreCase = true)) {
-                    localReadError = "Format file tidak sesuai. Gunakan file pembaruan resmi Bikora SmartKey."
-                    pickedFileName = name
-                    pickedBytes = null
-                } else {
-                    pickedFileName = name
-                    pickedBytes = bytes
+                val (name, bytes, tooLarge) = loaded
+                when {
+                    !name.endsWith(".bin", ignoreCase = true) -> {
+                        localReadError = "Format file tidak sesuai. Gunakan file pembaruan resmi Bikora SmartKey."
+                        pickedFileName = name
+                        pickedBytes = null
+                    }
+                    tooLarge || bytes == null -> {
+                        localReadError = "Ukuran file terlalu besar (maksimal 1 MB untuk perangkat motor)."
+                        pickedFileName = name
+                        pickedBytes = null
+                    }
+                    else -> {
+                        pickedFileName = name
+                        pickedBytes = bytes
+                    }
                 }
             }
         }
     }
 
-    val safeToUpload = isModuleConnected && !ignitionOn && pickedBytes != null && !otaState.isUploading
+    val safeToUpload = isModuleConnected && !ignitionOn && !lockModeAman && pickedBytes != null && !otaState.isUploading
 
     AlertDialog(
         onDismissRequest = {
@@ -490,6 +528,12 @@ internal fun OtaFirmwareDialog(
                             color = if (isModuleConnected) onlineTint else dangerTint
                         )
                         Text(
+                            text = if (!lockModeAman) "• Mode Keamanan: Mode Normal (Siap)" else "• Mode Keamanan: Mode Aman (Buka kunci ke Mode Normal dulu)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (!lockModeAman) onlineTint else dangerTint
+                        )
+                        Text(
                             text = if (!ignitionOn) "• Kontak Motor: Mati (Siap)" else "• Kontak Motor: Menyala (Matikan kontak dulu)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -506,6 +550,7 @@ internal fun OtaFirmwareDialog(
 
                 FilledTonalButton(
                     onClick = {
+                        onSuppressNextBackgroundLock()
                         binPickerLauncher.launch(arrayOf("application/octet-stream", "*/*"))
                     },
                     enabled = !otaState.isUploading,
@@ -588,12 +633,18 @@ internal fun OwnerSecurityAuthGateDialog(
     expectedPin: String,
     expectedPattern: String = "",
     preferredLockMethod: AppLockMethod = AppLockMethod.PIN,
+    failedAttempts: Int = 0,
+    lockoutUntilElapsedMs: Long = 0L,
+    maxAttempts: Int = 5,
+    onVerifyPin: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onVerifyPattern: ((String, (Boolean) -> Unit) -> Unit)? = null,
     onVerified: () -> Unit,
     onOpenPinSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val isDark = isCockpitDarkTheme()
     val dangerTint = if (isDark) StatusDanger else StatusDangerLight
+    val scope = rememberCoroutineScope()
     val hasAppPin = com.example.data.LocalCryptoHelper.isValidStoredPin(expectedPin)
     val hasAppPattern = com.example.data.LocalCryptoHelper.isValidStoredPattern(expectedPattern)
     val hasAnyCredential = hasAppPin || hasAppPattern
@@ -610,8 +661,114 @@ internal fun OwnerSecurityAuthGateDialog(
     var enteredPin by remember { mutableStateOf("") }
     var showPin by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var isVerifying by remember { mutableStateOf(false) }
     var patternFeedback by remember { mutableStateOf(PatternPadFeedback.NORMAL) }
     var patternResetNonce by remember { mutableIntStateOf(0) }
+    var localFailedAttempts by remember { mutableIntStateOf(0) }
+    var localLockoutUntilMs by remember { mutableStateOf(0L) }
+    val effectiveLockoutUntilMs = maxOf(lockoutUntilElapsedMs, localLockoutUntilMs)
+    val effectiveFailedAttempts = if (onVerifyPin != null || onVerifyPattern != null) failedAttempts else localFailedAttempts
+    var lockoutRemainingSec by remember { mutableIntStateOf(0) }
+    val isLockedOut = lockoutRemainingSec > 0 ||
+        (effectiveLockoutUntilMs > 0L && android.os.SystemClock.elapsedRealtime() < effectiveLockoutUntilMs)
+
+    LaunchedEffect(effectiveLockoutUntilMs) {
+        if (effectiveLockoutUntilMs <= 0L) {
+            lockoutRemainingSec = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val remainingMs = effectiveLockoutUntilMs - android.os.SystemClock.elapsedRealtime()
+            if (remainingMs <= 0L) {
+                lockoutRemainingSec = 0
+                localLockoutUntilMs = 0L
+                authError = null
+                break
+            }
+            lockoutRemainingSec = ((remainingMs + 999L) / 1000L).toInt()
+            delay(250L)
+        }
+    }
+
+    fun recordLocalFailureIfNeeded() {
+        if (onVerifyPin == null && onVerifyPattern == null) {
+            val next = localFailedAttempts + 1
+            if (next >= maxAttempts) {
+                localFailedAttempts = 0
+                localLockoutUntilMs = android.os.SystemClock.elapsedRealtime() + 30_000L
+            } else {
+                localFailedAttempts = next
+            }
+        }
+    }
+
+    fun submitPinAttempt(digits: String) {
+        if (isLockedOut || isVerifying || digits.length != 4) return
+        isVerifying = true
+        authError = null
+        val finish: (Boolean) -> Unit = { valid ->
+            isVerifying = false
+            if (valid) {
+                localFailedAttempts = 0
+                localLockoutUntilMs = 0L
+                onVerified()
+            } else {
+                recordLocalFailureIfNeeded()
+                val remaining = (maxAttempts - (effectiveFailedAttempts + 1)).coerceAtLeast(0)
+                authError = if (remaining > 0) {
+                    "PIN 4 digit salah (sisa $remaining percobaan)."
+                } else {
+                    "Terlalu banyak percobaan salah. Tunggu 30 detik."
+                }
+                enteredPin = ""
+            }
+        }
+        if (onVerifyPin != null) {
+            onVerifyPin(digits, finish)
+        } else {
+            scope.launch {
+                val valid = withContext(Dispatchers.Default) {
+                    com.example.data.LocalCryptoHelper.verifySecret(digits, expectedPin)
+                }
+                finish(valid)
+            }
+        }
+    }
+
+    fun submitPatternAttempt(drawn: String) {
+        if (isLockedOut || isVerifying) return
+        isVerifying = true
+        authError = null
+        val finish: (Boolean) -> Unit = { valid ->
+            isVerifying = false
+            if (valid) {
+                localFailedAttempts = 0
+                localLockoutUntilMs = 0L
+                patternFeedback = PatternPadFeedback.SUCCESS
+                onVerified()
+            } else {
+                recordLocalFailureIfNeeded()
+                val remaining = (maxAttempts - (effectiveFailedAttempts + 1)).coerceAtLeast(0)
+                authError = if (remaining > 0) {
+                    "Pola salah (sisa $remaining percobaan)."
+                } else {
+                    "Terlalu banyak percobaan salah. Tunggu 30 detik."
+                }
+                patternFeedback = PatternPadFeedback.ERROR
+                patternResetNonce++
+            }
+        }
+        if (onVerifyPattern != null) {
+            onVerifyPattern(drawn, finish)
+        } else {
+            scope.launch {
+                val valid = withContext(Dispatchers.Default) {
+                    com.example.data.LocalCryptoHelper.verifySecret(drawn, expectedPattern)
+                }
+                finish(valid)
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -619,7 +776,7 @@ internal fun OwnerSecurityAuthGateDialog(
             Icon(
                 imageVector = Icons.Filled.Lock,
                 contentDescription = "Verifikasi keamanan $featureName",
-                tint = MaterialTheme.colorScheme.primary
+                tint = if (isLockedOut) dangerTint else MaterialTheme.colorScheme.primary
             )
         },
         title = {
@@ -653,6 +810,7 @@ internal fun OwnerSecurityAuthGateDialog(
                                         patternFeedback = PatternPadFeedback.NORMAL
                                         patternResetNonce++
                                     },
+                                    enabled = !isVerifying,
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Text(
@@ -669,6 +827,16 @@ internal fun OwnerSecurityAuthGateDialog(
                         }
                     }
 
+                    if (isLockedOut) {
+                        Text(
+                            text = "Terlalu banyak percobaan salah. Coba lagi dalam $lockoutRemainingSec detik.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = dangerTint,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     if (verifyMethod == AppLockMethod.PATTERN && hasAppPattern) {
                         Text(
                             text = "Gambar pola keamanan untuk membuka $featureName.",
@@ -677,19 +845,13 @@ internal fun OwnerSecurityAuthGateDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         PatternLockPad(
-                            onPatternCompleted = { drawn ->
-                                if (com.example.data.LocalCryptoHelper.verifySecret(drawn, expectedPattern)) {
-                                    patternFeedback = PatternPadFeedback.SUCCESS
-                                    onVerified()
-                                } else {
-                                    authError = "Pola salah. Coba lagi."
-                                    patternFeedback = PatternPadFeedback.ERROR
-                                    patternResetNonce++
-                                }
-                            },
+                            onPatternCompleted = { drawn -> submitPatternAttempt(drawn) },
                             feedbackState = patternFeedback,
                             resetNonce = patternResetNonce,
-                            modifier = Modifier.size(210.dp),
+                            enabled = !isLockedOut && !isVerifying,
+                            modifier = Modifier
+                                .size(210.dp)
+                                .alpha(if (isLockedOut) 0.45f else 1f),
                             testTagName = "gate_pattern_pad"
                         )
                     } else {
@@ -702,17 +864,15 @@ internal fun OwnerSecurityAuthGateDialog(
                         OutlinedTextField(
                             value = enteredPin,
                             onValueChange = { raw ->
+                                if (isLockedOut || isVerifying) return@OutlinedTextField
                                 val digits = raw.filter { it.isDigit() }.take(4)
                                 enteredPin = digits
                                 authError = null
                                 if (digits.length == 4) {
-                                    if (com.example.data.LocalCryptoHelper.verifySecret(digits, expectedPin)) {
-                                        onVerified()
-                                    } else {
-                                        authError = "PIN 4 digit salah. Coba lagi."
-                                    }
+                                    submitPinAttempt(digits)
                                 }
                             },
+                            enabled = !isLockedOut && !isVerifying,
                             label = { Text("PIN 4 Digit") },
                             singleLine = true,
                             trailingIcon = {
@@ -730,13 +890,13 @@ internal fun OwnerSecurityAuthGateDialog(
                             },
                             visualTransformation = if (showPin) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            isError = authError != null,
+                            isError = authError != null || isLockedOut,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("input_rf_pairing_pin")
                         )
                     }
-                    if (!authError.isNullOrBlank()) {
+                    if (!isLockedOut && !authError.isNullOrBlank()) {
                         Text(
                             text = authError!!,
                             style = MaterialTheme.typography.bodySmall,
@@ -769,19 +929,13 @@ internal fun OwnerSecurityAuthGateDialog(
             when {
                 hasAnyCredential && verifyMethod == AppLockMethod.PIN && hasAppPin -> {
                     Button(
-                        onClick = {
-                            if (com.example.data.LocalCryptoHelper.verifySecret(enteredPin, expectedPin)) {
-                                onVerified()
-                            } else {
-                                authError = "PIN 4 digit salah. Coba lagi."
-                            }
-                        },
-                        enabled = enteredPin.length == 4,
+                        onClick = { submitPinAttempt(enteredPin) },
+                        enabled = enteredPin.length == 4 && !isLockedOut && !isVerifying,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("btn_rf_gate_verify_pin")
                     ) {
-                        Text(actionButtonLabel)
+                        Text(if (isVerifying) "Memeriksa..." else actionButtonLabel)
                     }
                 }
                 !hasAnyCredential -> {
@@ -833,12 +987,11 @@ internal fun RfRemotePairingDialog(
     val canModifyRf = isModuleConnected && !effectiveModeAman && !effectiveKontakOn
 
     LaunchedEffect(isModuleConnected) {
+        if (!isModuleConnected) return@LaunchedEffect
         onRefreshState(false)
-        if (isModuleConnected) {
-            while (true) {
-                delay(850L)
-                onRefreshState(true)
-            }
+        while (true) {
+            delay(850L)
+            onRefreshState(true)
         }
     }
 

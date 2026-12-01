@@ -38,7 +38,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 class WifiMotorRepository(
     private val context: Context,
@@ -53,8 +55,10 @@ class WifiMotorRepository(
     private val udpDiscoverOverride: (suspend (LocalNetworkSnapshot, Long) -> List<DiscoveredHost>)? = null
 ) {
     private val bookkeepingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val motorsFlow: Flow<List<MotorEntity>> = dao.observeMotors()
-    val selectedMotorFlow: Flow<MotorEntity?> = dao.observeSelectedMotor()
+    val motorsFlow: Flow<List<MotorEntity>> = dao.observeMotors().map { list ->
+        list.map { it.withDecryptedSerial() }
+    }
+    val selectedMotorFlow: Flow<MotorEntity?> = dao.observeSelectedMotor().map { it?.withDecryptedSerial() }
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
     val wsEvents: Flow<WsModuleEvent> = webSocketClient.events
 
@@ -239,7 +243,7 @@ class WifiMotorRepository(
         } else if (dao.getSelectedMotorOnce() == null) {
             dao.getFirstMotorOnce()?.let { first ->
                 dao.selectMotor(first.id)
-                cachedSelectedMotor = first.copy(isSelected = true)
+                cachedSelectedMotor = first.withDecryptedSerial().copy(isSelected = true)
                 hasCachedSelectedMotor = true
                 refreshWidgets()
             }
@@ -255,11 +259,9 @@ class WifiMotorRepository(
         settingsStore.updateMotorConnectionSettings(
             ip = cleanIp,
             port = motor.port,
-            serial = cleanSerial,
-            autoIpMode = false
+            serial = cleanSerial
         )
         cachedSettings = cachedSettings?.copy(
-            autoIpMode = false,
             activeIp = cleanIp,
             activePort = motor.port,
             deviceSerial = cleanSerial
@@ -270,48 +272,61 @@ class WifiMotorRepository(
         refreshWidgets()
     }
 
-    suspend fun saveMotor(motor: MotorEntity, makeActive: Boolean = false) {
+    suspend fun saveMotor(motor: MotorEntity, makeActive: Boolean = false): Boolean {
         val cleanMotor = motor.copy(
             ipAddress = motor.ipAddress.trim(),
             serialNumber = motor.serialNumber.trim()
         )
+        val previousActive = getSelectedMotorOnce()
+        val encryptedForDb = cleanMotor.withEncryptedSerial()
         val savedId = if (cleanMotor.id == 0L) {
-            dao.insertMotor(cleanMotor)
+            dao.insertMotor(encryptedForDb)
         } else {
-            dao.updateMotor(cleanMotor)
+            dao.updateMotor(encryptedForDb)
             cleanMotor.id
         }
+        var connectionChanged = false
         if (makeActive || cleanMotor.isSelected) {
+            val switchedMotor = previousActive == null || previousActive.id != savedId
+            val connectionFieldsChanged = switchedMotor ||
+                previousActive.ipAddress.trim() != cleanMotor.ipAddress ||
+                previousActive.port != cleanMotor.port ||
+                previousActive.serialNumber.trim() != cleanMotor.serialNumber
+
             dao.selectMotor(savedId)
             cachedSelectedMotor = cleanMotor.copy(id = savedId, isSelected = true)
             hasCachedSelectedMotor = true
-            settingsStore.updateMotorConnectionSettings(
-                ip = cleanMotor.ipAddress,
-                port = cleanMotor.port,
-                serial = cleanMotor.serialNumber
-            )
-            cachedSettings = cachedSettings?.copy(
-                activeIp = cleanMotor.ipAddress,
-                activePort = cleanMotor.port,
-                deviceSerial = cleanMotor.serialNumber
-            )
-            webSocketClient.updateSerial(cleanMotor.serialNumber)
-            webSocketClient.disconnect("Motor serial updated", clearTarget = false)
+            if (connectionFieldsChanged) {
+                connectionChanged = true
+                settingsStore.updateMotorConnectionSettings(
+                    ip = cleanMotor.ipAddress,
+                    port = cleanMotor.port,
+                    serial = cleanMotor.serialNumber
+                )
+                cachedSettings = cachedSettings?.copy(
+                    activeIp = cleanMotor.ipAddress,
+                    activePort = cleanMotor.port,
+                    deviceSerial = cleanMotor.serialNumber
+                )
+                webSocketClient.updateSerial(cleanMotor.serialNumber)
+                webSocketClient.disconnect("Motor serial updated", clearTarget = false)
+            }
         }
         refreshWidgets()
+        return connectionChanged
     }
 
     suspend fun deleteMotor(motorId: Long, photoPath: String = "") {
         LocalPhotoHelper.deletePhotoFile(photoPath)
         dao.deleteMotorById(motorId)
-        val remaining = dao.getSelectedMotorOnce()
+        val remaining = dao.getSelectedMotorOnce()?.withDecryptedSerial()
         if (remaining == null) {
             if (dao.getMotorCount() > 0) {
                 dao.getFirstMotorOnce()?.let { fallback ->
                     dao.selectMotor(fallback.id)
                 }
             }
-            val activeAfterDelete = dao.getSelectedMotorOnce()
+            val activeAfterDelete = dao.getSelectedMotorOnce()?.withDecryptedSerial()
             cachedSelectedMotor = activeAfterDelete
             hasCachedSelectedMotor = true
             if (activeAfterDelete != null) {
@@ -320,17 +335,21 @@ class WifiMotorRepository(
                 settingsStore.updateMotorConnectionSettings(
                     ip = cleanIp,
                     port = activeAfterDelete.port,
-                    serial = cleanSerial,
-                    autoIpMode = false
+                    serial = cleanSerial
                 )
                 cachedSettings = cachedSettings?.copy(
-                    autoIpMode = false,
                     activeIp = cleanIp,
                     activePort = activeAfterDelete.port,
                     deviceSerial = cleanSerial
                 )
                 webSocketClient.updateSerial(cleanSerial)
                 webSocketClient.disconnect("Motor deleted", clearTarget = false)
+                _liveSnapshot.value = LiveMotorButtonSnapshot()
+            } else {
+                settingsStore.updateDeviceSerial("")
+                cachedSettings = cachedSettings?.copy(deviceSerial = "")
+                webSocketClient.updateSerial("")
+                webSocketClient.disconnect("All motors deleted", clearTarget = true)
                 _liveSnapshot.value = LiveMotorButtonSnapshot()
             }
         } else {
@@ -347,7 +366,7 @@ class WifiMotorRepository(
         val current = getSelectedMotorOnce()
         if (current != null && (current.ipAddress != cleanIp || current.port != port)) {
             val updated = current.copy(ipAddress = cleanIp, port = port)
-            dao.updateMotor(updated)
+            dao.updateMotor(updated.withEncryptedSerial())
             cachedSelectedMotor = updated
             hasCachedSelectedMotor = true
         }
@@ -367,7 +386,7 @@ class WifiMotorRepository(
         val current = getSelectedMotorOnce()
         if (current != null && current.serialNumber != clean) {
             val updated = current.copy(serialNumber = clean)
-            dao.updateMotor(updated)
+            dao.updateMotor(updated.withEncryptedSerial())
             cachedSelectedMotor = updated
             hasCachedSelectedMotor = true
         }
@@ -512,7 +531,7 @@ class WifiMotorRepository(
     ) {
         val normalizedStartCmd = startCmd.trim().ifEmpty { "hidupkan motor" }
         val normalizedStopCmd = stopCmd.trim().ifEmpty { "matikan motor" }
-        val normalizedStartReply = startReply.trim().ifEmpty { "motor dihidupkan" }
+        val normalizedStartReply = startReply.trim().ifEmpty { "ok, motor akan dihidupkan" }
         val normalizedStopReply = stopReply.trim().ifEmpty { "motor dimatikan" }
         cachedSettings = cachedSettings?.copy(
             voiceStartCommand = normalizedStartCmd,
@@ -861,6 +880,8 @@ class WifiMotorRepository(
         return webSocketClient.isConnectedTo(ip, wsPort)
     }
 
+    private val lastHapticAlertMs = AtomicLong(0L)
+
     fun triggerVibrationAlertNotification(
         settings: AppSettings,
         motorName: String,
@@ -873,7 +894,13 @@ class WifiMotorRepository(
                 ipAddress = ipAddress
             )
         } else {
-            HapticHelper.vibrateAlertPattern(context)
+            val now = System.currentTimeMillis()
+            val prev = lastHapticAlertMs.get()
+            if (prev == 0L || (now - prev) >= 5000L) {
+                if (lastHapticAlertMs.compareAndSet(prev, now)) {
+                    HapticHelper.vibrateAlertPattern(context)
+                }
+            }
         }
     }
 
@@ -981,25 +1008,16 @@ class WifiMotorRepository(
     /**
      * Strictly verifies whether a discovered local LAN host is an authentic Bikora/Sarama
      * SmartKey motorcycle module rather than a generic router, printer, CCTV, or smart TV on port 80.
+     *
+     * Security: Only probes the secret-free `/setup/info` endpoint (served in both Setup AP and STA modes)
+     * and NEVER transmits the motorcycle's secret Device Serial to an unverified host.
      */
     suspend fun isGenuineSmartKeyModule(
         ip: String,
         port: Int = 80,
         timeoutMs: Int = 750
     ): Boolean {
-        if (httpClient.fetchProvisioningInfo(ip = ip, port = port, timeoutMs = timeoutMs).isSuccess) {
-            return true
-        }
-        val target = resolveTarget(overrideIp = ip, overridePort = port)
-        if (target.serial.trim().length < 6) return false
-        val statusRes = verifyModuleStatus(
-            ip = ip,
-            port = port,
-            timeoutMs = timeoutMs,
-            isBackgroundPoll = true
-        )
-        return statusRes is MotorCommandResult.Success &&
-            (statusRes.parsedStatus != null || statusRes.parsedHandshake != null)
+        return httpClient.fetchProvisioningInfo(ip = ip, port = port, timeoutMs = timeoutMs).isSuccess
     }
 
     suspend fun provisionModuleWifi(
@@ -1007,14 +1025,16 @@ class WifiMotorRepository(
         port: Int = 80,
         serialNumber: String,
         ssid: String,
-        password: String
+        password: String,
+        authSerial: String = serialNumber
     ): ProvisionResult {
         return httpClient.provisionModuleWifi(
             ip = ip,
             port = port,
             serialNumber = serialNumber,
             ssid = ssid,
-            password = password
+            password = password,
+            authSerial = authSerial
         )
     }
 
@@ -1028,7 +1048,7 @@ class WifiMotorRepository(
                 lastHandshakeJson = config.rawJson
             )
             if (updated != current) {
-                dao.updateMotor(updated)
+                dao.updateMotor(updated.withEncryptedSerial())
                 cachedSelectedMotor = updated
                 hasCachedSelectedMotor = true
             }
@@ -1047,11 +1067,17 @@ class WifiMotorRepository(
 
     suspend fun getSelectedMotorOnce(): MotorEntity? {
         if (hasCachedSelectedMotor) return cachedSelectedMotor
-        return dao.getSelectedMotorOnce().also {
+        return dao.getSelectedMotorOnce()?.withDecryptedSerial().also {
             cachedSelectedMotor = it
             hasCachedSelectedMotor = true
         }
     }
+
+    private fun MotorEntity.withEncryptedSerial(): MotorEntity =
+        if (serialNumber.isBlank()) this else copy(serialNumber = LocalCryptoHelper.encryptAtRest(serialNumber.trim()))
+
+    private fun MotorEntity.withDecryptedSerial(): MotorEntity =
+        if (serialNumber.isBlank()) this else copy(serialNumber = LocalCryptoHelper.decryptAtRest(serialNumber))
 
     suspend fun getSettingsOnce(): AppSettings {
         cachedSettings?.let { return it }
@@ -1075,8 +1101,24 @@ class WifiMotorRepository(
         MotorAlertNotifier.notifyAutoStartEvent(context, motorName, turnedOn)
     }
 
+    suspend fun updateAppLockoutState(failedAttempts: Int, lockoutUntilWallMs: Long) {
+        cachedSettings = cachedSettings?.copy(
+            lockFailedAttempts = failedAttempts.coerceAtLeast(0),
+            lockoutUntilWallMs = lockoutUntilWallMs.coerceAtLeast(0L)
+        )
+        settingsStore.updateAppLockoutState(failedAttempts, lockoutUntilWallMs)
+    }
+
     fun notifyLowBatterySafeguard(motorName: String, batteryPct: Int, isIgnitionOn: Boolean, hasSeat: Boolean) {
-        MotorAlertNotifier.notifyLowBatterySafeguard(context, motorName, batteryPct, isIgnitionOn, hasSeat)
+        val lockActive = cachedSettings?.let { it.requireAppPin && it.hasAnyAppLockCredential } ?: false
+        MotorAlertNotifier.notifyLowBatterySafeguard(
+            context = context,
+            motorName = motorName,
+            batteryPct = batteryPct,
+            isIgnitionOn = isIgnitionOn,
+            hasSeatActuator = hasSeat,
+            requireAppLock = lockActive
+        )
     }
 
     fun getBatteryStatus(): Pair<Int, Boolean> {

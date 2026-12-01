@@ -568,6 +568,7 @@ private fun GloveActionTilesSection(
                 HoldToConfirmCard(
                     requireHold = requireHoldToKill,
                     onConfirm = onToggleIgnition,
+                    isHardwareReady = isModuleConnected,
                     onShortTapHint = { showGloveHoldTip = true },
                     containerColor = gloveIgnitionBg,
                     borderColor = gloveIgnitionBorder,
@@ -594,8 +595,8 @@ private fun GloveActionTilesSection(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         AnimatedIgnitionIconBadge(
-                            ignitionOn = ignitionOn,
-                            lockModeAman = uiState.lockModeAman,
+                            ignitionOn = isModuleConnected && ignitionOn,
+                            lockModeAman = isModuleConnected && uiState.lockModeAman,
                             isHoldingOrTip = isHolding || showGloveHoldTip,
                             activeContentColor = fgColor,
                             isDark = isDarkGlove,
@@ -772,7 +773,7 @@ private fun GloveActionTilesSection(
                     ),
                     label = "glove_direct_scale"
                 )
-                val directLocked = uiState.lockModeAman && !uiState.isModuleConnected
+                val directLocked = uiState.isModuleConnected && uiState.lockModeAman
                 val directAlreadyRunning = isModuleConnected && ignitionOn && uiState.engineStartedInCycle && !uiState.lockModeAman
                 val directActive = isModuleConnected && (directStartFlashing || ignitionOn)
                 val directBg by animateColorAsState(

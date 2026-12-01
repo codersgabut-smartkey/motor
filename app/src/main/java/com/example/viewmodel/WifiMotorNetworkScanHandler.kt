@@ -194,8 +194,10 @@ internal suspend fun WifiMotorViewModel.performForegroundHotspotAutoDetectCycle(
 
     // Jika Hotspot/WiFi baru aktif kembali, segera coba sambungkan ulang WebSocket & loop auto-reconnect
     if (settings.autoReconnectEnabled && !current.isWebSocketConnected) {
-        if (!repository.retryWebSocketNow(resetBackoff = false)) {
-            ensureWebSocketConnected()
+        if (snapshot.isHotspotActive || current.isModuleConnected) {
+            if (!repository.retryWebSocketNow(resetBackoff = false)) {
+                ensureWebSocketConnected()
+            }
         }
         if (!current.isAutoReconnecting) {
             startAutoReconnectLoop(immediate = true)
@@ -210,10 +212,13 @@ internal suspend fun WifiMotorViewModel.performForegroundHotspotAutoDetectCycle(
     lastObservedArpClients = snapshot.arpCandidateIps
 
     val now = System.currentTimeMillis()
-    val cooldownElapsed = now - lastForegroundAutoScanAtMs >= 8000L
-    if (prefixChanged || arpChanged || (forceScan && cooldownElapsed)) {
+    val cooldownElapsed = now - lastForegroundAutoScanAtMs >= 30_000L
+    if (prefixChanged || arpChanged || (forceScan && cooldownElapsed && snapshot.isHotspotActive)) {
         lastForegroundAutoScanAtMs = now
         autoScanAndSaveModuleIp(silent = true)
+    } else if (forceScan && cooldownElapsed) {
+        lastForegroundAutoScanAtMs = now
+        quickReconnect(autoFallbackScan = false)
     }
 }
 
@@ -279,11 +284,19 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
 
         var foundAndSaved = false
         var fallbackHttpCandidate: DiscoveredHost? = null
+        val savedTrustedIps = if (snapshot.isHotspotActive) {
+            setOf(settings.lastConnectedIp, settings.activeIp).filter { it.isNotBlank() }.toSet()
+        } else {
+            emptySet()
+        }
 
         // Phase 1: Cek instan klien ARP Hotspot (Espressif MAC) & IP terakhir (<100-350ms, tanpa tunggu timeout mDNS)
         for (ip in priorityIps) {
             val host = repository.probeSingleHost(ip, port, timeoutMs = 350, isLastConnected = ip == settings.lastConnectedIp)
             if (host != null) {
+                val isTrustedOrVerified = ip in savedTrustedIps ||
+                    repository.isGenuineSmartKeyModule(ip, port, timeoutMs = 600)
+                if (!isTrustedOrVerified) continue
                 val cmdResult = probeStatusFlexible(ip, port)
                 if (cmdResult is MotorCommandResult.Success) {
                     saveVerifiedIpToDataStore(ip, port, cmdResult)
@@ -292,7 +305,7 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
                 } else if (cmdResult is MotorCommandResult.Failure &&
                     cmdResult.statusCode in 400..499 &&
                     fallbackHttpCandidate == null &&
-                    repository.fetchSetupApInfo(ip, port, timeoutMs = 700).isSuccess
+                    (ip !in savedTrustedIps || repository.fetchSetupApInfo(ip, port, timeoutMs = 700).isSuccess)
                 ) {
                     fallbackHttpCandidate = host
                 }
@@ -325,12 +338,14 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
         // Phase 3: Resolusi cepat mDNS (_sarama._tcp. & _http._tcp.)
         val mdnsHost = repository.discoverMdnsModule(500L)
         if (mdnsHost != null && !priorityIps.contains(mdnsHost.ip) && udpHosts.none { it.ip == mdnsHost.ip }) {
-            val cmdResult = probeStatusFlexible(mdnsHost.ip, mdnsHost.port)
-            if (cmdResult is MotorCommandResult.Success) {
-                saveVerifiedIpToDataStore(mdnsHost.ip, mdnsHost.port, cmdResult)
-                foundAndSaved = true
-            } else if (cmdResult is MotorCommandResult.Failure && cmdResult.statusCode in 400..499 && fallbackHttpCandidate == null) {
-                fallbackHttpCandidate = mdnsHost
+            if (repository.isGenuineSmartKeyModule(mdnsHost.ip, mdnsHost.port, timeoutMs = 600)) {
+                val cmdResult = probeStatusFlexible(mdnsHost.ip, mdnsHost.port)
+                if (cmdResult is MotorCommandResult.Success) {
+                    saveVerifiedIpToDataStore(mdnsHost.ip, mdnsHost.port, cmdResult)
+                    foundAndSaved = true
+                } else if (cmdResult is MotorCommandResult.Failure && cmdResult.statusCode in 400..499 && fallbackHttpCandidate == null) {
+                    fallbackHttpCandidate = mdnsHost
+                }
             }
         }
         if (foundAndSaved) return@launch
@@ -379,6 +394,8 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
                 if (!foundAndSaved) {
                     for (host in newlyDiscovered) {
                         if (!testedHosts.add(host.ip)) continue
+                        // Security: verify /setup/info (no secret Serial sent) before sending Serial to unknown LAN hosts
+                        if (!repository.isGenuineSmartKeyModule(host.ip, host.port, timeoutMs = 650)) continue
                         val cmdResult = probeStatusFlexible(host.ip, host.port)
                         if (cmdResult is MotorCommandResult.Success) {
                             verifiedInSweep[host.ip] = host
@@ -387,8 +404,7 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
                             scanJob?.cancel()
                             break
                         } else if (cmdResult is MotorCommandResult.Failure &&
-                            cmdResult.statusCode in 400..499 &&
-                            repository.fetchSetupApInfo(host.ip, host.port, timeoutMs = 700).isSuccess
+                            cmdResult.statusCode in 400..499
                         ) {
                             verifiedInSweep[host.ip] = host
                             if (fallbackHttpCandidate == null) {

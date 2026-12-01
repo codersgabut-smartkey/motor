@@ -15,7 +15,7 @@ internal fun SmartOfflineVoiceEngine.buildSmartLiveStatusReportImpl(
     val motorLabel = context.motorName.ifBlank { "Bikora SmartKey" }
 
     if (!context.alarmVibrationAlert.isNullOrBlank()) {
-        return "Peringatan keamanan pada $motorLabel! Perangkat mendeteksi kunci kontak fisik diputar menyala saat Mode Aman aktif. Segera periksa kendaraan Anda."
+        return "Peringatan keamanan pada $motorLabel! Sensor getar atau kunci kontak fisik terpicu saat Mode Aman aktif. Segera periksa kendaraan Anda."
     }
 
     if (!context.isModuleConnected) {

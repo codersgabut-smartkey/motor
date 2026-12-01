@@ -125,7 +125,8 @@ internal fun MotorEditorDialog(
     initialMotor: MotorEntity?,
     defaultSerial: String,
     onDismiss: () -> Unit,
-    onSave: (MotorEntity) -> Unit
+    onSave: (MotorEntity) -> Unit,
+    onSuppressNextBackgroundLock: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -253,6 +254,7 @@ internal fun MotorEditorDialog(
                 ) {
                     FilledTonalButton(
                         onClick = {
+                            onSuppressNextBackgroundLock()
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
@@ -417,7 +419,7 @@ internal fun MotorEditorDialog(
                 OutlinedTextField(
                     value = serialNumber,
                     onValueChange = { next ->
-                        serialNumber = next.filter { ch -> ch.isLetterOrDigit() }.take(16)
+                        serialNumber = next.filter { ch -> ch.isLetterOrDigit() }.take(20)
                     },
                     label = {
                         Text(if (hasLockedSerial) "Ganti Kode Perangkat (Opsional)" else "Kode Perangkat (Per Motor)")

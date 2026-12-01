@@ -105,8 +105,8 @@ fun PinLockOverlay(
     failedAttempts: Int = 0,
     lockoutUntilElapsedMs: Long = 0L,
     maxAttempts: Int = 5,
-    onVerifyPin: (String) -> Boolean,
-    onVerifyPattern: (String) -> Boolean,
+    onVerifyPin: (String, (Boolean) -> Unit) -> Unit,
+    onVerifyPattern: (String, (Boolean) -> Unit) -> Unit,
     onBiometricUnlocked: () -> Unit,
     modifier: Modifier = Modifier,
     customBackgroundPath: String = "",
@@ -130,7 +130,6 @@ fun PinLockOverlay(
     }
     val hasFaceEnrolled = enrolledFaceTemplates.isNotEmpty()
     val faceRequested = faceEnabled && hasFaceEnrolled
-    val faceAutoScanActive = faceRequested && cameraGranted
 
     // STRICTLY only allow system Fingerprint prompt if user explicitly turned ON Sidik Jari!
     val fingerprintReady = fingerprintEnabled &&
@@ -145,6 +144,7 @@ fun PinLockOverlay(
     var activeMethod by remember(hasPin, hasPattern, preferredLockMethod) { mutableStateOf(initialMethod) }
 
     var entered by remember { mutableStateOf("") }
+    var isVerifying by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var faceStatusState by remember { mutableStateOf(FaceScanUiState.SCANNING) }
     var faceStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -155,7 +155,9 @@ fun PinLockOverlay(
     var hasAutoTriggeredFingerprint by remember { mutableStateOf(false) }
     var lastBackPressAtMs by remember { mutableLongStateOf(0L) }
     var lockoutRemainingSec by remember { mutableIntStateOf(0) }
-    val isLockedOut = lockoutRemainingSec > 0
+    val isLockedOut = lockoutRemainingSec > 0 ||
+        (lockoutUntilElapsedMs > 0L && SystemClock.elapsedRealtime() < lockoutUntilElapsedMs)
+    val faceAutoScanActive = faceRequested && cameraGranted && !isLockedOut
     val shakeOffset = remember { Animatable(0f) }
 
     LaunchedEffect(lockoutUntilElapsedMs) {
@@ -172,6 +174,13 @@ fun PinLockOverlay(
             }
             lockoutRemainingSec = ((remainingMs + 999L) / 1000L).toInt()
             delay(250L)
+        }
+    }
+
+    LaunchedEffect(isLockedOut) {
+        if (isLockedOut) {
+            activeSignal?.cancel()
+            activeSignal = null
         }
     }
 
@@ -215,7 +224,7 @@ fun PinLockOverlay(
     }
 
     fun triggerFingerprint() {
-        if (!fingerprintReady) return
+        if (!fingerprintReady || isLockedOut) return
         activeSignal?.cancel()
         errorText = null
         val fallbackLabel = if (activeMethod == AppLockMethod.PATTERN) "Pakai Pola" else "Pakai PIN 4 Digit"
@@ -238,10 +247,10 @@ fun PinLockOverlay(
     }
 
     // Auto-trigger Sidik Jari ONLY if Sidik Jari is explicitly ON AND automatic Face Scan isn't occupying the launch
-    LaunchedEffect(fingerprintReady, faceAutoScanActive, windowInfo.isWindowFocused) {
-        if (fingerprintReady && !faceAutoScanActive && windowInfo.isWindowFocused && !hasAutoTriggeredFingerprint) {
+    LaunchedEffect(fingerprintReady, faceAutoScanActive, windowInfo.isWindowFocused, isLockedOut) {
+        if (fingerprintReady && !faceAutoScanActive && !isLockedOut && windowInfo.isWindowFocused && !hasAutoTriggeredFingerprint) {
             delay(220L)
-            if (windowInfo.isWindowFocused && !hasAutoTriggeredFingerprint) {
+            if (windowInfo.isWindowFocused && !hasAutoTriggeredFingerprint && !isLockedOut) {
                 hasAutoTriggeredFingerprint = true
                 triggerFingerprint()
             }
@@ -255,20 +264,24 @@ fun PinLockOverlay(
     }
 
     fun appendDigit(digit: String) {
-        if (isLockedOut || entered.length >= 4) return
+        if (isLockedOut || isVerifying || entered.length >= 4) return
         val next = entered + digit
         entered = next
         errorText = null
         if (next.length == 4) {
-            if (!onVerifyPin(next)) {
-                HapticHelper.vibrateTick(context, strong = true)
-                val nextCount = failedAttempts + 1
-                val remaining = (maxAttempts - nextCount).coerceAtLeast(0)
-                errorText = if (remaining > 0) "PIN salah ($remaining)" else "Coba lagi nanti"
-                errorShakeNonce++
-                entered = ""
-            } else {
-                HapticHelper.vibrateTick(context, strong = false)
+            isVerifying = true
+            onVerifyPin(next) { valid ->
+                isVerifying = false
+                if (!valid) {
+                    HapticHelper.vibrateTick(context, strong = true)
+                    val nextCount = failedAttempts + 1
+                    val remaining = (maxAttempts - nextCount).coerceAtLeast(0)
+                    errorText = if (remaining > 0) "PIN salah ($remaining)" else "Coba lagi nanti"
+                    errorShakeNonce++
+                    entered = ""
+                } else {
+                    HapticHelper.vibrateTick(context, strong = false)
+                }
             }
         } else {
             HapticHelper.vibrateTick(context, strong = false)
@@ -276,7 +289,7 @@ fun PinLockOverlay(
     }
 
     fun handlePatternAttempt(patternStr: String) {
-        if (isLockedOut) return
+        if (isLockedOut || isVerifying) return
         val nodeCount = patternStr.split('-').count { it.isNotEmpty() }
         if (nodeCount < 4) {
             HapticHelper.vibrateTick(context, strong = true)
@@ -285,17 +298,21 @@ fun PinLockOverlay(
             patternResetNonce++
             return
         }
-        if (onVerifyPattern(patternStr)) {
-            HapticHelper.vibrateTick(context, strong = false)
-            errorText = null
-            patternFeedback = PatternPadFeedback.SUCCESS
-        } else {
-            HapticHelper.vibrateTick(context, strong = true)
-            val nextCount = failedAttempts + 1
-            val remaining = (maxAttempts - nextCount).coerceAtLeast(0)
-            errorText = if (remaining > 0) "Pola salah ($remaining)" else "Coba lagi nanti"
-            patternFeedback = PatternPadFeedback.ERROR
-            patternResetNonce++
+        isVerifying = true
+        onVerifyPattern(patternStr) { valid ->
+            isVerifying = false
+            if (valid) {
+                HapticHelper.vibrateTick(context, strong = false)
+                errorText = null
+                patternFeedback = PatternPadFeedback.SUCCESS
+            } else {
+                HapticHelper.vibrateTick(context, strong = true)
+                val nextCount = failedAttempts + 1
+                val remaining = (maxAttempts - nextCount).coerceAtLeast(0)
+                errorText = if (remaining > 0) "Pola salah ($remaining)" else "Coba lagi nanti"
+                patternFeedback = PatternPadFeedback.ERROR
+                patternResetNonce++
+            }
         }
     }
 
@@ -476,7 +493,7 @@ fun PinLockOverlay(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
+                                    .clickable(enabled = !isVerifying) {
                                         HapticHelper.vibrateTick(context, strong = false)
                                         activeMethod = method
                                         errorText = null
@@ -546,7 +563,7 @@ fun PinLockOverlay(
                                     onPatternCompleted = ::handlePatternAttempt,
                                     feedbackState = patternFeedback,
                                     resetNonce = patternResetNonce,
-                                    enabled = !isLockedOut,
+                                    enabled = !isLockedOut && !isVerifying,
                                     modifier = Modifier
                                         .size(padSize)
                                         .graphicsLayer { alpha = if (isLockedOut) 0.42f else 1f },
@@ -558,6 +575,7 @@ fun PinLockOverlay(
                                             HapticHelper.vibrateTick(context, strong = false)
                                             triggerFingerprint()
                                         },
+                                        enabled = !isLockedOut && !isVerifying,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
                                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -643,6 +661,7 @@ fun PinLockOverlay(
                                                             HapticHelper.vibrateTick(context, strong = false)
                                                             triggerFingerprint()
                                                         },
+                                                        enabled = !isLockedOut && !isVerifying,
                                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
                                                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -662,13 +681,13 @@ fun PinLockOverlay(
                                                 }
                                                 "DEL" -> IconButton(
                                                     onClick = {
-                                                        if (!isLockedOut && entered.isNotEmpty()) {
+                                                        if (!isLockedOut && !isVerifying && entered.isNotEmpty()) {
                                                             HapticHelper.vibrateTick(context, strong = false)
                                                             entered = entered.dropLast(1)
                                                             errorText = null
                                                         }
                                                     },
-                                                    enabled = !isLockedOut,
+                                                    enabled = !isLockedOut && !isVerifying,
                                                     modifier = Modifier
                                                         .size(keySize)
                                                         .testTag("pin_key_del")
@@ -682,7 +701,7 @@ fun PinLockOverlay(
                                                 }
                                                 else -> Surface(
                                                     onClick = { appendDigit(key) },
-                                                    enabled = !isLockedOut,
+                                                    enabled = !isLockedOut && !isVerifying,
                                                     shape = CircleShape,
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
                                                     modifier = Modifier

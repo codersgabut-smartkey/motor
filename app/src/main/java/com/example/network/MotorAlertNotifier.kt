@@ -14,18 +14,19 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.sarama.motor.R
-import com.example.widget.MotorWidgetProvider
+import com.example.widget.MotorWidgetActionReceiver
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Pengelola notifikasi peringatan dan pengingat Bikora SmartKey.
  * Menggunakan audio bawaan aplikasi langsung (res/raw), TIDAK mengambil nada dering sistem HP.
  */
 object MotorAlertNotifier {
-    private const val ALARM_CHANNEL_ID = "bikora_alarm_builtin_v2"
-    private const val WARMUP_CHANNEL_ID = "bikora_warmup_builtin_v2"
-    private const val WALKAWAY_CHANNEL_ID = "bikora_walkaway_builtin_v2"
-    private const val AUTOSTART_CHANNEL_ID = "bikora_autostart_builtin_v2"
-    private const val LOW_BATTERY_CHANNEL_ID = "bikora_low_battery_builtin_v2"
+    private const val ALARM_CHANNEL_ID = "bikora_alarm_builtin_v3"
+    private const val WARMUP_CHANNEL_ID = "bikora_warmup_builtin_v3"
+    private const val WALKAWAY_CHANNEL_ID = "bikora_walkaway_builtin_v3"
+    private const val AUTOSTART_CHANNEL_ID = "bikora_autostart_builtin_v3"
+    private const val LOW_BATTERY_CHANNEL_ID = "bikora_low_battery_builtin_v3"
 
     private const val ALARM_NOTIFICATION_ID = 4202
     private const val WARMUP_NOTIFICATION_ID = 4203
@@ -33,10 +34,19 @@ object MotorAlertNotifier {
     private const val AUTOSTART_NOTIFICATION_ID = 4205
     private const val LOW_BATTERY_NOTIFICATION_ID = 4206
 
-    private var lastAlertTimeMs = 0L
-    private var lastWalkAwayTimeMs = 0L
-    private var lastAutoStartTimeMs = 0L
-    private var lastLowBatteryAlertTimeMs = 0L
+    private val lastAlertTimeMs = AtomicLong(0L)
+    private val lastWalkAwayTimeMs = AtomicLong(0L)
+    private val lastAutoStartTimeMs = AtomicLong(0L)
+    private val lastLowBatteryAlertTimeMs = AtomicLong(0L)
+
+    private fun tryAcquireDebounce(holder: AtomicLong, windowMs: Long): Boolean {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val prev = holder.get()
+            if (prev > 0L && (now - prev) < windowMs) return false
+            if (holder.compareAndSet(prev, now)) return true
+        }
+    }
 
     private fun hasNotificationPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -64,7 +74,12 @@ object MotorAlertNotifier {
             "wifi_motor_warmup_v1",
             "wifi_motor_walkaway_v1",
             "wifi_motor_autostart_v1",
-            "wifi_motor_low_battery_v1"
+            "wifi_motor_low_battery_v1",
+            "bikora_alarm_builtin_v2",
+            "bikora_warmup_builtin_v2",
+            "bikora_walkaway_builtin_v2",
+            "bikora_autostart_builtin_v2",
+            "bikora_low_battery_builtin_v2"
         )
         legacy.forEach { id ->
             runCatching { manager.deleteNotificationChannel(id) }
@@ -84,10 +99,10 @@ object MotorAlertNotifier {
 
         val channel = NotificationChannel(
             ALARM_CHANNEL_ID,
-            "Peringatan Kunci Kontak (Mode Aman)",
+            "Peringatan Alarm (Mode Aman)",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Sirine peringatan bawaan aplikasi Bikora SmartKey saat mendeteksi kunci kontak diputar paksa di Mode Aman."
+            description = "Sirine peringatan bawaan aplikasi Bikora SmartKey saat mendeteksi getaran atau upaya paksa kunci kontak di Mode Aman."
             enableVibration(true)
             vibrationPattern = longArrayOf(0L, 400L, 160L, 400L, 160L, 500L)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -125,9 +140,7 @@ object MotorAlertNotifier {
         motorName: String,
         ipAddress: String
     ) {
-        val now = System.currentTimeMillis()
-        if (now - lastAlertTimeMs < 5000L) return
-        lastAlertTimeMs = now
+        if (!tryAcquireDebounce(lastAlertTimeMs, 5000L)) return
 
         HapticHelper.vibrateAlertPattern(context)
 
@@ -143,10 +156,10 @@ object MotorAlertNotifier {
         val notification = NotificationCompat.Builder(context, ALARM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_motor_notif)
             .setContentTitle("Peringatan Mode Aman: $motorName")
-            .setContentText("Perangkat mendeteksi kunci kontak fisik dipaksa menyala saat Mode Aman! Ketuk untuk membuka kontrol.")
+            .setContentText("Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif! Ketuk untuk memeriksa.")
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("Perangkat $motorName mendeteksi kunci kontak fisik diputar paksa saat Mode Aman aktif. Segera periksa motor Anda.")
+                    .bigText("Perangkat $motorName mendeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif. Segera periksa motor Anda.")
             )
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -156,8 +169,12 @@ object MotorAlertNotifier {
             .setContentIntent(buildOpenAppPendingIntent(context, ALARM_NOTIFICATION_ID))
             .build()
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.notify(ALARM_NOTIFICATION_ID, notification)
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.notify(ALARM_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
     }
 
     fun notifyWarmUpFinished(
@@ -198,8 +215,12 @@ object MotorAlertNotifier {
             .setContentIntent(buildOpenAppPendingIntent(context, WARMUP_NOTIFICATION_ID))
             .build()
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.notify(WARMUP_NOTIFICATION_ID, notification)
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.notify(WARMUP_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
     }
 
     private fun ensureWalkAwayChannel(context: Context) {
@@ -232,9 +253,7 @@ object MotorAlertNotifier {
         motorName: String,
         reason: String
     ) {
-        val now = System.currentTimeMillis()
-        if (now - lastWalkAwayTimeMs < 12000L) return
-        lastWalkAwayTimeMs = now
+        if (!tryAcquireDebounce(lastWalkAwayTimeMs, 12000L)) return
 
         HapticHelper.vibrateAlertPattern(context)
 
@@ -259,8 +278,12 @@ object MotorAlertNotifier {
             .setContentIntent(buildOpenAppPendingIntent(context, WALKAWAY_NOTIFICATION_ID))
             .build()
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.notify(WALKAWAY_NOTIFICATION_ID, notification)
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            manager?.notify(WALKAWAY_NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
     }
 
     private fun ensureAutoStartChannel(context: Context) {
@@ -293,9 +316,7 @@ object MotorAlertNotifier {
         motorName: String,
         turnedOn: Boolean
     ) {
-        val now = System.currentTimeMillis()
-        if (now - lastAutoStartTimeMs < 2500L) return
-        lastAutoStartTimeMs = now
+        if (!tryAcquireDebounce(lastAutoStartTimeMs, 2500L)) return
 
         HapticHelper.vibrateTick(context, strong = turnedOn)
 
@@ -358,7 +379,7 @@ object MotorAlertNotifier {
             description = "Nada pengingat bawaan sebelum baterai HP habis agar menyiapkan Remote Fisik atau Kunci Kontak Fisik."
             enableVibration(true)
             vibrationPattern = longArrayOf(0L, 350L, 120L, 350L, 120L, 450L)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             setSound(reminderUri, audioAttrs)
         }
         manager.createNotificationChannel(channel)
@@ -369,11 +390,10 @@ object MotorAlertNotifier {
         motorName: String,
         batteryPct: Int,
         isIgnitionOn: Boolean,
-        hasSeatActuator: Boolean
+        hasSeatActuator: Boolean,
+        requireAppLock: Boolean = false
     ) {
-        val now = System.currentTimeMillis()
-        if (now - lastLowBatteryAlertTimeMs < 12000L) return
-        lastLowBatteryAlertTimeMs = now
+        if (!tryAcquireDebounce(lastLowBatteryAlertTimeMs, 12000L)) return
 
         HapticHelper.vibrateAlertPattern(context)
 
@@ -399,24 +419,29 @@ object MotorAlertNotifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setSound(reminderUri)
             .setContentIntent(buildOpenAppPendingIntent(context, LOW_BATTERY_NOTIFICATION_ID))
 
         if (hasSeatActuator) {
-            val seatIntent = Intent(context, MotorWidgetProvider::class.java).apply {
-                action = "com.example.wifimotor.WIDGET_SEAT"
+            // Saat Kunci Aplikasi aktif, arahkan ke MainActivity agar verifikasi PIN/Pola/Face ID tidak bisa dilewati dari lockscreen
+            val seatPendingIntent = if (requireAppLock) {
+                buildOpenAppPendingIntent(context, 4207)
+            } else {
+                val seatIntent = Intent(context, MotorWidgetActionReceiver::class.java).apply {
+                    action = MotorWidgetActionReceiver.ACTION_SEAT
+                }
+                PendingIntent.getBroadcast(
+                    context,
+                    4207,
+                    seatIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
             }
-            val seatPendingIntent = PendingIntent.getBroadcast(
-                context,
-                4207,
-                seatIntent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
             builder.addAction(
                 R.drawable.ic_motor_notif,
-                "Buka Jok Sekarang",
+                if (requireAppLock) "Buka Aplikasi (Jok)" else "Buka Jok Sekarang",
                 seatPendingIntent
             )
         }

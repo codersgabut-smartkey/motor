@@ -22,7 +22,12 @@ object BikoraBuiltinSoundPlayer {
      * Mengembalikan URI sumber daya bawaan aplikasi (res/raw) untuk saluran notifikasi Android.
      */
     fun getSoundUri(context: Context, rawResId: Int): Uri {
-        return Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/$rawResId")
+        val entryName = runCatching { context.resources.getResourceEntryName(rawResId) }.getOrNull()
+        return if (!entryName.isNullOrBlank()) {
+            Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/$entryName")
+        } else {
+            Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/$rawResId")
+        }
     }
 
     /**
@@ -81,9 +86,12 @@ object BikoraBuiltinSoundPlayer {
         synchronized(playerLock) {
             stopAll()
             var afd: AssetFileDescriptor? = null
+            var createdPlayer: MediaPlayer? = null
             try {
                 afd = appContext.resources.openRawResourceFd(rawResId) ?: return
-                val player = MediaPlayer().apply {
+                val player = MediaPlayer()
+                createdPlayer = player
+                player.apply {
                     setAudioAttributes(
                         AudioAttributes.Builder()
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -92,22 +100,22 @@ object BikoraBuiltinSoundPlayer {
                     )
                     setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                     setOnCompletionListener { mp ->
-                        runCatching {
-                            mp.reset()
-                            mp.release()
-                        }
                         synchronized(playerLock) {
+                            runCatching {
+                                mp.reset()
+                                mp.release()
+                            }
                             if (activePlayer === mp) {
                                 activePlayer = null
                             }
                         }
                     }
                     setOnErrorListener { mp, _, _ ->
-                        runCatching {
-                            mp.reset()
-                            mp.release()
-                        }
                         synchronized(playerLock) {
+                            runCatching {
+                                mp.reset()
+                                mp.release()
+                            }
                             if (activePlayer === mp) {
                                 activePlayer = null
                             }
@@ -118,8 +126,13 @@ object BikoraBuiltinSoundPlayer {
                     start()
                 }
                 activePlayer = player
+                createdPlayer = null
             } catch (_: Throwable) {
-                // Audio hardware busy or headless test environment
+                // Release player cleanly on prepare()/start() failure to prevent audio handle leak
+                runCatching {
+                    createdPlayer?.reset()
+                    createdPlayer?.release()
+                }
             } finally {
                 runCatching { afd?.close() }
             }

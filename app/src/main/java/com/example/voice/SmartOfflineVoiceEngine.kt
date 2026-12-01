@@ -44,12 +44,20 @@ object SmartOfflineVoiceEngine {
     )
 
     private val ON_KEYWORDS = arrayOf(
-        "hidup", "nyala", "nyalain", "nyalakan", "hidupin", "hidupkan",
-        "aktif", "aktifkan", "idup", "idupin", "start", "mulai", "pasang", "pakai", "bikin on", "on"
+        "hidup", "nyala", "nyalain", "nyalakan", "menyalakan", "hidupin", "hidupkan", "menghidupkan",
+        "aktif", "aktifkan", "mengaktifkan", "idup", "idupin", "start", "mulai", "pasang", "pakai", "bikin on", "on"
     )
     private val OFF_KEYWORDS = arrayOf(
-        "mati", "matiin", "matikan", "nonaktif", "nonaktifkan", "padam",
-        "berhenti", "hentikan", "stop", "tutup", "keluar", "lepas", "cabut", "off"
+        "mati", "matiin", "matikan", "mematikan", "nonaktif", "nonaktifkan", "menonaktifkan", "padam",
+        "berhenti", "hentikan", "menghentikan", "stop", "tutup", "keluar", "lepas", "cabut", "off"
+    )
+    // Strict explicit power verbs allowed for context-free short commands (Rule N),
+    // preventing UI/ambient words like "tutup", "keluar", "stop", "pakai", "mulai" from killing or cranking the engine.
+    private val EXPLICIT_SHORT_ON_VERBS = arrayOf(
+        "hidupkan", "hidupin", "menghidupkan", "nyalakan", "nyalain", "menyalakan", "idupin"
+    )
+    private val EXPLICIT_SHORT_OFF_VERBS = arrayOf(
+        "matikan", "matiin", "mematikan"
     )
 
     fun interpret(
@@ -308,6 +316,10 @@ object SmartOfflineVoiceEngine {
                 MotorAction.REMOTE_ON to "remote fisik diaktifkan"
             text == "matikan remote" || text == "remote off" ->
                 MotorAction.REMOTE_OFF to "remote fisik dimatikan"
+            text == "hidupkan sensor getar" || text == "aktifkan sensor getar" || text == "sensor getar on" ->
+                MotorAction.VIBRATION_SENSOR_ON to "sensor getar motor diaktifkan"
+            text == "matikan sensor getar" || text == "nonaktifkan sensor getar" || text == "sensor getar off" ->
+                MotorAction.VIBRATION_SENSOR_OFF to "sensor getar motor dimatikan"
             text == "cek status" || text == "status" || text == "cek kondisi" ||
                 text == "status motor" || text == "status kendaraan" ||
                 text == "cek kendaraan" || text == "cek modul" ||
@@ -401,8 +413,52 @@ object SmartOfflineVoiceEngine {
             }
         }
 
-        // 1d. Getaran Haptik
-        if (containsAny(clause, "getar", "getaran", "haptik", "haptic", "vibrasi", "vibrate")) {
+        // 1d-0. Sensor Getar Motor (Pin D0 — HW-072)
+        if (containsAny(clause, "sensor getar", "sensor getaran", "getar motor", "sensor guncangan", "sensor goyang")) {
+            return when {
+                hasOff && !hasOn -> {
+                    if (context.isModuleConnected && !context.vibrationSensorEnabled) {
+                        ClauseMatch(statusNote = "Sensor getar motor memang sudah mati.")
+                    } else {
+                        ClauseMatch(actions = listOf(MotorAction.VIBRATION_SENSOR_OFF))
+                    }
+                }
+                hasOn && !hasOff -> {
+                    if (context.isModuleConnected && context.vibrationSensorEnabled) {
+                        ClauseMatch(statusNote = "Sensor getar motor sudah aktif.")
+                    } else {
+                        ClauseMatch(actions = listOf(MotorAction.VIBRATION_SENSOR_ON))
+                    }
+                }
+                else -> ClauseMatch(
+                    actions = listOf(
+                        if (context.vibrationSensorEnabled) MotorAction.VIBRATION_SENSOR_OFF else MotorAction.VIBRATION_SENSOR_ON
+                    )
+                )
+            }
+        }
+
+        // 1d-1. Notifikasi Alarm / Alarm Getar (sebelum haptik HP agar "alarm getar" tidak tertangkap haptik)
+        if (containsAny(clause, "notifikasi alarm", "notif alarm", "alarm getar", "peringatan alarm", "notifikasi getar", "notifikasi mode aman", "notif mode aman", "peringatan mode aman")) {
+            return if (hasOff && !hasOn) {
+                if (!context.alarmNotificationEnabled) {
+                    ClauseMatch(statusNote = "Notifikasi peringatan Mode Aman memang sudah mati.")
+                } else {
+                    ClauseMatch(appActions = listOf(VoiceAppAction.ALARM_NOTIF_OFF))
+                }
+            } else {
+                if (context.alarmNotificationEnabled) {
+                    ClauseMatch(statusNote = "Notifikasi peringatan Mode Aman sudah aktif.")
+                } else {
+                    ClauseMatch(appActions = listOf(VoiceAppAction.ALARM_NOTIF_ON))
+                }
+            }
+        }
+
+        // 1d. Getaran Haptik HP (kecualikan sensor getar motor & notifikasi alarm)
+        if (containsAny(clause, "haptik", "haptic", "vibrasi", "vibrate", "getar sentuh", "getar tombol") ||
+            (containsAny(clause, "getar", "getaran") && !containsAny(clause, "sensor", "alarm", "notifikasi", "notif"))
+        ) {
             return if (hasOff && !hasOn) {
                 if (!context.hapticEnabled) {
                     ClauseMatch(statusNote = "Getar sentuh memang sudah mati.")
@@ -467,7 +523,7 @@ object SmartOfflineVoiceEngine {
             }
         }
 
-        // 1g. Peringatan Menjauh (Walk-Away Alert) & Notifikasi Alarm
+        // 1g. Peringatan Menjauh (Walk-Away Alert)
         if (containsAny(clause, "peringatan menjauh", "alarm menjauh", "walk away", "notifikasi menjauh")) {
             return if (hasOff && !hasOn) {
                 if (!context.walkAwayAlertEnabled) {
@@ -480,21 +536,6 @@ object SmartOfflineVoiceEngine {
                     ClauseMatch(statusNote = "Peringatan menjauh sudah aktif.")
                 } else {
                     ClauseMatch(appActions = listOf(VoiceAppAction.WALK_AWAY_ON))
-                }
-            }
-        }
-        if (containsAny(clause, "notifikasi alarm", "notif alarm", "alarm getar", "peringatan alarm", "notifikasi getar", "notifikasi mode aman", "notif mode aman", "peringatan mode aman")) {
-            return if (hasOff && !hasOn) {
-                if (!context.alarmNotificationEnabled) {
-                    ClauseMatch(statusNote = "Notifikasi peringatan Mode Aman memang sudah mati.")
-                } else {
-                    ClauseMatch(appActions = listOf(VoiceAppAction.ALARM_NOTIF_OFF))
-                }
-            } else {
-                if (context.alarmNotificationEnabled) {
-                    ClauseMatch(statusNote = "Notifikasi peringatan Mode Aman sudah aktif.")
-                } else {
-                    ClauseMatch(appActions = listOf(VoiceAppAction.ALARM_NOTIF_ON))
                 }
             }
         }
@@ -610,19 +651,22 @@ object SmartOfflineVoiceEngine {
             }
         }
 
-        // H. Auto Start (autoon / autooff)
+        // H. Auto Start (autoon / autooff) — strip feature name "auto start" / "start" so "matikan auto start" does not trigger hasOn
         if (containsAny(clause, "auto start", "mode auto", "fitur auto", "otomatis") ||
             AUTO_WORD_REGEX.containsMatchIn(clause)
         ) {
+            val autoPolarityClause = clause.replace("auto start", " ").replace("start", " ")
+            val autoHasOn = hasOnKeyword(autoPolarityClause)
+            val autoHasOff = hasOffKeyword(autoPolarityClause)
             return when {
-                hasOff && !hasOn -> {
+                autoHasOff && !autoHasOn -> {
                     if (context.isModuleConnected && !context.autoStartEnabled) {
                         ClauseMatch(statusNote = "Fitur Auto Start memang sudah mati.")
                     } else {
                         ClauseMatch(actions = listOf(MotorAction.AUTO_START_OFF))
                     }
                 }
-                hasOn && !hasOff -> {
+                autoHasOn && !autoHasOff -> {
                     if (context.isModuleConnected && context.autoStartEnabled) {
                         ClauseMatch(statusNote = "Fitur Auto Start sudah aktif.")
                     } else {
@@ -749,14 +793,16 @@ object SmartOfflineVoiceEngine {
             return ClauseMatch(actions = listOf(MotorAction.STATUS))
         }
 
-        // N. Short verb-only commands ("hidupkan", "nyalain", "matikan", "matiin")
-        if (hasOff && !hasOn) {
+        // N. Short verb-only commands (strictly explicit power verbs only — never "tutup"/"keluar"/"pakai"/"mulai")
+        val hasExplicitOff = containsAny(clause, *EXPLICIT_SHORT_OFF_VERBS)
+        val hasExplicitOn = containsAny(clause, *EXPLICIT_SHORT_ON_VERBS)
+        if (hasExplicitOff && !hasExplicitOn) {
             if (context.isModuleConnected && !context.ignitionOn && !context.isWarmUpRunning) {
                 return ClauseMatch(statusNote = "Motor memang sudah dalam keadaan mati.")
             }
             return ClauseMatch(actions = listOf(MotorAction.IGNITION_OFF))
         }
-        if (hasOn && !hasOff) {
+        if (hasExplicitOn && !hasExplicitOff) {
             if (context.isModuleConnected && !context.lockModeAman && context.ignitionOn && context.engineStartedInCycle) {
                 return ClauseMatch(statusNote = "Motor sudah dalam keadaan hidup.")
             }
@@ -902,7 +948,7 @@ object SmartOfflineVoiceEngine {
 
     internal fun containsAny(text: String, vararg keywords: String): Boolean =
         keywords.any { keyword ->
-            if (keyword.length <= 3 && keyword.all { it.isLetter() }) {
+            if (keyword.isNotEmpty() && keyword.all { it.isLetter() }) {
                 val pattern = SHORT_WORD_REGEX_CACHE.computeIfAbsent(keyword.lowercase()) { key ->
                     Regex("""\b${Regex.escape(key)}\b""", RegexOption.IGNORE_CASE)
                 }

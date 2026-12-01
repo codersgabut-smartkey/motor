@@ -23,21 +23,23 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MotorQuickTileService : TileService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var listenJob: kotlinx.coroutines.Job? = null
     private val isClickInFlight = AtomicBoolean(false)
     @Volatile private var lastTileClickAtMs = 0L
 
     override fun onStartListening() {
         super.onStartListening()
-        val tile = qsTile ?: return
-        scope.launch {
+        if (qsTile == null) return
+        listenJob?.cancel()
+        listenJob = scope.launch {
             val repo = (application as WifiMotorApp).repository
             val settings = repo.getSettingsOnce()
             val motor = repo.getSelectedMotorOnce()
             val activeSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
-            val targetIp = settings.lastConnectedIp.ifBlank { settings.activeIp }
 
             if (activeSerial.trim().length < 6) {
                 withContext(Dispatchers.Main) {
+                    val tile = qsTile ?: return@withContext
                     tile.state = Tile.STATE_INACTIVE
                     tile.label = "Bikora"
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -48,26 +50,50 @@ class MotorQuickTileService : TileService() {
                 return@launch
             }
 
+            val netSnap = repo.inspectLocalNetwork()
+            val activeIp = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: settings.activeIp
+            val activePort = motor?.port ?: settings.activePort
+            val canProbeSavedHost = netSnap.hasLocalLan && (
+                netSnap.isHotspotActive ||
+                    (activeIp.isNotBlank() && repo.isWebSocketConnectedTo(activeIp)) ||
+                    (activeIp.isNotBlank() && repo.isGenuineSmartKeyModule(activeIp, activePort, timeoutMs = 600))
+                )
+            if (!canProbeSavedHost) {
+                withContext(Dispatchers.Main) {
+                    val tile = qsTile ?: return@withContext
+                    tile.state = Tile.STATE_INACTIVE
+                    tile.label = "Bikora"
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        tile.subtitle = "Belum terhubung"
+                    }
+                    tile.updateTile()
+                }
+                return@launch
+            }
+
             val result = repo.executeAction(
                 action = MotorAction.STATUS,
                 triggerHaptic = false,
-                allowMdnsFallback = true
+                allowMdnsFallback = netSnap.isHotspotActive
             )
-            val resolvedIp = repo.getSelectedMotorOnce()?.ipAddress ?: targetIp
             withContext(Dispatchers.Main) {
+                val tile = qsTile ?: return@withContext
                 when (result) {
                     is MotorCommandResult.Success -> {
                         val parsed = result.parsedStatus
-                        val isIgnitionOn = parsed?.ignitionOn == true
-                        val isLockedAman = parsed?.lockModeAman == true
+                        val isAlarmTriggered = parsed?.triggerAlertVibration == true
+                        val isIgnitionOn = !isAlarmTriggered && parsed?.ignitionOn == true
+                        val isLockedAman = isAlarmTriggered || parsed?.lockModeAman == true
                         tile.state = if (isIgnitionOn) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                         tile.label = when {
+                            isAlarmTriggered -> "Alarm Aktif"
                             isIgnitionOn -> "Motor Hidup"
                             isLockedAman -> "Mode Aman"
                             else -> "Bikora"
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             tile.subtitle = when {
+                                isAlarmTriggered -> "Terkunci Aman"
                                 isIgnitionOn -> "Ketuk: Matikan"
                                 isLockedAman -> "Terkunci Aman"
                                 else -> "Ketuk: Hidupkan"
@@ -91,6 +117,12 @@ class MotorQuickTileService : TileService() {
         }
     }
 
+    override fun onStopListening() {
+        super.onStopListening()
+        listenJob?.cancel()
+        listenJob = null
+    }
+
     override fun onClick() {
         super.onClick()
         if (isLocked) {
@@ -106,19 +138,21 @@ class MotorQuickTileService : TileService() {
         if (!isClickInFlight.compareAndSet(false, true)) return
         lastTileClickAtMs = nowMs
 
-        val tile = qsTile ?: run {
+        val initialTile = qsTile ?: run {
             isClickInFlight.set(false)
             return
         }
 
         val repo = (application as WifiMotorApp).repository
         val snap = repo.liveSnapshot.value
-        val currentlyOn = tile.state == Tile.STATE_ACTIVE || (snap.updatedAtMs > 0L && snap.ignitionOn)
+        val snapFresh = snap.updatedAtMs > 0L && (nowMs - snap.updatedAtMs) < 30_000L
+        val currentlyOn = initialTile.state == Tile.STATE_ACTIVE || (snapFresh && snap.ignitionOn)
+        val previousState = initialTile.state
         val actionToSend = if (currentlyOn) MotorAction.IGNITION_OFF else MotorAction.DIRECT_START
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = "Mengirim..."
-            tile.updateTile()
+            initialTile.subtitle = "Mengirim..."
+            initialTile.updateTile()
         }
 
         scope.launch {
@@ -128,6 +162,7 @@ class MotorQuickTileService : TileService() {
                 val activeSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
                 if (activeSerial.trim().length < 6) {
                     withContext(Dispatchers.Main) {
+                        val tile = qsTile ?: return@withContext
                         tile.state = Tile.STATE_INACTIVE
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             tile.subtitle = "Atur Kode Perangkat"
@@ -137,17 +172,52 @@ class MotorQuickTileService : TileService() {
                     return@launch
                 }
 
-                val latestSnap = repo.liveSnapshot.value
                 if (actionToSend == MotorAction.DIRECT_START &&
-                    latestSnap.updatedAtMs > 0L &&
+                    settings.requireAppPin &&
+                    settings.hasAnyAppLockCredential
+                ) {
+                    withContext(Dispatchers.Main) {
+                        val tile = qsTile ?: return@withContext
+                        tile.state = previousState
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            tile.subtitle = "Buka Kunci di Aplikasi"
+                        }
+                        tile.updateTile()
+                    }
+                    return@launch
+                }
+
+                val latestSnap = repo.liveSnapshot.value
+                val latestFresh = latestSnap.updatedAtMs > 0L && (System.currentTimeMillis() - latestSnap.updatedAtMs) < 30_000L
+                if (actionToSend == MotorAction.DIRECT_START &&
+                    latestFresh &&
                     latestSnap.ignitionOn &&
                     latestSnap.engineStartedInCycle
                 ) {
                     withContext(Dispatchers.Main) {
+                        val tile = qsTile ?: return@withContext
                         tile.state = Tile.STATE_ACTIVE
                         tile.label = "Motor Hidup"
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             tile.subtitle = "Mesin sudah hidup"
+                        }
+                        tile.updateTile()
+                    }
+                    return@launch
+                }
+
+                val netSnap = repo.inspectLocalNetwork()
+                val activeIp = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: settings.activeIp
+                val activePort = motor?.port ?: settings.activePort
+                val canSendDirect = netSnap.isHotspotActive ||
+                    (activeIp.isNotBlank() && repo.isWebSocketConnectedTo(activeIp)) ||
+                    (netSnap.hasLocalLan && activeIp.isNotBlank() && repo.isGenuineSmartKeyModule(activeIp, activePort, timeoutMs = 600))
+                if (!canSendDirect) {
+                    withContext(Dispatchers.Main) {
+                        val tile = qsTile ?: return@withContext
+                        tile.state = previousState
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            tile.subtitle = "Perangkat tidak ditemukan"
                         }
                         tile.updateTile()
                     }
@@ -160,6 +230,7 @@ class MotorQuickTileService : TileService() {
                     allowMdnsFallback = true
                 )
                 withContext(Dispatchers.Main) {
+                    val tile = qsTile ?: return@withContext
                     when (result) {
                         is MotorCommandResult.Success -> {
                             val newOn = result.parsedStatus?.ignitionOn ?: (actionToSend == MotorAction.DIRECT_START)
@@ -170,12 +241,13 @@ class MotorQuickTileService : TileService() {
                             }
                         }
                         is MotorCommandResult.Failure -> {
-                            tile.state = Tile.STATE_INACTIVE
+                            // Preserve prior state so retrying a failed IGNITION_OFF never flips to DIRECT_START!
+                            tile.state = previousState
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                 tile.subtitle = when (result.statusCode) {
                                     401, 404 -> "Kode tidak cocok"
                                     429 -> "Terkunci sementara"
-                                    else -> "Belum terhubung"
+                                    else -> "Gagal — ketuk ulang"
                                 }
                             }
                         }
@@ -190,6 +262,7 @@ class MotorQuickTileService : TileService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        listenJob?.cancel()
         scope.cancel()
     }
 }

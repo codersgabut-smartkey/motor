@@ -174,6 +174,9 @@ class MotorWebSocketClient(
 
         val previousSocket: WebSocket?
         val jobToCancel: Job?
+        val authJobToCancel: Job?
+        val fallbackJobToCancel: Job?
+        val stalePending: CompletableDeferred<WsReplyOutcome>?
         val myConnSeq: Long
         synchronized(lock) {
             val serialChanged = lastSerial != cleanSerial
@@ -190,6 +193,13 @@ class MotorWebSocketClient(
             }
             jobToCancel = reconnectJob
             reconnectJob = null
+            authJobToCancel = authTimeoutJob
+            authTimeoutJob = null
+            fallbackJobToCancel = legacyAuthFallbackJob
+            legacyAuthFallbackJob = null
+            stalePending = pendingReply
+            pendingReply = null
+            pendingReplyReqId = null
             reconnectGeneration++
             if (targetChanged || !isOpen) {
                 reconnectAttempt = 0
@@ -198,6 +208,7 @@ class MotorWebSocketClient(
             activeSocket = null
             isOpen = false
             isAuthenticated = false
+            sessionUsesChallengeAuth = false
             isConnecting = true
             if (targetChanged) {
                 supportsAckCorrelation = false
@@ -207,6 +218,9 @@ class MotorWebSocketClient(
             myConnSeq = ++connectionSeq
         }
         jobToCancel?.cancel()
+        authJobToCancel?.cancel()
+        fallbackJobToCancel?.cancel()
+        stalePending?.cancel()
         previousSocket?.close(1000, "Switch target")
 
         launchOpenSocket(cleanIp, wsPort, myConnSeq)
@@ -570,7 +584,7 @@ class MotorWebSocketClient(
             val socket: WebSocket?
             val wirePayload: String
             synchronized(lock) {
-                if (!isOpen || activeSocket == null || activeIp != cleanIp || activePort != wsPort) {
+                if (!isOpen || !isAuthenticated || activeSocket == null || activeIp != cleanIp || activePort != wsPort) {
                     return@withLock null
                 }
                 val basePayload = if (sessionUsesChallengeAuth) cleanCmd else "$cleanSerial$cleanCmd"
@@ -681,9 +695,8 @@ class MotorWebSocketClient(
                     !sessionUsesChallengeAuth &&
                     connectionSeq == myConnSeq
             }
-            if (shouldSendLegacy) {
-                val statusCmd = if (serialToQuery.isNotEmpty()) "${serialToQuery}status" else "status"
-                webSocket.send(statusCmd)
+            if (shouldSendLegacy && serialToQuery.length >= 6) {
+                webSocket.send("${serialToQuery}status")
             }
         }
         synchronized(lock) {
@@ -772,6 +785,12 @@ class MotorWebSocketClient(
                         legacyAuthFallbackJob = null
                     }
                     fallbackToCancel?.cancel()
+                    if (serialForHmac.isBlank()) {
+                        pauseAutoReconnect()
+                        socketToReply?.close(1000, "Serial belum diatur")
+                        _events.tryEmit(WsModuleEvent.Error("UNAUTHORIZED: Kode Perangkat belum diatur"))
+                        return
+                    }
                     val hmacHex = computeHmacSha256Hex(serialForHmac, nonce)
                     socketToReply?.send("auth:$hmacHex")
                 }
@@ -781,11 +800,14 @@ class MotorWebSocketClient(
             if (type == "error") {
                 val code = (jsonObj["code"] as? String)?.trim().orEmpty().ifEmpty { "ERROR" }
                 val message = (jsonObj["message"] as? String)?.trim().orEmpty().ifEmpty { "Perintah ditolak perangkat" }
+                val isTransientTimeout = message.contains("Timeout verifikasi", ignoreCase = true)
                 if (code.equals("UNAUTHORIZED", ignoreCase = true) || code.equals("RATE_LIMITED", ignoreCase = true)) {
                     synchronized(lock) {
                         isAuthenticated = false
                     }
-                    pauseAutoReconnect()
+                    if (!isTransientTimeout) {
+                        pauseAutoReconnect()
+                    }
                 }
                 completePending(WsReplyOutcome.Rejected(code, message))
                 _events.tryEmit(WsModuleEvent.Error("$code: $message"))
@@ -849,7 +871,7 @@ class MotorWebSocketClient(
             }
         }
 
-        val handshake = EspHandshakeParser.detectAndParse(trimmed)
+        val handshake = EspHandshakeParser.detectAndParseJson(trimmed)
         if (handshake != null) {
             markAuthenticatedAndNotify(ip, wsPort)
             if (trimmed.contains("\"wsAck\":true", ignoreCase = true)) {
@@ -950,7 +972,7 @@ class MotorWebSocketClient(
         const val DEFAULT_WS_PORT = 81
         const val DEFAULT_CMD_TIMEOUT_MS = 2600L
         const val AUTH_HANDSHAKE_TIMEOUT_MS = 3_500L
-        const val LEGACY_AUTH_FALLBACK_DELAY_MS = 220L
+        const val LEGACY_AUTH_FALLBACK_DELAY_MS = 550L
         const val BASE_RECONNECT_DELAY_MS = 1_000L
         const val HOTSPOT_RECONNECT_CAP_MS = 10_000L
         const val MAX_RECONNECT_DELAY_MS = 30_000L
