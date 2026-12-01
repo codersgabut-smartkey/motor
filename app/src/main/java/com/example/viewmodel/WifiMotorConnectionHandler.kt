@@ -826,6 +826,7 @@ internal suspend fun WifiMotorViewModel.handleConfirmedDisconnect(
 
 internal fun WifiMotorViewModel.performOnNetworkAvailabilityChanged(available: Boolean) {
     viewModelScope.launch {
+        com.example.network.LocalSubnetBinder.invalidateCache()
         val snapshot = refreshLocalNetworkNow()
         val settings = repository.getSettingsOnce()
         if (available) {
@@ -838,8 +839,32 @@ internal fun WifiMotorViewModel.performOnNetworkAvailabilityChanged(available: B
                 if (!transientState.value.isModuleConnected && snapshot.hasLocalLan) {
                     startAutoReconnectLoop(immediate = true)
                 }
+                // On phones supporting concurrent WiFi + Hotspot ("WiFi Sharing"), connecting to
+                // a home router can trigger a brief SoftAP channel switch that drops ESP8266 for
+                // 2–5 seconds (and may assign a new DHCP IP). Verify after settling and recover
+                // automatically without disturbing an already healthy WebSocket stream.
+                if (snapshot.isConcurrentWifiAndHotspot) {
+                    concurrentWifiVerifyJob?.cancel()
+                    concurrentWifiVerifyJob = viewModelScope.launch {
+                        kotlinx.coroutines.delay(2500L)
+                        com.example.network.LocalSubnetBinder.invalidateCache()
+                        val settledSnapshot = refreshLocalNetworkNow()
+                        val settledSettings = repository.getSettingsOnce()
+                        if (!settledSettings.autoReconnectEnabled || !settledSnapshot.hasLocalLan) {
+                            return@launch
+                        }
+                        val wsAgeMs = System.currentTimeMillis() - lastWsStatusPushAtMs
+                        val wsHealthy = transientState.value.isWebSocketConnected &&
+                            lastWsStatusPushAtMs > 0L &&
+                            wsAgeMs < 6000L
+                        if (!wsHealthy) {
+                            quickReconnect(autoFallbackScan = settledSettings.autoIpMode)
+                        }
+                    }
+                }
             }
         } else {
+            concurrentWifiVerifyJob?.cancel()
             val stillHasLocalNet = snapshot.hasLocalLan
             if (!stillHasLocalNet && !isModuleStillReachable(settings)) {
                 stopAutoReconnectLoop()

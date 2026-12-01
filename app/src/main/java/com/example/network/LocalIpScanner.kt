@@ -20,7 +20,6 @@ import java.io.File
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -33,10 +32,15 @@ data class LocalNetworkSnapshot(
     val subnetPrefix: String?,
     val suggestedGatewayIp: String?,
     val allLocalSubnets: List<String> = emptyList(),
-    val arpCandidateIps: List<String> = emptyList()
+    val arpCandidateIps: List<String> = emptyList(),
+    val hotspotIp: String? = null,
+    val wifiClientIp: String? = null
 ) {
     val hasLocalLan: Boolean
         get() = isHotspotActive || isWifiConnected || allLocalSubnets.isNotEmpty()
+
+    val isConcurrentWifiAndHotspot: Boolean
+        get() = isHotspotActive && !wifiClientIp.isNullOrBlank()
 }
 
 @Immutable
@@ -72,10 +76,12 @@ class LocalIpScanner(private val context: Context) {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             trackedNetworks.add(network)
+            LocalSubnetBinder.invalidateCache()
         }
 
         override fun onLost(network: Network) {
             trackedNetworks.remove(network)
+            LocalSubnetBinder.invalidateCache()
         }
     }
 
@@ -137,78 +143,6 @@ class LocalIpScanner(private val context: Context) {
             }
         }
 
-        var explicitApIp: String? = null
-        var inferredHotspotIp: String? = null
-        val allLocalIps = linkedSetOf<String>()
-        val orderedSubnets = linkedSetOf<String>()
-        val fallbackSubnets = linkedSetOf<String>()
-
-        try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-            if (interfaces != null) {
-                for (ni in interfaces.toList()) {
-                    if (!ni.isUp || ni.isLoopback) continue
-                    val lower = ni.name.lowercase()
-                    if (isExcludedCellularOrVirtualInterface(lower)) {
-                        continue
-                    }
-
-                    val isExplicitApInterface = lower.contains("ap") ||
-                        lower.startsWith("softap") ||
-                        lower.startsWith("swlan") ||
-                        lower.startsWith("ap_br") ||
-                        lower.startsWith("br") ||
-                        lower.contains("bridge") ||
-                        lower.contains("tether") ||
-                        lower.startsWith("rndis") ||
-                        lower == "wlan1" ||
-                        lower == "wlan2"
-
-                    // On many Android 11+ phones (Vivo/Oppo/Realme/Xiaomi/Samsung), when WiFi client
-                    // is OFF and Hotspot is ON, wlan0 itself is the SoftAP interface with a random
-                    // 10.x.y.z or 192.168.x.z IP.
-                    val isWlanSoftAp = !hasWifiTransport &&
-                        (lower.startsWith("wlan") || lower.startsWith("wl") || lower.startsWith("wifi"))
-
-                    for (addr in ni.inetAddresses.toList()) {
-                        if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                            val host = addr.hostAddress ?: continue
-                            if (cellularOrVpnIps.contains(host)) continue
-                            if (!NetworkValidator.isPrivateLanIp(host)) continue
-
-                            allLocalIps.add(host)
-                            val ipPrefix = extractSubnetPrefix(host)
-                            val looksLikeClassicAp = host.startsWith("192.168.43.") ||
-                                host.startsWith("192.168.137.") ||
-                                host.startsWith("192.168.49.") ||
-                                (host.endsWith(".1") && !hasWifiTransport)
-
-                            when {
-                                isExplicitApInterface -> {
-                                    if (explicitApIp == null) explicitApIp = host
-                                    ipPrefix?.let { orderedSubnets.add(it) }
-                                }
-                                isWlanSoftAp || looksLikeClassicAp -> {
-                                    if (inferredHotspotIp == null) inferredHotspotIp = host
-                                    ipPrefix?.let { orderedSubnets.add(it) }
-                                }
-                                !hasWifiTransport -> {
-                                    // Any other non-cellular private LAN interface while WiFi is off
-                                    // is very likely the phone's tethering/hotspot interface.
-                                    if (inferredHotspotIp == null) inferredHotspotIp = host
-                                    ipPrefix?.let { fallbackSubnets.add(it) }
-                                }
-                                else -> {
-                                    ipPrefix?.let { fallbackSubnets.add(it) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
-
         // Only consider ConnectivityManager activeNetwork IP when activeNetwork is WiFi (never 4G/5G!)
         val wifiLinkIpv4 = if (activeIsWifi) {
             activeNetwork?.let { cm.getLinkProperties(it) }
@@ -221,54 +155,42 @@ class LocalIpScanner(private val context: Context) {
             wifiClientIps.firstOrNull()
         }
         if (wifiLinkIpv4 != null) {
-            allLocalIps.add(wifiLinkIpv4)
-            extractSubnetPrefix(wifiLinkIpv4)?.let { fallbackSubnets.add(it) }
+            wifiClientIps.add(wifiLinkIpv4)
+        }
+        LocalSubnetBinder.updateWifiClientIps(wifiClientIps)
+
+        val discoveredInterfaces = buildList {
+            try {
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                if (interfaces != null) {
+                    for (ni in interfaces.toList()) {
+                        if (!ni.isUp || ni.isLoopback) continue
+                        val name = ni.name
+                        for (addr in ni.inetAddresses.toList()) {
+                            if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                                val host = addr.hostAddress ?: continue
+                                add(name to host)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
         }
 
-        val hotspotIp = explicitApIp ?: inferredHotspotIp
-        val preferredIp = hotspotIp ?: wifiLinkIpv4 ?: allLocalIps.firstOrNull()
-        val combinedSubnets = (orderedSubnets + fallbackSubnets).toList()
-        val prefix = preferredIp?.let { extractSubnetPrefix(it) } ?: combinedSubnets.firstOrNull()
-        val gateway = prefix?.let { "$it.1" }
-        val hasLocalLan = hotspotIp != null || hasWifiTransport || allLocalIps.isNotEmpty()
+        val classified = classifyLocalInterfaces(
+            interfaceIps = discoveredInterfaces,
+            hasWifiTransport = hasWifiTransport,
+            wifiClientIps = wifiClientIps,
+            cellularOrVpnIps = cellularOrVpnIps,
+            activeWifiLinkIpv4 = wifiLinkIpv4
+        )
         val arpClients = readArpClients(
-            ownIps = allLocalIps,
-            allowedSubnets = combinedSubnets.toSet()
+            ownIps = classified.ownIps,
+            allowedSubnets = classified.allLocalSubnets.toSet()
         )
 
-        return LocalNetworkSnapshot(
-            isWifiConnected = hasLocalLan,
-            isHotspotActive = hotspotIp != null,
-            deviceIp = preferredIp,
-            ownIps = allLocalIps,
-            subnetPrefix = prefix,
-            suggestedGatewayIp = gateway,
-            allLocalSubnets = combinedSubnets,
-            arpCandidateIps = arpClients
-        )
-    }
-
-    private fun isExcludedCellularOrVirtualInterface(lowerName: String): Boolean {
-        return lowerName == "lo" ||
-            lowerName.startsWith("rmnet") ||
-            lowerName.startsWith("v4-rmnet") ||
-            lowerName.startsWith("ccmni") ||
-            lowerName.startsWith("pdp") ||
-            lowerName.startsWith("tun") ||
-            lowerName.startsWith("ppp") ||
-            lowerName.startsWith("dummy") ||
-            lowerName.startsWith("clat") ||
-            lowerName.startsWith("ims") ||
-            lowerName.startsWith("epdg") ||
-            lowerName.startsWith("wwan") ||
-            lowerName.startsWith("radio") ||
-            lowerName.startsWith("seth_lte") ||
-            lowerName.startsWith("qmi")
-    }
-
-    private fun extractSubnetPrefix(ip: String): String? {
-        val parts = ip.split(".")
-        return if (parts.size == 4) "${parts[0]}.${parts[1]}.${parts[2]}" else null
+        return classified.copy(arpCandidateIps = arpClients)
     }
 
     /**
@@ -460,7 +382,7 @@ class LocalIpScanner(private val context: Context) {
     ): DiscoveredHost? {
         val start = System.currentTimeMillis()
         return try {
-            Socket().use { socket ->
+            LocalSubnetBinder.createBoundSocket(ip).use { socket ->
                 socket.connect(InetSocketAddress(ip, port), timeoutMs)
                 val latency = (System.currentTimeMillis() - start).coerceAtLeast(1L)
                 DiscoveredHost(
@@ -494,6 +416,154 @@ class LocalIpScanner(private val context: Context) {
         fun isEspressifMac(mac: String): Boolean {
             val clean = mac.trim().lowercase()
             return ESPRESSIF_MAC_PREFIXES.any { clean.startsWith(it) }
+        }
+
+        internal fun isExcludedCellularOrVirtualInterfaceName(lowerName: String): Boolean {
+            return lowerName == "lo" ||
+                lowerName.startsWith("rmnet") ||
+                lowerName.startsWith("v4-rmnet") ||
+                lowerName.startsWith("ccmni") ||
+                lowerName.startsWith("pdp") ||
+                lowerName.startsWith("tun") ||
+                lowerName.startsWith("ppp") ||
+                lowerName.startsWith("dummy") ||
+                lowerName.startsWith("clat") ||
+                lowerName.startsWith("ims") ||
+                lowerName.startsWith("epdg") ||
+                lowerName.startsWith("wwan") ||
+                lowerName.startsWith("radio") ||
+                lowerName.startsWith("seth_lte") ||
+                lowerName.startsWith("qmi")
+        }
+
+        internal fun isExplicitSoftApInterfaceName(lowerName: String): Boolean {
+            return lowerName.contains("ap") ||
+                lowerName.startsWith("softap") ||
+                lowerName.startsWith("swlan") ||
+                lowerName.startsWith("ap_br") ||
+                lowerName.startsWith("br") ||
+                lowerName.contains("bridge") ||
+                lowerName.contains("tether") ||
+                lowerName.startsWith("rndis") ||
+                lowerName.startsWith("uap") ||
+                lowerName.startsWith("sap") ||
+                lowerName == "wlan1" ||
+                lowerName == "wlan2" ||
+                lowerName == "wl1" ||
+                lowerName == "wl2"
+        }
+
+        /**
+         * Classifies local IPv4 interfaces into Hotspot/SoftAP vs WiFi client subnets.
+         *
+         * Properly handles Android devices supporting concurrent WiFi + Hotspot ("WiFi Sharing",
+         * e.g. Vivo/MediaTek/Qualcomm STA+AP): any non-cellular private LAN interface whose IP
+         * does not belong to [wifiClientIps] is classified as Hotspot/SoftAP and prioritized first,
+         * even when [hasWifiTransport] is true.
+         */
+        internal fun classifyLocalInterfaces(
+            interfaceIps: List<Pair<String, String>>,
+            hasWifiTransport: Boolean,
+            wifiClientIps: Set<String> = emptySet(),
+            cellularOrVpnIps: Set<String> = emptySet(),
+            activeWifiLinkIpv4: String? = null
+        ): LocalNetworkSnapshot {
+            val effectiveWifiClientIps = linkedSetOf<String>().apply {
+                addAll(wifiClientIps)
+                if (!activeWifiLinkIpv4.isNullOrBlank() &&
+                    NetworkValidator.isPrivateLanIp(activeWifiLinkIpv4) &&
+                    !activeWifiLinkIpv4.startsWith("127.") &&
+                    !cellularOrVpnIps.contains(activeWifiLinkIpv4)
+                ) {
+                    add(activeWifiLinkIpv4)
+                }
+            }
+
+            var explicitApIp: String? = null
+            var inferredHotspotIp: String? = null
+            val allLocalIps = linkedSetOf<String>()
+            val orderedSubnets = linkedSetOf<String>()
+            val fallbackSubnets = linkedSetOf<String>()
+
+            for ((rawName, rawHost) in interfaceIps) {
+                val lower = rawName.trim().lowercase()
+                val host = rawHost.trim()
+                if (isExcludedCellularOrVirtualInterfaceName(lower)) continue
+                if (cellularOrVpnIps.contains(host)) continue
+                if (host.startsWith("127.") || !NetworkValidator.isPrivateLanIp(host)) continue
+
+                allLocalIps.add(host)
+                val ipPrefix = extractPrefix(host)
+                val isKnownWifiClientIp = effectiveWifiClientIps.contains(host)
+                val isExplicitApInterface = isExplicitSoftApInterfaceName(lower) && !isKnownWifiClientIp
+
+                // On many Android 11+ phones (Vivo/Oppo/Realme/Xiaomi/Samsung), when WiFi client
+                // is OFF and Hotspot is ON, wlan0 itself is the SoftAP interface with a random
+                // 10.x.y.z or 192.168.x.z IP.
+                val isWlanSoftAp = !hasWifiTransport &&
+                    (lower.startsWith("wlan") || lower.startsWith("wl") || lower.startsWith("wifi"))
+
+                val looksLikeClassicAp = host.startsWith("192.168.43.") ||
+                    host.startsWith("192.168.137.") ||
+                    host.startsWith("192.168.49.") ||
+                    (host.endsWith(".1") && !isKnownWifiClientIp)
+
+                // On phones with concurrent WiFi + Hotspot ("WiFi Sharing"), once we know the
+                // WiFi client IP(s) from ConnectivityManager, any OTHER active private LAN IPv4
+                // (not cellular/VPN) belongs to the local Hotspot / tethering bridge.
+                val isConcurrentNonWifiLan = hasWifiTransport &&
+                    effectiveWifiClientIps.isNotEmpty() &&
+                    !isKnownWifiClientIp
+
+                when {
+                    isExplicitApInterface -> {
+                        if (explicitApIp == null) explicitApIp = host
+                        ipPrefix?.let { orderedSubnets.add(it) }
+                    }
+                    isWlanSoftAp || looksLikeClassicAp || isConcurrentNonWifiLan -> {
+                        if (inferredHotspotIp == null) inferredHotspotIp = host
+                        ipPrefix?.let { orderedSubnets.add(it) }
+                    }
+                    !hasWifiTransport -> {
+                        // Any other non-cellular private LAN interface while WiFi is off
+                        // is very likely the phone's tethering/hotspot interface.
+                        if (inferredHotspotIp == null) inferredHotspotIp = host
+                        ipPrefix?.let { fallbackSubnets.add(it) }
+                    }
+                    else -> {
+                        ipPrefix?.let { fallbackSubnets.add(it) }
+                    }
+                }
+            }
+
+            val resolvedWifiClientIp = activeWifiLinkIpv4?.takeIf {
+                NetworkValidator.isPrivateLanIp(it) && !it.startsWith("127.") && !cellularOrVpnIps.contains(it)
+            } ?: effectiveWifiClientIps.firstOrNull()
+
+            if (resolvedWifiClientIp != null) {
+                allLocalIps.add(resolvedWifiClientIp)
+                extractPrefix(resolvedWifiClientIp)?.let { fallbackSubnets.add(it) }
+            }
+
+            val hotspotIp = explicitApIp ?: inferredHotspotIp
+            val preferredIp = hotspotIp ?: resolvedWifiClientIp ?: allLocalIps.firstOrNull()
+            val combinedSubnets = (orderedSubnets + fallbackSubnets).toList()
+            val prefix = preferredIp?.let { extractPrefix(it) } ?: combinedSubnets.firstOrNull()
+            val gateway = prefix?.let { "$it.1" }
+            val hasLocalLan = hotspotIp != null || hasWifiTransport || allLocalIps.isNotEmpty()
+
+            return LocalNetworkSnapshot(
+                isWifiConnected = hasLocalLan,
+                isHotspotActive = hotspotIp != null,
+                deviceIp = preferredIp,
+                ownIps = allLocalIps,
+                subnetPrefix = prefix,
+                suggestedGatewayIp = gateway,
+                allLocalSubnets = combinedSubnets,
+                arpCandidateIps = emptyList(),
+                hotspotIp = hotspotIp,
+                wifiClientIp = resolvedWifiClientIp
+            )
         }
 
         private fun extractPrefix(ip: String): String? {

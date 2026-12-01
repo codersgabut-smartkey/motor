@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -58,13 +60,86 @@ class UdpDiscoveryHelper(private val context: Context) {
         if (targets.isEmpty()) return@withContext emptyList()
 
         val multicastLock = acquireMulticastLockBestEffort()
+        try {
+            val hotspotBindIp = snapshot.hotspotIp?.takeIf {
+                snapshot.isConcurrentWifiAndHotspot && NetworkValidator.isPrivateLanIp(it) && !it.startsWith("127.")
+            }
+            if (hotspotBindIp != null) {
+                val hotspotPrefix = hotspotBindIp.split(".").take(3).joinToString(".")
+                val hotspotTargets = buildList {
+                    if (NetworkValidator.isPrivateLanIp("$hotspotPrefix.1")) {
+                        add("$hotspotPrefix.255")
+                    }
+                    add("255.255.255.255")
+                }.distinct()
+                val merged = LinkedHashMap<String, DiscoveredHost>()
+                coroutineScope {
+                    val hotspotJob = async {
+                        discoverOnSocket(
+                            bindLocalIp = hotspotBindIp,
+                            targets = hotspotTargets,
+                            snapshot = snapshot,
+                            timeoutMs = timeoutMs,
+                            lastConnectedIp = lastConnectedIp,
+                            stopOnFirst = stopOnFirst
+                        )
+                    }
+                    val wildcardJob = async {
+                        discoverOnSocket(
+                            bindLocalIp = null,
+                            targets = targets,
+                            snapshot = snapshot,
+                            timeoutMs = timeoutMs,
+                            lastConnectedIp = lastConnectedIp,
+                            stopOnFirst = stopOnFirst
+                        )
+                    }
+                    for (host in hotspotJob.await() + wildcardJob.await()) {
+                        val existing = merged[host.ip]
+                        if (existing == null || host.latencyMs < existing.latencyMs) {
+                            merged[host.ip] = host
+                        }
+                    }
+                }
+                merged.values.sortedBy { it.latencyMs }
+            } else {
+                discoverOnSocket(
+                    bindLocalIp = null,
+                    targets = targets,
+                    snapshot = snapshot,
+                    timeoutMs = timeoutMs,
+                    lastConnectedIp = lastConnectedIp,
+                    stopOnFirst = stopOnFirst
+                )
+            }
+        } finally {
+            runCatching {
+                if (multicastLock?.isHeld == true) {
+                    multicastLock.release()
+                }
+            }
+        }
+    }
+
+    private suspend fun discoverOnSocket(
+        bindLocalIp: String?,
+        targets: List<String>,
+        snapshot: LocalNetworkSnapshot,
+        timeoutMs: Long,
+        lastConnectedIp: String,
+        stopOnFirst: Boolean
+    ): List<DiscoveredHost> {
         val discovered = LinkedHashMap<String, DiscoveredHost>()
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket(null).apply {
                 reuseAddress = true
                 broadcast = true
-                bind(InetSocketAddress(0))
+                if (!bindLocalIp.isNullOrBlank()) {
+                    bind(InetSocketAddress(InetAddress.getByName(bindLocalIp), 0))
+                } else {
+                    bind(InetSocketAddress(0))
+                }
             }
 
             val probeBytes = DISCOVERY_MAGIC.toByteArray(Charsets.UTF_8)
@@ -120,14 +195,8 @@ class UdpDiscoveryHelper(private val context: Context) {
             // Best-effort discovery; caller automatically falls back to mDNS / subnet scan
         } finally {
             runCatching { socket?.close() }
-            runCatching {
-                if (multicastLock?.isHeld == true) {
-                    multicastLock.release()
-                }
-            }
         }
-
-        discovered.values.sortedBy { it.latencyMs }
+        return discovered.values.sortedBy { it.latencyMs }
     }
 
     private fun sendDiscoveryBurst(

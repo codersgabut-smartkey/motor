@@ -47,6 +47,7 @@ class WifiMotorViewModel(
     internal var voiceActionJob: Job? = null
     internal var refreshNetworkJob: Job? = null
     internal var disconnectVerifyJob: Job? = null
+    internal var concurrentWifiVerifyJob: Job? = null
     internal var rfRefreshJob: Job? = null
     @Volatile internal var rfStateGeneration = 0L
     @Volatile internal var activeCommandCount = 0

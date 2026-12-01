@@ -807,6 +807,7 @@ class MotorHttpClient(
         }
 
         fun createDefaultSharedClient(): OkHttpClient = OkHttpClient.Builder()
+            .socketFactory(LocalSubnetSocketFactory())
             .connectionPool(ConnectionPool(2, 5L, TimeUnit.SECONDS))
             .retryOnConnectionFailure(false)
             .build()

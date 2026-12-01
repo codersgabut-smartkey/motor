@@ -188,15 +188,21 @@ class MotorDiscoveryService : Service() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                com.example.network.LocalSubnetBinder.invalidateCache()
                 signalWake(forceFullScan = false)
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                com.example.network.LocalSubnetBinder.invalidateCache()
                 signalWake(forceFullScan = false)
             }
 
             override fun onLost(network: Network) {
-                isModuleReachable = false
+                com.example.network.LocalSubnetBinder.invalidateCache()
+                val activeIp = lastVerifiedIp
+                if (activeIp.isNullOrBlank() || !repository.isWebSocketConnectedTo(activeIp)) {
+                    isModuleReachable = false
+                }
                 signalWake(forceFullScan = false)
             }
         }
@@ -242,16 +248,26 @@ class MotorDiscoveryService : Service() {
             val prefixChanged = currentPrefix != null && currentPrefix != lastObservedPrefix
             if (prefixChanged) {
                 lastObservedPrefix = currentPrefix
-                isModuleReachable = false
+                val activeIp = lastVerifiedIp ?: settings?.activeIp
+                val stillOnAnyLocalSubnet = !activeIp.isNullOrBlank() &&
+                    snapshot.allLocalSubnets.any { activeIp.startsWith("$it.") }
+                if (!stillOnAnyLocalSubnet || activeIp.isNullOrBlank() || !repository.isWebSocketConnectedTo(activeIp)) {
+                    isModuleReachable = false
+                }
             }
 
             val activeIp = lastVerifiedIp ?: settings?.activeIp
             val activePort = settings?.activePort?.takeIf { NetworkValidator.isValidPort(it) } ?: lastVerifiedPort
+            val activeIpOnLocalSubnet = !activeIp.isNullOrBlank() && (
+                currentPrefix == null ||
+                    activeIp.startsWith("$currentPrefix.") ||
+                    snapshot.allLocalSubnets.any { activeIp.startsWith("$it.") }
+                )
 
-            // Fast path: if already connected via WebSocket on this subnet, skip HTTP polling & state churn
+            // Fast path: if already connected via WebSocket on an active local subnet, skip HTTP polling & state churn
             if (!forceFullScan &&
+                activeIpOnLocalSubnet &&
                 !activeIp.isNullOrBlank() &&
-                (currentPrefix == null || activeIp.startsWith("$currentPrefix.")) &&
                 repository.isWebSocketConnectedTo(activeIp)
             ) {
                 isModuleReachable = true
