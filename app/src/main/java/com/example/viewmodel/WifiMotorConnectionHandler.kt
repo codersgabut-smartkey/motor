@@ -187,6 +187,9 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             if (event.silentMode != null && inFlightSilenceSeq == 0L && event.silentMode != currentSettings.silenceMode) {
                 repository.updateSilenceMode(event.silentMode)
             }
+            if (event.vibrationSensorOn != null && inFlightVibrationSensorSeq == 0L && event.vibrationSensorOn != currentSettings.vibrationSensorEnabled) {
+                repository.updateVibrationSensorEnabled(event.vibrationSensorOn)
+            }
 
             val prevStateBeforePush = transientState.value
             val validThreshold = event.rssiThreshold?.takeIf { it in -95..-40 }
@@ -236,6 +239,11 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                         event.silentMode
                     } else {
                         current.optimisticSilenceMode
+                    },
+                    optimisticVibrationSensor = if (event.vibrationSensorOn != null && inFlightVibrationSensorSeq == 0L) {
+                        event.vibrationSensorOn
+                    } else {
+                        current.optimisticVibrationSensor
                     }
                 )
                 val withStatus = when {

@@ -248,6 +248,8 @@ internal fun buildNaturalVoiceReply(
                 MotorAction.SOUND -> "Mode bersuara diaktifkan."
                 MotorAction.REMOTE_ON -> "Remote fisik diaktifkan."
                 MotorAction.REMOTE_OFF -> "Remote fisik dinonaktifkan."
+                MotorAction.VIBRATION_SENSOR_ON -> "Sensor getar motor diaktifkan."
+                MotorAction.VIBRATION_SENSOR_OFF -> "Sensor getar motor dinonaktifkan."
                 MotorAction.JARAK_PLUS -> "Sensitivitas jarak deteksi ditingkatkan."
                 MotorAction.JARAK_MIN -> "Sensitivitas jarak deteksi dikurangi."
                 MotorAction.FIND_MOTOR -> "Membunyikan penanda cari motor untuk menemukan posisi ${context.motorName}."

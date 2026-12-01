@@ -189,6 +189,8 @@ void loadConfig() {
     if (cfg.magic == EEPROM_MAGIC) {
       Serial.println(F("[EEPROM] Checksum CRC16 tidak cocok — memulihkan konfigurasi aman."));
     }
+    LegacyPersistStateV4 legacyV4;
+    EEPROM.get(0, legacyV4);
     LegacyPersistStateV3 legacyV3;
     EEPROM.get(0, legacyV3);
     LegacyPersistStateV2 legacyV2;
@@ -197,11 +199,32 @@ void loadConfig() {
     EEPROM.get(0, legacyV1);
 
     memset(&cfg, 0, sizeof(cfg));
-    cfg.magic           = EEPROM_MAGIC;
-    cfg.starterCrankMs  = (uint16_t)AUTO_CRANK_MS;
-    cfg.fuelPumpDelayMs = (uint16_t)FUEL_PUMP_DELAY_MS;
+    cfg.magic             = EEPROM_MAGIC;
+    cfg.starterCrankMs    = (uint16_t)AUTO_CRANK_MS;
+    cfg.fuelPumpDelayMs   = (uint16_t)FUEL_PUMP_DELAY_MS;
+    cfg.vibrationSensorOn = ENABLE_VIBRATION_SENSOR_D0;
 
-    if (legacyV3.magic == EEPROM_MAGIC_V3) {
+    bool v4Valid = (legacyV4.magic == EEPROM_MAGIC_V4) &&
+      (legacyV4.crc16 == computeCrc16Ccitt(reinterpret_cast<const uint8_t*>(&legacyV4), offsetof(LegacyPersistStateV4, crc16)));
+
+    if (v4Valid) {
+      cfg.modeAman          = legacyV4.modeAman;
+      cfg.silentMode        = legacyV4.silentMode;
+      cfg.remoteFisikOn     = legacyV4.remoteFisikOn;
+      cfg.autoStartOn       = legacyV4.autoStartOn;
+      cfg.rssiThreshold     = legacyV4.rssiThreshold;
+      cfg.rfNormal          = legacyV4.rfNormal;
+      cfg.rfAman            = legacyV4.rfAman;
+      cfg.rfBeep            = legacyV4.rfBeep;
+      cfg.rfStartStop       = legacyV4.rfStartStop;
+      cfg.wifiProvisioned   = legacyV4.wifiProvisioned;
+      copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), legacyV4.wifiSsid);
+      copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), legacyV4.wifiPass);
+      copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), legacyV4.deviceSerial);
+      cfg.starterCrankMs    = legacyV4.starterCrankMs;
+      cfg.fuelPumpDelayMs   = legacyV4.fuelPumpDelayMs;
+      cfg.vibrationSensorOn = ENABLE_VIBRATION_SENSOR_D0;
+    } else if (legacyV3.magic == EEPROM_MAGIC_V3) {
       cfg.modeAman        = legacyV3.modeAman;
       cfg.silentMode      = legacyV3.silentMode;
       cfg.remoteFisikOn   = legacyV3.remoteFisikOn;

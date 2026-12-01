@@ -51,6 +51,8 @@ void handleModeBunyi()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMo
 void handleModeSenyap()     { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionModeSenyap();     sendStatusResponse(); }
 void handleRemotOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionRemotOn();        sendStatusResponse(); }
 void handleRemotOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionRemotOff();       sendStatusResponse(); }
+void handleGetarOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionGetarOn();        sendStatusResponse(); }
+void handleGetarOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionGetarOff();       sendStatusResponse(); }
 void handleJarakPlus()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionJarakPlus();      sendStatusResponse(); }
 void handleJarakMin()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionJarakMin();       sendStatusResponse(); }
 void handleCariMotor()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionCariMotor();      sendStatusResponse(); }
@@ -99,7 +101,7 @@ void handleOtaInfo() {
   if (!checkHttpAuthAllowed()) return;
   lastConnectedActivityMs = millis();
   server.sendHeader(F("Connection"), F("close"));
-  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Supported\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.4.0-sarama-ota\"}"));
+  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Supported\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.5.0-sarama-ota\"}"));
 }
 
 void handleOtaUploadChunk() {
@@ -692,6 +694,8 @@ void setupWebRoutes() {
   registerRoute("senyap",         handleModeSenyap);
   registerRoute("remotOn",        handleRemotOn);
   registerRoute("remotOff",       handleRemotOff);
+  registerRoute("getaron",        handleGetarOn);
+  registerRoute("getaroff",       handleGetarOff);
   registerRoute("jarakplus",      handleJarakPlus);
   registerRoute("jarakmin",       handleJarakMin);
   registerRoute("cari",           handleCariMotor);
@@ -705,6 +709,8 @@ void setupWebRoutes() {
   registerRoute("motor mati",     handleKontakOff);
   registerRoute("sound",          handleModeBunyi);
   registerRoute("soundoff",       handleModeSenyap);
+  registerRoute("vibon",          handleGetarOn);
+  registerRoute("viboff",         handleGetarOff);
 
   // Handshake kapabilitas
   registerRoute("handshake",      handleHandshake);
@@ -794,6 +800,8 @@ void setupWebRoutes() {
           else if (subCmd.equalsIgnoreCase("senyap") || subCmd.equalsIgnoreCase("soundoff"))             { handleModeSenyap(); return; }
           else if (subCmd.equalsIgnoreCase("remotOn"))                                                   { handleRemotOn(); return; }
           else if (subCmd.equalsIgnoreCase("remotOff"))                                                  { handleRemotOff(); return; }
+          else if (subCmd.equalsIgnoreCase("getaron") || subCmd.equalsIgnoreCase("vibon"))               { handleGetarOn(); return; }
+          else if (subCmd.equalsIgnoreCase("getaroff") || subCmd.equalsIgnoreCase("viboff"))             { handleGetarOff(); return; }
           else if (subCmd.equalsIgnoreCase("jarakplus"))                                                 { handleJarakPlus(); return; }
           else if (subCmd.equalsIgnoreCase("jarakmin"))                                                  { handleJarakMin(); return; }
           else if (subCmd.equalsIgnoreCase("cari") || subCmd.equalsIgnoreCase("cari motor") || subCmd.equalsIgnoreCase("find")) { handleCariMotor(); return; }

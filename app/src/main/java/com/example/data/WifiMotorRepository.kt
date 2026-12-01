@@ -551,6 +551,12 @@ class WifiMotorRepository(
         settingsStore.updateSilenceMode(enabled)
     }
 
+    suspend fun updateVibrationSensorEnabled(enabled: Boolean) {
+        if (cachedSettings?.vibrationSensorEnabled == enabled) return
+        cachedSettings = cachedSettings?.copy(vibrationSensorEnabled = enabled)
+        settingsStore.updateVibrationSensorEnabled(enabled)
+    }
+
     suspend fun updateHaptic(enabled: Boolean) {
         cachedHapticEnabled = enabled
         HapticHelper.isHapticEnabled = enabled

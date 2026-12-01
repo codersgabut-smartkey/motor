@@ -603,7 +603,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
     vibLastAudioActiveMs = now;
   }
 
-  bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.modeAman && !kontakOn && !sleepModeActive;
+  bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn && !sleepModeActive;
   if (!canMonitorVibration) {
     vibModeWasActive      = false;
     vibArmed              = false;
@@ -732,10 +732,20 @@ void handleSerialLine(String cmd) {
   if (cmd.length() == 0) return;
 
   if (cmd.equalsIgnoreCase("help")) {
-    Serial.println(F("Info      : status | wifi | rf list | rf clear"));
+    Serial.println(F("Info      : status | wifi | rf list | rf clear | getar on | getar off"));
     Serial.println(F("Pairing   : rf learn 1 (Lock/Aman) | rf learn 2 (Unlock/Normal) | rf learn 3 (Finder) | rf learn 4 (Start/Stop & Reset WiFi)"));
     Serial.println(F("Kalibrasi : starter set <crankMs 400..2500> <pumpMs 0..4000>"));
     Serial.println(F("Produksi  : serial set <SN> | wifi set <SSID>|<PASS>"));
+    return;
+  }
+  if (cmd.equalsIgnoreCase("getar on")) {
+    actionGetarOn();
+    Serial.println(F("[VIBRATION] Sensor Getar D0 diaktifkan (ON)."));
+    return;
+  }
+  if (cmd.equalsIgnoreCase("getar off")) {
+    actionGetarOff();
+    Serial.println(F("[VIBRATION] Sensor Getar D0 dinonaktifkan (OFF)."));
     return;
   }
   if (cmd.equalsIgnoreCase("status")) {
@@ -744,7 +754,10 @@ void handleSerialLine(String cmd) {
     Serial.print(F("D2 Kontak: "));
     Serial.print(readPhysicalKontakOn() ? F("ON") : F("OFF"));
     Serial.print(F(" | D0 Getar: "));
-    Serial.println(digitalRead(PIN_VIBRATION_SENSOR) == HIGH ? F("HIGH") : F("LOW"));
+    Serial.print(digitalRead(PIN_VIBRATION_SENSOR) == HIGH ? F("HIGH") : F("LOW"));
+    Serial.print(F(" ("));
+    Serial.print(cfg.vibrationSensorOn ? F("ON") : F("OFF"));
+    Serial.println(F(")"));
     Serial.print(F("Starter Crank: "));
     Serial.print(cfg.starterCrankMs);
     Serial.print(F("ms | Pompa: "));

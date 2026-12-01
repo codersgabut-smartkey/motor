@@ -423,6 +423,30 @@ void actionRemotOff() {
   broadcastWsStatus();
 }
 
+void actionGetarOn() {
+  if (cfg.vibrationSensorOn) {
+    // Sensor Getar sudah ON — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.vibrationSensorOn = true;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionGetarOff() {
+  if (!cfg.vibrationSensorOn) {
+    // Sensor Getar sudah OFF — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.vibrationSensorOn = false;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
 void actionJarakPlus() {
   if (cfg.rssiThreshold <= AUTO_START_RSSI_MIN) {
     broadcastWsStatus();

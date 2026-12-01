@@ -52,6 +52,8 @@ enum class MotorAction(
     SOUND("Mode Bersuara", "bunyi"),
     REMOTE_ON("Remote Fisik ON", "remotOn"),
     REMOTE_OFF("Remote Fisik OFF", "remotOff"),
+    VIBRATION_SENSOR_ON("Sensor Getar ON", "getaron"),
+    VIBRATION_SENSOR_OFF("Sensor Getar OFF", "getaroff"),
     JARAK_PLUS("Sensitivitas Jarak (+)", "jarakplus"),
     JARAK_MIN("Sensitivitas Jarak (-)", "jarakmin"),
     FIND_MOTOR("Cari Motor", "cari")

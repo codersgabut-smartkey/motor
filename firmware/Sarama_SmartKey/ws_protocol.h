@@ -36,7 +36,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
     written = snprintf_P(
       outBuf,
       outSize,
-      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s,\"ackId\":\"%s\"}"),
+      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s,\"ackId\":\"%s\"}"),
       DEVICE_NAME,
       codeBuf,
       alarmTriggered ? "true" : "false",
@@ -46,6 +46,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
       cfg.remoteFisikOn ? "true" : "false",
       cfg.autoStartOn ? "true" : "false",
       cfg.silentMode ? "true" : "false",
+      cfg.vibrationSensorOn ? "true" : "false",
       rssiVal,
       (int)cfg.rssiThreshold,
       (unsigned int)cfg.starterCrankMs,
@@ -60,7 +61,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
     written = snprintf_P(
       outBuf,
       outSize,
-      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s}"),
+      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s}"),
       DEVICE_NAME,
       codeBuf,
       alarmTriggered ? "true" : "false",
@@ -70,6 +71,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
       cfg.remoteFisikOn ? "true" : "false",
       cfg.autoStartOn ? "true" : "false",
       cfg.silentMode ? "true" : "false",
+      cfg.vibrationSensorOn ? "true" : "false",
       rssiVal,
       (int)cfg.rssiThreshold,
       (unsigned int)cfg.starterCrankMs,
@@ -135,10 +137,10 @@ String buildHandshakeJson() {
   snprintf(portBuf, sizeof(portBuf), "%u", (unsigned int)WS_PORT);
 
   String json;
-  json.reserve(420);
+  json.reserve(440);
   json += F("{\"signal\":\"handshake\",\"device\":\"");
   json += DEVICE_NAME;
-  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.4.0-sarama-ota\",\"wsAck\":true,\"wsChallengeAuth\":true,\"requireSerial\":");
+  json += F("\",\"board\":\"Wemos D1 Mini\",\"firmware\":\"5.5.0-sarama-ota\",\"wsAck\":true,\"wsChallengeAuth\":true,\"requireSerial\":");
   json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
   json += F(",\"provisioned\":");
   json += (cfg.wifiProvisioned ? F("true") : F("false"));
@@ -146,7 +148,7 @@ String buildHandshakeJson() {
   json += (inSetupApMode ? F("true") : F("false"));
   json += F(",\"wsPort\":");
   json += portBuf;
-  json += F(",\"capabilities\":{\"ignition\":true,\"starter\":true,\"seat\":true,\"alarm\":false,\"autoStart\":true,\"sleep\":true,\"silence\":true,\"remoteFisik\":true,\"findMotor\":true,\"ota\":true},\"features\":[]}");
+  json += F(",\"capabilities\":{\"ignition\":true,\"starter\":true,\"seat\":true,\"alarm\":false,\"autoStart\":true,\"sleep\":true,\"silence\":true,\"remoteFisik\":true,\"vibrationSensor\":true,\"findMotor\":true,\"ota\":true},\"features\":[]}");
   return json;
 }
 
@@ -160,7 +162,7 @@ void broadcastWsStatus() {
       }
     }
     if (hasVerifiedClient) {
-      static char wsBroadcastBuf[448];
+      static char wsBroadcastBuf[480];
       size_t payloadLen = formatWsStatusJson(wsBroadcastBuf, sizeof(wsBroadcastBuf), nullptr);
       if (payloadLen > 0) {
         for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
@@ -178,7 +180,7 @@ void broadcastWsStatus() {
 
 void sendWsStatusTo(uint8_t num, const String& ackId) {
   if (!wsServerRunning || num >= WEBSOCKETS_SERVER_CLIENT_MAX || !wsClientVerified[num]) return;
-  static char wsReplyBuf[448];
+  static char wsReplyBuf[480];
   String safeAck = sanitizeAckIdToken(ackId);
   size_t payloadLen = formatWsStatusJson(wsReplyBuf, sizeof(wsReplyBuf), safeAck.length() > 0 ? safeAck.c_str() : nullptr);
   if (payloadLen > 0) {
@@ -337,6 +339,8 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
   else if (cmd.equalsIgnoreCase("senyap") || cmd.equalsIgnoreCase("soundoff"))                               { actionModeSenyap(); }
   else if (cmd.equalsIgnoreCase("remotOn"))                                                                  { actionRemotOn(); }
   else if (cmd.equalsIgnoreCase("remotOff"))                                                                 { actionRemotOff(); }
+  else if (cmd.equalsIgnoreCase("getaron") || cmd.equalsIgnoreCase("vibon"))                                 { actionGetarOn(); }
+  else if (cmd.equalsIgnoreCase("getaroff") || cmd.equalsIgnoreCase("viboff"))                               { actionGetarOff(); }
   else if (cmd.equalsIgnoreCase("jarakplus"))                                                                { actionJarakPlus(); }
   else if (cmd.equalsIgnoreCase("jarakmin"))                                                                 { actionJarakMin(); }
   else if (cmd.equalsIgnoreCase("cari") || cmd.equalsIgnoreCase("cari motor") || cmd.equalsIgnoreCase("find")){ actionCariMotor(); }

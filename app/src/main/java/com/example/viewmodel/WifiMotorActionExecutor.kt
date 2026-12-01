@@ -129,6 +129,8 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     val currentSettings = uiState.value.settings
     val effectiveAutoStart = prevSnapshot.optimisticAutoStart ?: currentSettings.autoStartEnabled
     val effectiveSilence = prevSnapshot.optimisticSilenceMode ?: currentSettings.silenceMode
+    val effectiveVibrationSensor = prevSnapshot.optimisticVibrationSensor ?: currentSettings.vibrationSensorEnabled
+    val prevVibrationSensor = prevSnapshot.optimisticVibrationSensor
     val prevRssiThreshold = prevSnapshot.rssiThresholdDbm
     val wasConnected = prevSnapshot.isModuleConnected
     repository.triggerInstantActionFeedback(action)
@@ -148,6 +150,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     val hasKnownRemoteState = isConnectedLive || remoteSeq > 0L
     val hasKnownAutoStartState = isConnectedLive || autoStartSeq > 0L || prevSnapshot.optimisticAutoStart != null
     val hasKnownSilenceState = isConnectedLive || silenceSeq > 0L || prevSnapshot.optimisticSilenceMode != null
+    val hasKnownVibrationSensorState = isConnectedLive || vibrationSensorSeq > 0L || prevSnapshot.optimisticVibrationSensor != null
     val alreadyInStateMsg = when (action) {
         MotorAction.IGNITION_ON ->
             if (prevSnapshot.ignitionOn && !prevSnapshot.lockModeAman) "Kontak motor sudah ON — perintah ke-2 ditolak" else null
@@ -173,6 +176,10 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
             if (hasKnownRemoteState && prevSnapshot.remoteFisikOn) "Remote fisik sudah ON — perintah ke-2 ditolak" else null
         MotorAction.REMOTE_OFF ->
             if (hasKnownRemoteState && !prevSnapshot.remoteFisikOn) "Remote fisik memang sudah OFF — perintah ke-2 ditolak" else null
+        MotorAction.VIBRATION_SENSOR_ON ->
+            if (hasKnownVibrationSensorState && effectiveVibrationSensor) "Sensor Getar sudah ON — perintah ke-2 ditolak" else null
+        MotorAction.VIBRATION_SENSOR_OFF ->
+            if (hasKnownVibrationSensorState && !effectiveVibrationSensor) "Sensor Getar memang sudah OFF — perintah ke-2 ditolak" else null
         else -> null
     }
     if (alreadyInStateMsg != null) {
@@ -259,6 +266,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     val touchesRemote = action == MotorAction.REMOTE_ON || action == MotorAction.REMOTE_OFF
     val touchesAutoStart = action == MotorAction.AUTO_START_ON || action == MotorAction.AUTO_START_OFF
     val touchesSilence = action == MotorAction.SILENCE || action == MotorAction.SOUND
+    val touchesVibrationSensor = action == MotorAction.VIBRATION_SENSOR_ON || action == MotorAction.VIBRATION_SENSOR_OFF
 
     val targetIgnitionOn = action == MotorAction.IGNITION_ON ||
         action == MotorAction.DIRECT_START ||
@@ -271,6 +279,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     val myRemoteSeq = if (touchesRemote) (++remoteSeq).also { inFlightRemoteSeq = it } else 0L
     val myAutoStartSeq = if (touchesAutoStart) (++autoStartSeq).also { inFlightAutoStartSeq = it } else 0L
     val mySilenceSeq = if (touchesSilence) (++silenceSeq).also { inFlightSilenceSeq = it } else 0L
+    val myVibrationSensorSeq = if (touchesVibrationSensor) (++vibrationSensorSeq).also { inFlightVibrationSensorSeq = it } else 0L
     val myRssiThresholdSeq = if (touchesJarak) ++rssiThresholdSeq else 0L
 
     val nextThresholdDbm = when (action) {
@@ -298,7 +307,10 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
             } else current.optimisticAutoStart,
             optimisticSilenceMode = if (touchesSilence) {
                 action == MotorAction.SILENCE
-            } else current.optimisticSilenceMode
+            } else current.optimisticSilenceMode,
+            optimisticVibrationSensor = if (touchesVibrationSensor) {
+                action == MotorAction.VIBRATION_SENSOR_ON
+            } else current.optimisticVibrationSensor
         )
     }
 
@@ -374,6 +386,14 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                             if (silenceSeq == mySilenceSeq) it.copy(optimisticSilenceMode = committedSilence) else it
                         }
                     }
+                    if (touchesVibrationSensor && vibrationSensorSeq == myVibrationSensorSeq) {
+                        if (inFlightVibrationSensorSeq == myVibrationSensorSeq) inFlightVibrationSensorSeq = 0L
+                        val committedVib = action == MotorAction.VIBRATION_SENSOR_ON
+                        repository.updateVibrationSensorEnabled(committedVib)
+                        transientState.update {
+                            if (vibrationSensorSeq == myVibrationSensorSeq) it.copy(optimisticVibrationSensor = committedVib) else it
+                        }
+                    }
 
                     if (touchesJarak && rssiThresholdSeq == myRssiThresholdSeq) {
                         transientState.update { current ->
@@ -446,6 +466,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                     if (touchesRemote && inFlightRemoteSeq == myRemoteSeq) inFlightRemoteSeq = 0L
                     if (touchesAutoStart && inFlightAutoStartSeq == myAutoStartSeq) inFlightAutoStartSeq = 0L
                     if (touchesSilence && inFlightSilenceSeq == mySilenceSeq) inFlightSilenceSeq = 0L
+                    if (touchesVibrationSensor && inFlightVibrationSensorSeq == myVibrationSensorSeq) inFlightVibrationSensorSeq = 0L
 
                     fun TransientState.revertTouchedDomains(): TransientState = copy(
                         ignitionOn = if (touchesIgnition && ignitionSeq == myIgnitionSeq) prevSnapshot.ignitionOn else ignitionOn,
@@ -458,6 +479,7 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
                         remoteFisikOn = if (touchesRemote && remoteSeq == myRemoteSeq) prevSnapshot.remoteFisikOn else remoteFisikOn,
                         optimisticAutoStart = if (touchesAutoStart && autoStartSeq == myAutoStartSeq) prevAutoStart else optimisticAutoStart,
                         optimisticSilenceMode = if (touchesSilence && silenceSeq == mySilenceSeq) prevSilence else optimisticSilenceMode,
+                        optimisticVibrationSensor = if (touchesVibrationSensor && vibrationSensorSeq == myVibrationSensorSeq) prevVibrationSensor else optimisticVibrationSensor,
                         rssiThresholdDbm = if (touchesJarak && rssiThresholdSeq == myRssiThresholdSeq) prevRssiThreshold else rssiThresholdDbm
                     )
 

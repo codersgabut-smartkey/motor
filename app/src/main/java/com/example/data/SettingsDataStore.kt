@@ -192,6 +192,7 @@ data class AppSettings(
     val voiceShutdownConfirmEnabled: Boolean = true,
     val autoStartEnabled: Boolean = false,
     val silenceMode: Boolean = false,
+    val vibrationSensorEnabled: Boolean = true,
     val hapticEnabled: Boolean = true,
     val darkTheme: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -283,6 +284,7 @@ class SettingsDataStore(private val context: Context) {
         val VOICE_SHUTDOWN_CONFIRM = booleanPreferencesKey("voice_shutdown_confirm")
         val AUTO_START_ENABLED = booleanPreferencesKey("auto_start_enabled")
         val SILENCE_MODE = booleanPreferencesKey("silence_mode")
+        val VIBRATION_SENSOR_ENABLED = booleanPreferencesKey("vibration_sensor_enabled")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -362,6 +364,7 @@ class SettingsDataStore(private val context: Context) {
             voiceShutdownConfirmEnabled = prefs[Keys.VOICE_SHUTDOWN_CONFIRM] ?: true,
             autoStartEnabled = prefs[Keys.AUTO_START_ENABLED] ?: false,
             silenceMode = prefs[Keys.SILENCE_MODE] ?: false,
+            vibrationSensorEnabled = prefs[Keys.VIBRATION_SENSOR_ENABLED] ?: true,
             hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
             darkTheme = prefs[Keys.DARK_THEME] ?: true,
             themeMode = prefs[Keys.THEME_MODE]?.let { AppThemeMode.fromStored(it) }
@@ -600,6 +603,12 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateSilenceMode(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.SILENCE_MODE] = enabled
+        }
+    }
+
+    suspend fun updateVibrationSensorEnabled(enabled: Boolean) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.VIBRATION_SENSOR_ENABLED] = enabled
         }
     }
 

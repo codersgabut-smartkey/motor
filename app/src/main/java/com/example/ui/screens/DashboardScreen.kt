@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
@@ -108,6 +109,7 @@ fun DashboardScreen(
     onToggleAutoStart: () -> Unit,
     onToggleSilence: () -> Unit,
     onToggleRemoteFisik: () -> Unit,
+    onToggleVibrationSensor: () -> Unit = {},
     onLaunchVoiceCommand: () -> Unit,
     onRefreshNetwork: () -> Unit,
     onToggleFloating: () -> Unit,
@@ -404,6 +406,7 @@ fun DashboardScreen(
                     uiState.settings.safeHoldButtonsEnabled,
                     uiState.settings.autoStartEnabled,
                     uiState.settings.silenceMode,
+                    uiState.settings.vibrationSensorEnabled,
                     uiState.remoteFisikOn,
                     seatPulseNonce,
                     jarakPlusPulseNonce,
@@ -415,7 +418,8 @@ fun DashboardScreen(
                     onExecuteAction,
                     onToggleAutoStart,
                     onToggleSilence,
-                    onToggleRemoteFisik
+                    onToggleRemoteFisik,
+                    onToggleVibrationSensor
                 ) {
                     buildList {
                         if (showSeat) {
@@ -482,6 +486,19 @@ fun DashboardScreen(
                                 )
                             )
                         }
+                        add(
+                            CompactDockIconItem(
+                                id = "vibration_sensor",
+                                label = "Getar",
+                                contentDescription = if (uiState.settings.vibrationSensorEnabled) "Sensor Getar Aktif" else "Sensor Getar Mati",
+                                icon = Icons.Filled.Vibration,
+                                isActive = uiState.settings.vibrationSensorEnabled,
+                                isHardwareReady = hardwareReady,
+                                accentColor = primaryAccent,
+                                testTag = "btn_vibration_sensor",
+                                onClick = onToggleVibrationSensor
+                            )
+                        )
                         if (showJarakPlus) {
                             add(
                                 CompactDockIconItem(

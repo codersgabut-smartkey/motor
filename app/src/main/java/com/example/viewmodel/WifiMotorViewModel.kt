@@ -57,12 +57,14 @@ class WifiMotorViewModel(
     @Volatile internal var remoteSeq = 0L
     @Volatile internal var autoStartSeq = 0L
     @Volatile internal var silenceSeq = 0L
+    @Volatile internal var vibrationSensorSeq = 0L
     @Volatile internal var rssiThresholdSeq = 0L
     @Volatile internal var inFlightIgnitionSeq = 0L
     @Volatile internal var inFlightLockSeq = 0L
     @Volatile internal var inFlightRemoteSeq = 0L
     @Volatile internal var inFlightAutoStartSeq = 0L
     @Volatile internal var inFlightSilenceSeq = 0L
+    @Volatile internal var inFlightVibrationSensorSeq = 0L
     @Volatile internal var lastJarakClickAtMs = 0L
     @Volatile internal var lastFindMotorClickAtMs = 0L
     @Volatile internal var lastSeatClickAtMs = 0L
@@ -130,7 +132,8 @@ class WifiMotorViewModel(
             deviceSerial = effectiveSerial,
             firstRunSetupCompleted = effectiveFirstRunCompleted,
             autoStartEnabled = local.optimisticAutoStart ?: settings.autoStartEnabled,
-            silenceMode = local.optimisticSilenceMode ?: settings.silenceMode
+            silenceMode = local.optimisticSilenceMode ?: settings.silenceMode,
+            vibrationSensorEnabled = local.optimisticVibrationSensor ?: settings.vibrationSensorEnabled
         )
         val pinRequired = effectiveSettings.requireAppPin &&
             effectiveSettings.hasAnyAppLockCredential &&
@@ -592,6 +595,15 @@ class WifiMotorViewModel(
 
     fun toggleRemoteFisik() {
         executeAction(if (transientState.value.remoteFisikOn) MotorAction.REMOTE_OFF else MotorAction.REMOTE_ON)
+    }
+
+    fun toggleVibrationSensor() {
+        val effectiveVib = transientState.value.optimisticVibrationSensor ?: uiState.value.settings.vibrationSensorEnabled
+        executeAction(if (!effectiveVib) MotorAction.VIBRATION_SENSOR_ON else MotorAction.VIBRATION_SENSOR_OFF)
+    }
+
+    fun setVibrationSensorEnabled(enabled: Boolean) {
+        executeAction(if (enabled) MotorAction.VIBRATION_SENSOR_ON else MotorAction.VIBRATION_SENSOR_OFF)
     }
 
     fun toggleShakeToControl(enabled: Boolean) {

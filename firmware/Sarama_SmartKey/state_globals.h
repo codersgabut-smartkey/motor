@@ -58,6 +58,26 @@ struct LegacyPersistStateV3 {
   uint16_t fuelPumpDelayMs;
 };
 
+struct LegacyPersistStateV4 {
+  uint8_t  magic;
+  bool     modeAman;
+  bool     silentMode;
+  bool     remoteFisikOn;
+  bool     autoStartOn;
+  int8_t   rssiThreshold;
+  uint32_t rfNormal;
+  uint32_t rfAman;
+  uint32_t rfBeep;
+  uint32_t rfStartStop;
+  bool     wifiProvisioned;
+  char     wifiSsid[33];
+  char     wifiPass[65];
+  char     deviceSerial[24];
+  uint16_t starterCrankMs;
+  uint16_t fuelPumpDelayMs;
+  uint16_t crc16;
+};
+
 struct PersistState {
   uint8_t  magic;
   bool     modeAman;
@@ -75,6 +95,7 @@ struct PersistState {
   char     deviceSerial[24];
   uint16_t starterCrankMs;  // Durasi crank otomatis (400..2500 ms, default 1000 ms)
   uint16_t fuelPumpDelayMs; // Jeda pompa injeksi (0..4000 ms, 0 = karburator, default 2500 ms)
+  bool     vibrationSensorOn; // ON/OFF Sensor Getar D0 dari Aplikasi/Serial (default mengikuti ENABLE_VIBRATION_SENSOR_D0)
   uint16_t crc16;           // Checksum CRC16-CCITT untuk validasi integritas EEPROM
 };
 

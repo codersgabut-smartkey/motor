@@ -264,6 +264,7 @@ internal data class TransientState(
     val dynamicOverrides: Map<String, DynamicFeatureOverride> = emptyMap(),
     val optimisticAutoStart: Boolean? = null,
     val optimisticSilenceMode: Boolean? = null,
+    val optimisticVibrationSensor: Boolean? = null,
     val lastCommandLatencyMs: Long? = null,
     val pendingVoiceAppAction: VoiceAppAction? = null,
     val commandFeedback: CommandFeedbackToast? = null,
