@@ -156,9 +156,34 @@ fun FaceLiveScannerRing(
         var consecutiveMismatches = 0
         val livenessTracker = com.example.network.FaceLivenessTracker()
         var boundProvider: ProcessCameraProvider? = null
-        val faceDetector = FaceRecognitionEngine.createDetector()
+        val faceDetector = runCatching { FaceRecognitionEngine.createDetector() }.getOrNull()
+        if (faceDetector == null) {
+            mainHandler.post {
+                scanState = FaceScanUiState.CAMERA_UNAVAILABLE
+                latestOnStatus(
+                    FaceScanUiState.CAMERA_UNAVAILABLE,
+                    "Layanan Face ID tidak tersedia — gunakan PIN/Pola"
+                )
+            }
+            return@DisposableEffect onDispose {
+                runCatching { analyzerExecutor.shutdown() }
+            }
+        }
 
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        val cameraProviderFuture = runCatching { ProcessCameraProvider.getInstance(context) }.getOrNull()
+        if (cameraProviderFuture == null) {
+            mainHandler.post {
+                scanState = FaceScanUiState.CAMERA_UNAVAILABLE
+                latestOnStatus(
+                    FaceScanUiState.CAMERA_UNAVAILABLE,
+                    "Kamera tidak tersedia"
+                )
+            }
+            return@DisposableEffect onDispose {
+                runCatching { faceDetector.close() }
+                runCatching { analyzerExecutor.shutdown() }
+            }
+        }
         cameraProviderFuture.addListener({
             try {
                 val provider = cameraProviderFuture.get()
@@ -282,7 +307,7 @@ fun FaceLiveScannerRing(
                                 }
                             }
                         }
-                    } catch (_: Exception) {
+                    } catch (_: Throwable) {
                         // Ignore occasional malformed frame
                     } finally {
                         imageProxy.close()
@@ -300,7 +325,7 @@ fun FaceLiveScannerRing(
                 } else {
                     provider.bindToLifecycle(lifecycleOwner, selector, analysis)
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 mainHandler.post {
                     scanState = FaceScanUiState.CAMERA_UNAVAILABLE
                     latestOnStatus(
@@ -489,9 +514,26 @@ fun FaceEnrollmentDialog(
                         val samples = mutableListOf<FloatArray>()
                         val lastSampleMs = AtomicLong(0L)
                         var boundProvider: ProcessCameraProvider? = null
-                        val enrollDetector = FaceRecognitionEngine.createDetector()
+                        val enrollDetector = runCatching { FaceRecognitionEngine.createDetector() }.getOrNull()
+                        if (enrollDetector == null) {
+                            mainHandler.post {
+                                statusText = "Layanan Face ID tidak siap di perangkat ini. Pastikan Google Play Services aktif."
+                            }
+                            return@DisposableEffect onDispose {
+                                runCatching { analyzerExecutor.shutdown() }
+                            }
+                        }
 
-                        val future = ProcessCameraProvider.getInstance(context)
+                        val future = runCatching { ProcessCameraProvider.getInstance(context) }.getOrNull()
+                        if (future == null) {
+                            mainHandler.post {
+                                statusText = "Kamera depan tidak dapat dibuka di perangkat ini."
+                            }
+                            return@DisposableEffect onDispose {
+                                runCatching { enrollDetector.close() }
+                                runCatching { analyzerExecutor.shutdown() }
+                            }
+                        }
                         future.addListener({
                             try {
                                 val provider = future.get()
@@ -558,7 +600,7 @@ fun FaceEnrollmentDialog(
                                                 }
                                             }
                                         }
-                                    } catch (_: Exception) {
+                                    } catch (_: Throwable) {
                                         // Ignore frame error
                                     } finally {
                                         imageProxy.close()
@@ -572,7 +614,7 @@ fun FaceEnrollmentDialog(
                                     CameraSelector.DEFAULT_BACK_CAMERA
                                 }
                                 provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
-                            } catch (_: Exception) {
+                            } catch (_: Throwable) {
                                 mainHandler.post {
                                     statusText = "Kamera depan tidak dapat dibuka di perangkat ini."
                                 }
