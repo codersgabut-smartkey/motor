@@ -1,0 +1,210 @@
+# Buku Panduan Pengguna — Bikora SmartKey
+
+**Sistem Keamanan & Kendali Pintar Sepeda Motor**  
+*Aplikasi Android: `v3.3.9` • Firmware Modul: `v5.5.2`*
+
+---
+
+## Selamat Datang
+
+Terima kasih telah memilih **Bikora SmartKey**. Produk ini mengubah sepeda motor Anda menjadi kendaraan dengan **keamanan anti-maling berlapis** dan **kendali pintar lokal (100% offline)** tanpa biaya langganan, tanpa server cloud, dan tanpa kuota internet.
+
+Motor Anda dapat dikendalikan dengan 4 cara yang saling melengkapi:
+1. **Aplikasi Android Bikora** (via Hotspot HP lokal — respons instan 2 arah)
+2. **Remote Fisik 4 Tombol (433 MHz)** (tetap bekerja walau WiFi/HP mati)
+3. **Tombol Starter Stang 3x Klik** (fitur SmartKey terproteksi saat Mode Aman)
+4. **Kunci Kontak Asli Motor** (berfungsi 100% standar pabrik di Mode Normal)
+
+---
+
+## 1. Persiapan Sebelum Menggunakan
+
+Pastikan Anda sudah menyiapkan:
+- HP Android minimal **Android 8.0 (Oreo)** ke atas dengan aplikasi **Bikora** terpasang.
+- **Hotspot HP pada frekuensi 2.4 GHz** (wajib aktifkan opsi *2.4 GHz* / *Maksimalkan Kompatibilitas*, karena modul ESP8266 bekerja di 2.4 GHz).
+- Disarankan menonaktifkan opsi *"Matikan Hotspot otomatis saat tidak ada perangkat terhubung"* pada pengaturan HP Anda agar motor cepat tersambung kembali.
+- **Remote Fisik 4 Tombol (433 MHz)** jika paket Anda menyertakannya (sangat disarankan untuk cadangan darurat dan fitur Mode Hemat Aki).
+
+---
+
+## 2. Pemasangan Awal (Hubungkan Motor ke Hotspot HP)
+
+Langkah ini cukup dilakukan **1 kali saja** saat pertama kali memakai unit baru (atau saat Anda mengganti HP/Hotspot).
+
+1. **Nyalakan daya modul motor** (aki motor terpasang). Modul baru akan memancarkan WiFi sementara bernama **`SmartKey_Setup_XXXX`**.
+   > **Catatan Keamanan:** Demi keamanan & hemat aki, WiFi Setup akan menutup otomatis jika tidak ada perangkat tersambung selama **10 menit**. Jika sudah tertutup, matikan lalu nyalakan ulang daya modul (atau lakukan Reset WiFi dari Remote RF bila sudah pernah dipakai).
+2. Di HP Anda, buka **Pengaturan WiFi** lalu sambungkan ke **`SmartKey_Setup_XXXX`**:
+   - **Sandi bawaan:** `srmkey1234` *(atau gunakan **Serial Number** yang tertera pada stiker/kartu boks jika unit Anda memakai stiker Serial terkunci)*.
+   - Jika HP memunculkan pesan *"WiFi tidak memiliki akses internet"*, pilih **Tetap Terhubung**.
+3. Buka aplikasi **Bikora**, lalu masuk ke menu **Jaringan → Pasangkan Perangkat / Ganti HP**.
+4. Ketuk tombol **Cek Perangkat**:
+   - **Kode Perangkat (Serial Number)** unit akan terdeteksi dan terisi otomatis di layar.
+   - Anda dapat membiarkan kode bawaan tersebut atau menggantinya sesuai keinginan (**6 hingga 20 huruf/angka tanpa spasi**). Catat dan simpan kode ini di tempat aman!
+5. Masukkan **Nama Hotspot HP** dan **Sandi Hotspot HP** Anda (minimal 8 karakter untuk WPA2), lalu ketuk **Simpan & Aktifkan Modul**.
+6. Modul akan berbunyi **2x pendek** sebagai tanda berhasil disimpan.
+7. **Selesai!** Sekarang matikan WiFi HP, nyalakan **Hotspot HP**, tunggu **3–5 detik**, lalu ketuk **Cari Motor** di aplikasi. Untuk hari-hari berikutnya, cukup nyalakan Hotspot HP dan aplikasi akan menyambung otomatis.
+
+---
+
+## 3. Mengamankan Aplikasi (Sangat Disarankan)
+
+Agar orang lain yang meminjam HP Anda tidak bisa menyalakan motor atau mengubah pengaturan:
+1. Buka menu **Setelan → Keamanan**.
+2. Buat **PIN 4 Digit** dan/atau **Pola (3×3)** lalu aktifkan **Kunci Saat Aplikasi Dibuka**.
+3. Opsional: aktifkan **Sidik Jari** dan/atau **Pengenalan Wajah (Face ID)** dengan proteksi **Wajib Mata Terbuka** (mencegah buka kunci pakai foto atau saat tidur).
+4. Atur **Jeda Kunci Otomatis** (*Langsung / 15 detik / 30 detik / 1 menit*) sesuai kenyamanan.
+
+> **Proteksi Anti-Tebak:** Jika PIN/Pola salah dimasukkan **5 kali berturut-turut**, akses otomatis terkunci selama **30 detik** (tetap berlaku meski aplikasi ditutup paksa).  
+> Saat Kunci Aplikasi aktif, **Widget**, **Quick Settings Tile**, dan **Panel Melayang** otomatis memblokir perintah menyalakan motor, membuka jok, dan membuka Mode Aman (hanya tombol darurat *Matikan* / *Mode Aman* yang tetap bisa diakses cepat).
+
+---
+
+## 4. Memahami 3 Mode Utama Motor
+
+### A. Mode Normal (UNLOCK) — *2x Beep Pendek*
+- **Kunci kontak asli motor** dan **tombol starter stang** bekerja **100% seperti standar pabrik** (switch standar samping asli tetap memutus mesin saat turun).
+- Motor tetap bisa dinyalakan dengan kunci fisik meskipun HP tidak dibawa atau WiFi dalam Mode Hemat.
+- **Fitur Handover Aman Saat Berkendara:**  
+  Jika Anda menyalakan motor dari HP/Aplikasi lalu di tengah perjalanan baterai HP hampir habis, cukup **putar kunci kontak fisik ke posisi ON** (setelah minimal 1,5 detik dari mesin menyala). Kendali otomatis berpindah ke kunci fisik (1x beep), sehingga motor **tetap menyala aman** walau HP mati.
+
+### B. Mode Aman (LOCK / Anti-Maling) — *1x Beep Pendek*
+- **Kunci kontak fisik diblokir total** — meski lubang kunci dibobol atau diputar paksa ke ON, kelistrikan dan starter tetap mati, lalu **sirine alarm berbunyi 10 detik** dan notifikasi peringatan darurat langsung masuk ke HP Anda.
+- **Sensor Getar Anti-Maling (HW-072):**
+  - Aktif otomatis saat parkir di Mode Aman (termasuk saat Mode Hemat Daya!).
+  - Memiliki jeda aktivasi 2,5 detik setelah dikunci agar Anda sempat turun dari motor tanpa memicu alarm.
+  - Dilengkapi filter anti-angin dan anti-senggolan halus (butuh getaran nyata/benturan berulang baru membunyikan sirine 10 detik + notifikasi HP).
+  - Sensor getar dapat dinyalakan/dimatikan sementara lewat tombol **Sensor Getar** di aplikasi (misal saat motor diparkir di lokasi ramai/parkir berdesakan).
+- **Fitur SmartKey 3x Klik Starter Stang (Khusus Mode Aman):**
+  Ingin menyalakan motor tanpa mengeluarkan HP dari saku?
+  1. Pastikan Hotspot HP aktif dan HP berada **dekat motor (±1–4 meter)**.
+  2. Tekan tombol starter fisik di stang **3x cepat** → jika HP pemilik terdeteksi dekat, kontak langsung menyala (**2x beep pendek**). *(Jika tidak ada HP pemilik di dekat motor, ditolak dengan **3x beep pendek**.)*
+  3. Tunggu ±1 detik hingga pompa injeksi siap, lalu **tahan tombol starter** sebentar untuk menghidupkan mesin.
+  4. Saat mesin sudah hidup, ketukan singkat 1x/2x/3x **tidak akan memutar dinamo starter** (aman untuk gigi starter; tahan lama ≥ 1 detik hanya untuk starter ulang darurat bila mesin mati mendadak).
+  5. Untuk mematikan motor & langsung mengunci kembali ke Mode Aman, cukup tekan tombol starter stang **3x cepat** (**1x beep panjang**).
+  > Jika kontak dinyalakan lewat 3x klik tetapi dalam **60 detik** tidak distarter, modul otomatis mematikan kontak & mengunci kembali agar aki tidak tekor.
+
+### C. Mode Hemat Daya / Hemat Aki (Sleep) — *3x Beep Pendek*
+Gunakan mode ini saat motor akan diparkir lama (misalnya menginap beberapa hari) agar aki motor tetap awet:
+- Radio WiFi modul **dimatikan total**, namun **Mode Aman, Alarm Kunci Paksa, Sensor Getar, dan Remote Fisik 433 MHz tetap aktif** menjaga motor.
+- **3 Cara Masuk Mode Hemat Daya:**
+  1. Ketuk tombol **Hemat** di aplikasi Bikora *(syarat: kontak mati & Tombol 2 Remote Fisik sudah didaftarkan)*.
+  2. Tekan & tahan **Tombol 1 (LOCK)** pada Remote Fisik selama **±2,4 detik** saat kontak mati.
+  3. **Otomatis setelah 24 jam parkir** tanpa koneksi HP *(bila Tombol 2 Remote Fisik sudah didaftarkan)*.
+- **Cara Membangunkan WiFi Kembali:**  
+  Tekan & tahan **Tombol 2 (UNLOCK)** pada Remote Fisik selama **±2,4 detik** hingga terdengar **1x beep panjang**.
+
+> *Catatan:* Sebelum 24 jam, modul juga sudah otomatis menurunkan daya WiFi (*Modem Sleep* & jeda cari sinyal bertahap 15 → 30 → 60 detik) saat motor ditinggal parkir agar aki tetap irit.
+
+---
+
+## 5. Panduan Remote Fisik 4 Tombol (433 MHz)
+
+### Fungsi Setiap Tombol
+
+| Tombol | Tekan 1x Singkat | Tekan & Tahan (±2,4 detik) | Kombinasi Khusus |
+| :--- | :--- | :--- | :--- |
+| **1 — LOCK** | Kunci **Mode Aman** *(1x pendek)* | Kunci Mode Aman + **Mode Hemat Daya** *(3x pendek, saat kontak mati)* | — |
+| **2 — UNLOCK** | Buka **Mode Normal** *(2x pendek)* | Buka Mode Normal + **Bangunkan WiFi** dari Mode Hemat *(1x panjang)* | — |
+| **3 — FINDER** | **Cari Motor** *(3×3 pendek, tetap jalan di Mode Hemat)* | — | — |
+| **4 — START/STOP** | — | **Hidupkan / Matikan Mesin** *(tanpa butuh HP)* | **3x cepat (tanpa bunyi) + tahan ke-4 (±2,4 dtk)** saat Mode Normal & Kontak OFF = **Reset WiFi / Ganti HP** *(4x pendek)* |
+
+### Cara Mendaftarkan (Pairing) Remote Fisik Lewat Aplikasi
+1. Pastikan motor **terhubung**, dalam **Mode Normal (UNLOCK)**, dan **Kontak OFF**.
+2. Buka **Setelan → Keamanan / Perangkat → Daftarkan 4 Tombol Remote** (verifikasi pemilik terlebih dahulu).
+3. Ketuk **Rekam** pada slot tombol (1 sampai 4) — modul berbunyi **1x pendek** tanda siap merekam selama 15 detik.
+4. Tekan tombol pada remote fisik Anda → modul berbunyi **2x pendek** tanda kode berhasil tersimpan.
+5. Ulangi untuk keempat tombol.
+
+---
+
+## 6. Fitur Pintar di Aplikasi Bikora
+
+### A. Pengaman Failsafe Anti-Begal (Putus Hotspot 10 Detik)
+- Jika motor dinyalakan dari **Aplikasi** atau **SmartKey 3x Klik** lalu Hotspot HP terputus (misalnya motor dibawa kabur sementara HP tetap di saku Anda):
+  - **Detik ke-6 hingga ke-10:** Buzzer motor berkedip cepat sebagai peringatan.
+  - **Detik ke-10:** Mesin dan kontak **otomatis dimatikan** lalu motor langsung terkunci ke **Mode Aman**.
+- *Tidak memutus mesin* apabila motor dinyalakan memakai **Kunci Kontak Fisik** atau **Remote Fisik Tombol 4**.
+
+### B. Auto-Start (Otomatis Hidup Saat Mendekat & Mati Saat Menjauh)
+- Aktifkan tombol **Auto Start** saat di Mode Normal, lalu sesuaikan jarak deteksi dengan tombol **Jarak +/-**.
+- Saat Anda mendekati motor dengan Hotspot HP aktif, motor otomatis menyalakan kontak lalu menghidupkan mesin; saat Anda menjauh, mesin otomatis dimatikan.
+- **Keamanan Jarak:** Jika motor terkunci otomatis karena Anda pergi jauh, **Mode Aman tetap terkunci** walau sinyal WiFi sudah tertangkap di jarak 15–20 meter — kunci baru terbuka saat HP benar-benar mendekat ke jarak yang diatur (dan tidak pernah menimpa kunci manual atau alarm yang sedang berbunyi).
+
+### C. Perintah Suara Offline (100% Tanpa Internet)
+- Dapat dipicu lewat tombol **Mikrofon** di kokpit atau **tekan cepat 2x tombol Volume** (saat aplikasi terbuka).
+- Contoh kalimat yang dipahami:
+  - *"Hidupkan motor"*, *"Nyalakan kontak"*, *"Matikan mesin"* *(dengan konfirmasi suara pengaman)*
+  - *"Kunci mode aman"*, *"Buka mode normal"*, *"Buka jok"*, *"Cari motor"*
+  - *"Aktifkan / matikan sensor getar"*, *"Aktifkan / matikan mode senyap"*, *"Aktifkan / matikan auto start"*
+  - *"Cek status motor"*, *"Panaskan motor 3 menit"*, *"Simpan lokasi parkir"*
+- Suara balasan (TTS) hanya mengucapkan berhasil **setelah motor benar-benar mengeksekusi perintah**.
+
+### D. Fitur Kenyamanan Lainnya
+- **Mode Stang (Glove Mode):** Tampilan tombol ekstra besar untuk berkendara memakai sarung tangan; layar otomatis tetap menyala.
+- **Goyang HP (Double-Shake):** Aktifkan di *Setelan → Koneksi* jika diinginkan; membutuhkan 2x goyangan cepat berirama agar kebal guncangan jalan berlubang, dan otomatis nonaktif di Mode Stang.
+- **Timer Pemanas Mesin (Warm-Up):** Pilih durasi pemanasan (mis. 2–5 menit); mesin otomatis dimatikan saat timer habis lengkap dengan notifikasi.
+- **Lokasi Parkir GPS:** Simpan lokasi motor saat parkir dengan 1 ketukan, lalu buka navigasi Google Maps saat mencari motor di parkiran luas (tetap menyimpan estimasi terbaik ≤ 40 m di area parkir tertutup/basement).
+- **Kalibrasi Starter (*Setelan → Kalibrasi Starter*):**
+  - Sesuaikan **Jeda Pompa Bensin** (`0 ms` untuk motor karburator, default `2500 ms` untuk motor injeksi) dan **Durasi Crank** (`400–2500 ms`, default `1000 ms` — bisa lebih singkat `500–700 ms` untuk starter ringan/ACG).
+- **Multi-Motor (Garasi):** Simpan lebih dari satu profil motor dengan nama, foto, catatan servis/ganti oli, dan Kode Perangkat masing-masing.
+- **Update Firmware Tanpa Kabel (WiFi OTA):** Buka *Setelan → Pembaruan Perangkat* (wajib **Terhubung**, **Mode Normal**, dan **Kontak OFF**), lalu pilih file pembaruan resmi `.bin`.
+
+---
+
+## 7. Cara Ganti HP atau Ganti Nama/Sandi Hotspot
+
+Jika Anda ganti HP baru atau mengubah Nama/Sandi Hotspot:
+1. Pastikan motor dalam **Mode Normal (UNLOCK)** dan **Kontak OFF**.
+2. Pada **Remote Fisik Tombol 4**, tekan **3x cepat (tanpa bunyi)** lalu langsung **tekan & tahan tombol ke-4 selama ±2,5 detik**.
+3. Modul berbunyi **4x pendek** — jaringan **`SmartKey_Setup_XXXX`** aktif kembali selama 10 menit.
+4. Ikuti ulang **Bagian 2 (Pemasangan Awal)** menggunakan HP/Hotspot baru Anda.
+
+---
+
+## 8. Kamus Cepat Arti Bunyi Buzzer Motor
+
+| Pola Bunyi Buzzer | Arti |
+| :--- | :--- |
+| **1x Pendek** | Kunci Mode Aman / Kontak / Starter / Buka Jok / Siap Rekam Remote RF |
+| **2x Pendek** | Buka Mode Normal / Hotspot HP Terhubung / Kontak Nyala (3x Klik) / Remote atau Hotspot Tersimpan |
+| **3x Pendek** | 3x Klik Ditolak (HP jauh) / Masuk Mode Hemat Daya / Update OTA Selesai |
+| **1x Panjang** | Hotspot Terputus / Mati & Kunci via 3x Klik / Bangun WiFi dari Mode Hemat / Semua Kode RF Dihapus |
+| **3×3 Pendek** *(jeda 3 dtk)* | Cari Motor (Finder) |
+| **4x Pendek** | Masuk Mode Setup AP (Siap Ganti HP / Hotspot) |
+| **Kedip Cepat (4 dtk)** | Peringatan Failsafe Putus Hotspot (detik ke-6..10 sebelum motor mati otomatis) |
+| **Sirine 10 Detik** | **ALARM!** Kunci kontak dipaksa ON atau Sensor Getar mendeteksi benturan saat Mode Aman |
+
+---
+
+## 9. Solusi Kendala Umum (FAQ)
+
+| Kendala | Penyebab & Solusi |
+| :--- | :--- |
+| **WiFi `SmartKey_Setup_XXXX` tidak muncul** | Mode Setup AP menutup otomatis setelah 10 menit idle, atau unit sudah tersambung ke Hotspot lama. Lepas-pasang daya modul (untuk unit baru), atau lakukan **Reset WiFi lewat Tombol 4 RF** (3x cepat + tahan ke-4 saat Mode Normal & Kontak OFF). |
+| **Motor tidak tersambung ke Hotspot HP** | 1) Pastikan pita Hotspot HP di **2.4 GHz**.<br>2) Pastikan Nama & Sandi Hotspot sama persis (besar/kecil huruf berpengaruh).<br>3) Ketuk **Cari Motor** di aplikasi. Jika sebelumnya masuk **Mode Hemat Daya**, bangunkan dulu dengan menahan **Tombol 2 RF ±2,4 dtk**. |
+| **3x klik starter stang bunyi 3x pendek & tidak menyala** | HP pemilik terlalu jauh (> 4 meter) atau Hotspot HP belum menyala. Dekatkan HP ke motor dan pastikan Hotspot aktif, lalu ulangi 3x klik cepat. |
+| **Alarm sensor getar terlalu sensitif** | Putar perlahan sekrup biru (trimpot) pada modul sensor getar **HW-072** berlawanan arah jarum jam hingga lampu LED `DO` padam saat motor diam. Anda juga bisa mematikan sensor getar sementara lewat tombol di aplikasi. |
+| **Tombol "Hemat" ditolak aplikasi** | **Tombol 2 (UNLOCK)** pada Remote Fisik belum didaftarkan. Daftarkan remote terlebih dahulu agar Anda selalu bisa membangunkan WiFi modul. |
+| **Baterai HP hampir habis saat di jalan** | Putar **kunci kontak asli motor ke ON** (fitur Handover) agar kendali pindah ke kunci fisik sehingga motor tetap hidup saat HP mati. |
+| **Pairing Remote RF atau Update OTA ditolak** | Pastikan motor sudah di **Mode Normal (UNLOCK)** dan **Kontak/Mesin OFF** terlebih dahulu. |
+| **Muncul pesan *"Terkunci sementara 20 detik"*** | Kode Perangkat (Serial) salah dimasukkan 6 kali berturut-turut. Tunggu 20 detik lalu periksa kembali Kode Perangkat di menu **Setelan → Kode Perangkat**. |
+
+---
+
+## 10. Peringatan Keselamatan Penting
+
+- **Jangan** menjalankan **Update Firmware OTA** atau melepas aki saat proses penulisan firmware berlangsung.
+- **Jangan** mengaktifkan fitur **Goyang HP** saat meletakkan HP di holder stang (gunakan **Mode Stang / Glove Mode**).
+- Selalu pastikan standar tengah/samping dalam posisi aman dan posisi tuas gas bebas sebelum menghidupkan mesin dari jarak jauh atau menggunakan **Auto-Start**.
+- Simpan **Kode Perangkat (Serial Number)** dan **Remote Fisik** Anda di tempat yang aman sebagai cadangan darurat.
+
+---
+
+## 11. Layanan & Dukungan Resmi
+
+Butuh bantuan pemasangan, kendala teknis, atau informasi pembaruan firmware? Hubungi tim resmi **Bikora SmartKey (SaramaByteCraft)**:
+
+- **Pengembang:** Ahmad Nurdin (SaramaByteCraft)
+- **WhatsApp:** https://wa.me/62811361414
+- **Telegram:** https://t.me/SaramaByteCraft
+- **Email:** codersgabut@gmail.com

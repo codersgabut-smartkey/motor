@@ -49,11 +49,12 @@ Ekosistem kontrol dan diagnostik **Smart Key IoT sepeda motor** (100% lokal / of
   - **Verifikasi MD5 otomatis** pada unggahan firmware WiFi OTA.
 
 ### Firmware ESP8266 (`Sarama_SmartKey`)
-- **Keamanan & Keandalan**:
-  - Proteksi rate-limit brute-force Serial Number (lockout 20 detik setelah 6 gagal) tanpa celah reset dari endpoint publik.
-  - Checksum **CRC16-CCITT** pada struct EEPROM dengan migrasi otomatis dari V1/V2/V3 ke V4.
-  - **Setup AP** (`SmartKey_Setup_XXXX` di `192.168.4.1`) dengan timeout idle otomatis 10 menit dan opsi sandi per-unit berbasis Serial (`SETUP_AP_USE_SERIAL_PASS`).
-  - Failsafe putus Hotspot 10 detik (peringatan buzzer detik 6–10 lalu otomatis mematikan mesin & masuk Mode Aman), serta mode hemat aki setelah 24 jam idle.
+- **Keamanan & Keandalan (`FW v5.5.2-sarama-ota`)**:
+  - Proteksi rate-limit brute-force Serial Number (lockout 20 detik setelah 6 gagal) tanpa celah reset dari endpoint publik, serta proteksi perintah sensitif USB Serial & blokir OTA saat `Mode Aman` aktif.
+  - Checksum **CRC16-CCITT** pada struct EEPROM V5 (`vibrationSensorOn`, kalibrasi starter/pompa) dengan migrasi otomatis dari V1/V2/V3/V4.
+  - **Setup AP** (`SmartKey_Setup_XXXX` di `192.168.4.1`) dengan timeout idle otomatis 10 menit dan saklar tunggal produksi massal `COMMERCIAL_LOCKED_SETUP_AP` (`false` untuk pemasangan mandiri tanpa stiker; `true` untuk mode retail berstiker Serial unik).
+  - Sensor getar **HW-072 (`D0`)** tetap aktif saat Mode Hemat Daya; 3x-klik starter stang di Mode Aman wajib kedekatan sinyal HP (`RSSI >= -78 dBm`); Auto-Start hanya membuka `Mode Aman` saat HP benar-benar dekat.
+  - Failsafe putus Hotspot 10 detik (peringatan buzzer detik 6–10 lalu otomatis mematikan mesin & masuk Mode Aman), backoff progresif `WIFI_MODEM_SLEEP`, serta mode hemat aki otomatis setelah 24 jam idle.
 - **Pemetaan Pin PCB Sarama Controller (V3.0 — Wemos D1 Mini)**:
   | Pin | GPIO | Fungsi |
   | --- | --- | --- |
@@ -66,6 +67,15 @@ Ekosistem kontrol dan diagnostik **Smart Key IoT sepeda motor** (100% lokal / of
   | `D2` | GPIO4 | Input Kunci Kontak Fisik (`OK-IN`) |
   | `D0` | GPIO16 | Input Sensor Getar HW-072 (`INPUT_PULLDOWN_16`) |
   | `A0` | ADC | Input Tombol Starter Fisik |
+
+---
+
+## Dokumentasi Produk & Produksi
+
+- **[Buku Panduan Pengguna (Pembeli)](docs/PANDUAN_PENGGUNA.md)** — panduan lengkap pemasangan awal, 3 mode motor, Remote RF 4 tombol, fitur pintar, kamus bunyi buzzer, dan FAQ.
+- **[Kartu Panduan Cepat (Siap Cetak Boks)](docs/KARTU_PANDUAN_CEPAT.html)** — kartu ringkas 1 halaman (HTML siap cetak/simpan PDF A4/A5) untuk diselipkan di dalam boks produk.
+- **[Panduan Instalasi & Wiring Teknisi](docs/PANDUAN_INSTALASI_TEKNISI.md)** — skema pin PCB V3.0, penyetelan trimpot HW-072, dan kalibrasi motor injeksi vs karburator.
+- **[SOP Flashing & Checklist QC Produksi](docs/CHECKLIST_QC_PRODUKSI.md)** — panduan flash MMU `4816`, saklar `COMMERCIAL_LOCKED_SETUP_AP`, dan 10 langkah cek kualitas sebelum masuk boks.
 
 ---
 
