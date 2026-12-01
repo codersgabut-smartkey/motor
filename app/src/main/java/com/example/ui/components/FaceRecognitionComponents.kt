@@ -260,6 +260,17 @@ fun FaceLiveScannerRing(
                                     latestOnStatus(FaceScanUiState.SCANNING, "Dekatkan wajah")
                                 }
                             }
+                            FaceFrameStatus.MODEL_UNAVAILABLE -> {
+                                consecutiveMatches = 0
+                                livenessTracker.reset()
+                                mainHandler.post {
+                                    scanState = FaceScanUiState.CAMERA_UNAVAILABLE
+                                    latestOnStatus(
+                                        FaceScanUiState.CAMERA_UNAVAILABLE,
+                                        "Menyiapkan modul Face ID (Play Services) — pakai PIN/Pola"
+                                    )
+                                }
+                            }
                             else -> {
                                 consecutiveMatches = 0
                                 livenessTracker.reset()
@@ -537,6 +548,9 @@ fun FaceEnrollmentDialog(
                                             }
                                             FaceFrameStatus.TOO_FAR -> mainHandler.post {
                                                 statusText = "Dekatkan wajah sedikit ke kamera depan"
+                                            }
+                                            FaceFrameStatus.MODEL_UNAVAILABLE -> mainHandler.post {
+                                                statusText = "Menyiapkan modul Face ID lewat Google Play Services... pastikan internet aktif sebentar"
                                             }
                                             else -> mainHandler.post {
                                                 if (samples.isEmpty()) {

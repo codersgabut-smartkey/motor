@@ -12,8 +12,8 @@ android {
     applicationId = "com.sarama.motor"
     minSdk = 26
     targetSdk = 36
-    versionCode = 19
-    versionName = "3.3.4"
+    versionCode = 20
+    versionName = "3.3.5"
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -108,7 +108,7 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.mlkit.face.detection)
+  implementation(libs.play.services.mlkit.face.detection)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)

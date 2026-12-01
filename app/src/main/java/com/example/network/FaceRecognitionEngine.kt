@@ -34,6 +34,7 @@ enum class FaceFrameStatus {
     TOO_DARK,
     EYES_CLOSED,
     LOW_CONFIDENCE,
+    MODEL_UNAVAILABLE,
     EXTRACTED
 }
 
@@ -196,9 +197,26 @@ object FaceRecognitionEngine {
         val w = bitmap.width
         val h = bitmap.height
         val inputImage = InputImage.fromBitmap(bitmap, 0)
-        val faces = runCatching {
+        val detectionAttempt = runCatching {
             Tasks.await(detector.process(inputImage), 1500L, TimeUnit.MILLISECONDS)
-        }.getOrNull() ?: return FaceAnalysisOutput(FaceFrameStatus.NO_FACE)
+        }
+        val failure = detectionAttempt.exceptionOrNull()
+        if (failure != null) {
+            val detail = listOfNotNull(failure.message, failure.cause?.message)
+                .joinToString(" ")
+                .lowercase()
+            val isModuleDownloadOrGmsIssue = detail.contains("download") ||
+                detail.contains("module") ||
+                detail.contains("waiting") ||
+                detail.contains("unavailable") ||
+                detail.contains("play services") ||
+                detail.contains("dynamite")
+            return FaceAnalysisOutput(
+                if (isModuleDownloadOrGmsIssue) FaceFrameStatus.MODEL_UNAVAILABLE else FaceFrameStatus.NO_FACE
+            )
+        }
+        val faces = detectionAttempt.getOrNull()
+            ?: return FaceAnalysisOutput(FaceFrameStatus.NO_FACE)
 
         val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
             ?: return FaceAnalysisOutput(FaceFrameStatus.NO_FACE)
