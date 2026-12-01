@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -582,25 +583,33 @@ private fun SportTacticalTile(
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
+    val isOffline = !item.isHardwareReady
+    val showActive = item.isActive && !isOffline
     val activeBg = item.accentColor.copy(alpha = if (isDark) 0.22f else 0.14f)
     val idleBg = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.75f else 0.90f)
-    val borderColor = if (item.isActive) {
+    val borderColor = if (showActive) {
         item.accentColor.copy(alpha = 0.70f)
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     }
-    val contentTint = if (item.isActive) item.accentColor else MaterialTheme.colorScheme.onSurface
+    val contentTint = if (showActive) item.accentColor else MaterialTheme.colorScheme.onSurface
 
     Row(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .graphicsLayer { alpha = if (item.isEnabled && !isOffline) 1f else 0.46f }
             .clip(RoundedCornerShape(14.dp))
-            .background(if (item.isActive) activeBg else idleBg)
+            .background(if (showActive) activeBg else idleBg)
             .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable(enabled = item.isEnabled) {
-                HapticHelper.vibrateTick(context, strong = false)
-                item.onClick()
-            }
+            .clickable(
+                enabled = item.isEnabled,
+                onClick = {
+                    if (!isOffline) {
+                        HapticHelper.vibrateTick(context, strong = false)
+                    }
+                    item.onClick()
+                }
+            )
             .padding(horizontal = 11.dp, vertical = 10.dp)
             .testTag(item.testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -611,7 +620,7 @@ private fun SportTacticalTile(
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(
-                    if (item.isActive) item.accentColor.copy(alpha = 0.20f)
+                    if (showActive) item.accentColor.copy(alpha = 0.20f)
                     else MaterialTheme.colorScheme.surfaceContainerHighest
                 ),
             contentAlignment = Alignment.Center
@@ -643,12 +652,16 @@ private fun SportTacticalTile(
             )
             if (item.isToggle) {
                 Text(
-                    text = if (item.isActive) "AKTIF" else "MATI",
+                    text = when {
+                        isOffline -> "TERPUTUS"
+                        item.isActive -> "AKTIF"
+                        else -> "MATI"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontSize = 9.5.sp
                     ),
-                    color = if (item.isActive) item.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (showActive) item.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
             }
@@ -669,27 +682,32 @@ private fun DockItemRowGrid(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             rowItems.forEach { item ->
+                val isOffline = !item.isHardwareReady
+                val showActive = item.isActive && !isOffline
                 val activeTint = item.accentColor
-                val bgColor = if (item.isActive) {
+                val bgColor = if (showActive) {
                     activeTint.copy(alpha = if (isDark) 0.22f else 0.14f)
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.72f else 0.85f)
                 }
-                val iconTint = if (item.isActive) activeTint else MaterialTheme.colorScheme.onSurface
+                val iconTint = if (showActive) activeTint else MaterialTheme.colorScheme.onSurface
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
+                        .graphicsLayer { alpha = if (item.isEnabled && !isOffline) 1f else 0.46f }
                         .clip(RoundedCornerShape(18.dp))
                         .background(bgColor)
                         .border(
                             width = 1.dp,
-                            color = if (item.isActive) activeTint.copy(alpha = 0.55f)
+                            color = if (showActive) activeTint.copy(alpha = 0.55f)
                             else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
                             shape = RoundedCornerShape(18.dp)
                         )
                         .clickable(enabled = item.isEnabled) {
-                            HapticHelper.vibrateTick(context, strong = false)
+                            if (!isOffline) {
+                                HapticHelper.vibrateTick(context, strong = false)
+                            }
                             item.onClick()
                         }
                         .padding(horizontal = 4.dp, vertical = 10.dp)
@@ -715,7 +733,7 @@ private fun DockItemRowGrid(
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        fontWeight = if (item.isActive) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (showActive) FontWeight.Bold else FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         maxLines = 1,

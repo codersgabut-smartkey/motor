@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -206,25 +209,33 @@ internal fun SettingsSwitchRow(
     iconTint: Color,
     checked: Boolean,
     testTag: String,
+    hardwareLocked: Boolean = false,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
     val handleToggle: (Boolean) -> Unit = { nextChecked ->
-        if (testTag == "switch_haptic") {
-            HapticHelper.isHapticEnabled = nextChecked
-            if (nextChecked) {
-                HapticHelper.vibrateTick(context, strong = true, force = true)
+        if (!hardwareLocked) {
+            if (testTag == "switch_haptic") {
+                HapticHelper.isHapticEnabled = nextChecked
+                if (nextChecked) {
+                    HapticHelper.vibrateTick(context, strong = true, force = true)
+                }
+            } else {
+                HapticHelper.vibrateTick(context, strong = false)
             }
-        } else {
-            HapticHelper.vibrateTick(context, strong = false)
         }
         onCheckedChange(nextChecked)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (hardwareLocked) 0.56f else 1f)
             .clip(MaterialTheme.shapes.medium)
-            .clickable { handleToggle(!checked) }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = if (hardwareLocked) null else ripple()
+            ) { handleToggle(!checked) }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -249,6 +260,7 @@ internal fun SettingsSwitchRow(
         }
         Switch(
             checked = checked,
+            enabled = !hardwareLocked,
             onCheckedChange = handleToggle,
             modifier = Modifier
                 .minimumInteractiveComponentSize()

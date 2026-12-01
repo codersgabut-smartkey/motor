@@ -1129,14 +1129,22 @@ fun SettingsHubScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 SettingsSwitchRow(
                                     title = "Sensor Getar Motor (Pin D0)",
-                                    subtitle = if (settings.vibrationSensorEnabled) {
-                                        "Aktif di Mode Aman (HW-072) — matikan sementara saat parkir di tempat ramai"
-                                    } else {
-                                        "Sensor getar dimatikan — alarm Mode Aman hanya aktif jika kunci dipaksa ON"
+                                    subtitle = when {
+                                        !uiState.isModuleConnected ->
+                                            "Sambungkan ke perangkat motor untuk mengubah pengaturan ini."
+                                        settings.vibrationSensorEnabled ->
+                                            "Aktif di Mode Aman (HW-072) — matikan sementara saat parkir di tempat ramai"
+                                        else ->
+                                            "Sensor getar dimatikan — alarm Mode Aman hanya aktif jika kunci dipaksa ON"
                                     },
                                     icon = Icons.Filled.Vibration,
-                                    iconTint = if (settings.vibrationSensorEnabled) securityTint else warningTint,
+                                    iconTint = when {
+                                        !uiState.isModuleConnected -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        settings.vibrationSensorEnabled -> securityTint
+                                        else -> warningTint
+                                    },
                                     checked = settings.vibrationSensorEnabled,
+                                    hardwareLocked = !uiState.isModuleConnected,
                                     testTag = "switch_vibration_sensor",
                                     onCheckedChange = onToggleVibrationSensor
                                 )

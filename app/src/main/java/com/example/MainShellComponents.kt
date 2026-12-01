@@ -981,11 +981,11 @@ internal fun CommandFeedbackToastOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Radar,
-                            contentDescription = "Cari Perangkat Motor",
+                            contentDescription = "Sambungkan Perangkat Motor",
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = " Cari Motor",
+                            text = " Sambung",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )

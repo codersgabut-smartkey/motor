@@ -178,9 +178,10 @@ fun SmartIgnitionConsoleCard(
     val context = LocalContext.current
     val isSmartActive = smartClickCount > 0 || isSmartProcessing
     val smartAccentColor = if (!ignitionOn) Color(0xFF00E5FF) else Color(0xFFFF9100) // Electric Cyan vs Safety Amber
-    val starterBlocked = lockModeAman && !isModuleConnected && !isStarterPressed && !isSmartActive
+    val starterBlocked = !isModuleConnected || (lockModeAman && !isStarterPressed && !isSmartActive)
     val starterAccent by animateColorAsState(
         targetValue = when {
+            !isModuleConnected -> MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)
             isSmartActive -> smartAccentColor
             isStarterPressed -> MaterialTheme.colorScheme.secondary
             starterBlocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.78f)
@@ -205,7 +206,7 @@ fun SmartIgnitionConsoleCard(
     }
     var isTouchingStarter by remember { mutableStateOf(false) }
     val starterScaleState = animateFloatAsState(
-        targetValue = if (isStarterPressed || (isTouchingStarter && !starterBlocked)) 0.94f else 1f,
+        targetValue = if (isModuleConnected && (isStarterPressed || (isTouchingStarter && !starterBlocked))) 0.94f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessHigh
@@ -219,6 +220,7 @@ fun SmartIgnitionConsoleCard(
     val restingTileBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val ignitionBgColor by animateColorAsState(
         targetValue = when {
+            !isModuleConnected -> restingTileBg
             ignitionOn -> ignitionFillColor
             lockModeAman -> MaterialTheme.colorScheme.errorContainer
             else -> restingTileBg
@@ -228,6 +230,7 @@ fun SmartIgnitionConsoleCard(
     )
     val ignitionBorderColor by animateColorAsState(
         targetValue = when {
+            !isModuleConnected -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             ignitionOn -> onlineTint.copy(alpha = 0.55f)
             lockModeAman -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
             else -> Color.Transparent
@@ -238,14 +241,14 @@ fun SmartIgnitionConsoleCard(
     val lockFillColor = MaterialTheme.colorScheme.error
     val lockOnContentColor = if (lockFillColor.luminance() > 0.44f) Color(0xFF1A0608) else Color.White
     val lockBgColor by animateColorAsState(
-        targetValue = if (lockModeAman) lockFillColor else restingTileBg,
+        targetValue = if (isModuleConnected && lockModeAman) lockFillColor else restingTileBg,
         animationSpec = tween(110),
         label = "console_lock_bg"
     )
     val normalFillColor = onlineTint
     val normalOnContentColor = if (normalFillColor.luminance() > 0.44f) Color(0xFF061B0E) else Color.White
     val normalBgColor by animateColorAsState(
-        targetValue = if (!lockModeAman) normalFillColor else restingTileBg,
+        targetValue = if (isModuleConnected && !lockModeAman) normalFillColor else restingTileBg,
         animationSpec = tween(110),
         label = "console_normal_bg"
     )
@@ -262,15 +265,31 @@ fun SmartIgnitionConsoleCard(
             showHoldTip = false
         }
     }
+    val latestModuleConnected by rememberUpdatedState(isModuleConnected)
     val latestStarterBlocked by rememberUpdatedState(starterBlocked)
     val latestStarterPressDown by rememberUpdatedState(onStarterPressDown)
     val latestStarterRelease by rememberUpdatedState(onStarterRelease)
+    val offlineControlAlpha = if (isModuleConnected) 1f else 0.48f
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (!isModuleConnected) {
+            Text(
+                text = "Perangkat Terputus — Sambungkan untuk Mengendalikan",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+            )
+        }
         if (showStarter || showIgnition || showModeAman) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -280,25 +299,27 @@ fun SmartIgnitionConsoleCard(
                 if (showStarter) {
                     val starterShape = STARTER_SHAPE
                     val starterBorderColor = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                         isStarterPressed -> MaterialTheme.colorScheme.secondary
                         starterBlocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.48f)
                         ignitionOn -> MaterialTheme.colorScheme.primary.copy(alpha = 0.80f)
                         else -> Color.Transparent
                     }
-                    val starterBrush = remember(starterAccent, isStarterPressed, starterBlocked, ignitionOn, restingTileBg) {
+                    val starterBrush = remember(starterAccent, isModuleConnected, isStarterPressed, starterBlocked, ignitionOn, restingTileBg) {
                         Brush.radialGradient(
                             colors = listOf(
                                 starterAccent.copy(
                                     alpha = when {
+                                        !isModuleConnected -> 0.06f
                                         isStarterPressed -> 0.56f
                                         starterBlocked -> 0.14f
                                         ignitionOn -> 0.34f
                                         else -> 0.08f
                                     }
                                 ),
-                                if (isStarterPressed) {
+                                if (isModuleConnected && isStarterPressed) {
                                     starterAccent.copy(alpha = 0.28f)
-                                } else if (ignitionOn) {
+                                } else if (isModuleConnected && ignitionOn) {
                                     starterAccent.copy(alpha = 0.14f)
                                 } else {
                                     restingTileBg
@@ -314,13 +335,17 @@ fun SmartIgnitionConsoleCard(
                                 val s = starterScaleState.value * smartScaleBounce.value
                                 scaleX = s
                                 scaleY = s
-                                alpha = if (starterBlocked) 0.56f else 1f
+                                alpha = if (!isModuleConnected) 0.48f else if (starterBlocked) 0.56f else 1f
                             }
                             .clip(starterShape)
                             .background(starterBrush)
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onPress = {
+                                        if (!latestModuleConnected) {
+                                            latestStarterPressDown()
+                                            return@detectTapGestures
+                                        }
                                         HapticHelper.vibrateTick(context, strong = !latestStarterBlocked)
                                         if (latestStarterBlocked) {
                                             latestStarterPressDown()
@@ -363,13 +388,15 @@ fun SmartIgnitionConsoleCard(
                             } else {
                                 StatePillChip(
                                     label = when {
+                                        !isModuleConnected -> "TERPUTUS"
                                         isStarterPressed -> "AKTIF"
                                         starterBlocked -> "KUNCI"
                                         ignitionOn -> "SIAP"
                                         else -> "SIAGA"
                                     },
-                                    active = isStarterPressed || ignitionOn,
+                                    active = isModuleConnected && (isStarterPressed || ignitionOn),
                                     activeColor = when {
+                                        !isModuleConnected -> MaterialTheme.colorScheme.outline
                                         isStarterPressed -> MaterialTheme.colorScheme.secondary
                                         starterBlocked -> MaterialTheme.colorScheme.error
                                         else -> MaterialTheme.colorScheme.primary
@@ -393,6 +420,7 @@ fun SmartIgnitionConsoleCard(
                             Icon(
                                 imageVector = if (starterBlocked) Icons.Filled.Lock else Icons.Filled.Bolt,
                                 contentDescription = when {
+                                    !isModuleConnected -> "Perangkat terputus — sambungkan untuk starter"
                                     isSmartProcessing -> "Pola 3x cepat sedang diproses"
                                     smartClickCount > 0 -> "Pola 3x cepat: Klik $smartClickCount/3"
                                     starterBlocked -> "Starter terkunci Mode Aman"
@@ -440,7 +468,8 @@ fun SmartIgnitionConsoleCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (showIgnition) {
-                            val requireHoldToKill = ignitionOn && safeHoldEnabled
+                            val requireHoldToKill = isModuleConnected && ignitionOn && safeHoldEnabled
+                            val showIgnitionOn = isModuleConnected && ignitionOn
                             HoldToConfirmCard(
                                 requireHold = requireHoldToKill,
                                 onConfirm = onToggleIgnition,
@@ -451,22 +480,24 @@ fun SmartIgnitionConsoleCard(
                                 } else {
                                     ignitionBorderColor
                                 },
-                                borderWidth = if (ignitionOn || showHoldTip || lockModeAman) 1.4.dp else 0.dp,
+                                borderWidth = if (showIgnitionOn || showHoldTip || (isModuleConnected && lockModeAman)) 1.4.dp else 1.dp,
                                 progressColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
+                                    .graphicsLayer { alpha = offlineControlAlpha }
                                     .testTag("btn_ignition_toggle")
                             ) { isHolding, _ ->
                                 val activeContent = when {
                                     showHoldTip -> Color.White
                                     isHolding -> Color.White
-                                    ignitionOn -> ignitionOnContentColor
+                                    showIgnitionOn -> ignitionOnContentColor
                                     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.94f)
                                 }
                                 val barColor by animateColorAsState(
                                     targetValue = when {
-                                        ignitionOn || isHolding || showHoldTip -> activeContent.copy(alpha = 0.88f)
+                                        !isModuleConnected -> MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                        showIgnitionOn || isHolding || showHoldTip -> activeContent.copy(alpha = 0.88f)
                                         lockModeAman -> MaterialTheme.colorScheme.error
                                         else -> onlineTint
                                     },
@@ -488,8 +519,8 @@ fun SmartIgnitionConsoleCard(
                                             .background(barColor)
                                     )
                                     AnimatedIgnitionIconBadge(
-                                        ignitionOn = ignitionOn,
-                                        lockModeAman = lockModeAman,
+                                        ignitionOn = showIgnitionOn,
+                                        lockModeAman = isModuleConnected && lockModeAman,
                                         isHoldingOrTip = isHolding || showHoldTip,
                                         activeContentColor = activeContent,
                                         isDark = isDark,
@@ -513,20 +544,20 @@ fun SmartIgnitionConsoleCard(
                                     if (!isHolding && !showHoldTip) {
                                         Surface(
                                             shape = STATE_PILL_SHAPE,
-                                            color = if (ignitionOn) {
+                                            color = if (showIgnitionOn) {
                                                 activeContent.copy(alpha = 0.18f)
                                             } else {
                                                 MaterialTheme.colorScheme.surfaceContainerHighest
                                             }
                                         ) {
                                             Text(
-                                                text = if (ignitionOn) "ON" else "OFF",
+                                                text = if (!isModuleConnected) "--" else if (ignitionOn) "ON" else "OFF",
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 10.sp,
                                                     letterSpacing = 0.5.sp
                                                 ),
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = if (ignitionOn) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (showIgnitionOn) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -541,7 +572,7 @@ fun SmartIgnitionConsoleCard(
                             val amanInteraction = remember { MutableInteractionSource() }
                             val amanPressed by amanInteraction.collectIsPressedAsState()
                             val amanScaleState = animateFloatAsState(
-                                targetValue = if (amanPressed) 0.96f else 1f,
+                                targetValue = if (isModuleConnected && amanPressed) 0.96f else 1f,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioMediumBouncy,
                                     stiffness = Spring.StiffnessHigh
@@ -551,7 +582,7 @@ fun SmartIgnitionConsoleCard(
                             val normalInteraction = remember { MutableInteractionSource() }
                             val normalPressed by normalInteraction.collectIsPressedAsState()
                             val normalScaleState = animateFloatAsState(
-                                targetValue = if (normalPressed) 0.96f else 1f,
+                                targetValue = if (isModuleConnected && normalPressed) 0.96f else 1f,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioMediumBouncy,
                                     stiffness = Spring.StiffnessHigh
@@ -560,13 +591,16 @@ fun SmartIgnitionConsoleCard(
                             )
                             val latestModeAman by rememberUpdatedState(onModeAman)
                             val latestModeNormal by rememberUpdatedState(onModeNormal)
-                            val amanTitleColor = if (lockModeAman) lockOnContentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                            val normalTitleColor = if (!lockModeAman) normalOnContentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            val showAmanActive = isModuleConnected && lockModeAman
+                            val showNormalActive = isModuleConnected && !lockModeAman
+                            val amanTitleColor = if (showAmanActive) lockOnContentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            val normalTitleColor = if (showNormalActive) normalOnContentColor else MaterialTheme.colorScheme.onSurfaceVariant
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
+                                    .graphicsLayer { alpha = offlineControlAlpha }
                                     .clip(modeShape)
                                     .background(restingTileBg)
                                     .padding(4.dp),
@@ -585,12 +619,14 @@ fun SmartIgnitionConsoleCard(
                                             scaleY = s
                                         }
                                         .clip(segmentShape)
-                                        .background(if (lockModeAman) lockBgColor else Color.Transparent)
+                                        .background(if (showAmanActive) lockBgColor else Color.Transparent)
                                         .clickable(
                                             interactionSource = amanInteraction,
-                                            indication = ripple(),
+                                            indication = if (isModuleConnected) ripple() else null,
                                             onClick = {
-                                                HapticHelper.vibrateTick(context, strong = false)
+                                                if (latestModuleConnected) {
+                                                    HapticHelper.vibrateTick(context, strong = false)
+                                                }
                                                 latestModeAman()
                                             }
                                         )
@@ -605,13 +641,17 @@ fun SmartIgnitionConsoleCard(
                                         Icon(
                                             imageVector = Icons.Filled.Lock,
                                             contentDescription = "Aktifkan Mode Aman",
-                                            tint = if (lockModeAman) lockOnContentColor else MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                            tint = when {
+                                                !isModuleConnected -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                showAmanActive -> lockOnContentColor
+                                                else -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                                            },
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
                                             text = "Aman",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (lockModeAman) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            fontWeight = if (showAmanActive) FontWeight.ExtraBold else FontWeight.SemiBold,
                                             color = amanTitleColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -631,12 +671,14 @@ fun SmartIgnitionConsoleCard(
                                             scaleY = s
                                         }
                                         .clip(segmentShape)
-                                        .background(if (!lockModeAman) normalBgColor else Color.Transparent)
+                                        .background(if (showNormalActive) normalBgColor else Color.Transparent)
                                         .clickable(
                                             interactionSource = normalInteraction,
-                                            indication = ripple(),
+                                            indication = if (isModuleConnected) ripple() else null,
                                             onClick = {
-                                                HapticHelper.vibrateTick(context, strong = false)
+                                                if (latestModuleConnected) {
+                                                    HapticHelper.vibrateTick(context, strong = false)
+                                                }
                                                 latestModeNormal()
                                             }
                                         )
@@ -651,13 +693,17 @@ fun SmartIgnitionConsoleCard(
                                         Icon(
                                             imageVector = Icons.Filled.LockOpen,
                                             contentDescription = "Aktifkan Mode Normal",
-                                            tint = if (!lockModeAman) normalOnContentColor else onlineTint.copy(alpha = 0.9f),
+                                            tint = when {
+                                                !isModuleConnected -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                showNormalActive -> normalOnContentColor
+                                                else -> onlineTint.copy(alpha = 0.9f)
+                                            },
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
                                             text = "Normal",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (!lockModeAman) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            fontWeight = if (showNormalActive) FontWeight.ExtraBold else FontWeight.SemiBold,
                                             color = normalTitleColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis

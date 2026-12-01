@@ -98,6 +98,12 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
         if (matched != null) {
             val (action, reply) = matched
             voiceErrorCount = 0
+            if (action != MotorAction.STATUS && !snapshot.isModuleConnected && !snapshot.isWebSocketConnected) {
+                val offlineVoiceMsg = "Perangkat motor belum terhubung. Sambungkan terlebih dahulu untuk menjalankan perintah."
+                transientState.update { it.copy(pendingTtsAnnouncement = offlineVoiceMsg) }
+                notifyModuleNotConnected(offlineVoiceMsg)
+                return
+            }
             if (action == MotorAction.SLEEP) {
                 val confirmMsg = "Konfirmasi dibutuhkan untuk mengaktifkan Mode Hemat Daya."
                 transientState.update {
@@ -202,7 +208,25 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
 
     voiceErrorCount = 0
 
-
+    val hasHardwareCommand = decision.actions.any { it != MotorAction.STATUS } ||
+        decision.dynamicSwitchCommands.isNotEmpty() ||
+        decision.warmUpMinutes != null ||
+        decision.cancelWarmUp
+    if (hasHardwareCommand && !snapshot.isModuleConnected && !snapshot.isWebSocketConnected) {
+        decision.appActions.forEach { appAction ->
+            executeVoiceAppAction(appAction)
+        }
+        val offlineVoiceMsg = "Perangkat motor belum terhubung. Sambungkan terlebih dahulu untuk menjalankan perintah."
+        transientState.update {
+            it.copy(
+                pendingVoiceSleepConfirmation = false,
+                pendingVoiceShutdownConfirmation = null,
+                pendingTtsAnnouncement = offlineVoiceMsg
+            )
+        }
+        notifyModuleNotConnected(offlineVoiceMsg)
+        return
+    }
 
     val requestsSleep = decision.actions.contains(MotorAction.SLEEP)
     val nonSleepActions = decision.actions.filterNot { it == MotorAction.SLEEP }

@@ -744,7 +744,7 @@ internal fun WifiMotorAppRoot(
     val onScanFromToast = remember(viewModel) {
         {
             viewModel.dismissCommandFeedback()
-            viewModel.autoScanAndSaveModuleIp()
+            viewModel.quickReconnect(autoFallbackScan = true)
         }
     }
     val onReconnectFromConnectionToast = remember(viewModel) {
@@ -932,6 +932,7 @@ internal fun WifiMotorAppRoot(
                                 onToggleSilence = viewModel::toggleSilenceMode,
                                 onToggleRemoteFisik = viewModel::toggleRemoteFisik,
                                 onToggleVibrationSensor = viewModel::toggleVibrationSensor,
+                                onPromptOffline = viewModel::promptConnectDevice,
                                 onLaunchVoiceCommand = onLaunchVoiceCommandStable,
                                 onRefreshNetwork = viewModel::refreshLocalNetwork,
                                 onToggleFloating = onToggleFloatingStable,

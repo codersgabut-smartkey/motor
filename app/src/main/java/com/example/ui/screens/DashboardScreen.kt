@@ -110,6 +110,7 @@ fun DashboardScreen(
     onToggleSilence: () -> Unit,
     onToggleRemoteFisik: () -> Unit,
     onToggleVibrationSensor: () -> Unit = {},
+    onPromptOffline: () -> Unit = {},
     onLaunchVoiceCommand: () -> Unit,
     onRefreshNetwork: () -> Unit,
     onToggleFloating: () -> Unit,
@@ -419,7 +420,8 @@ fun DashboardScreen(
                     onToggleAutoStart,
                     onToggleSilence,
                     onToggleRemoteFisik,
-                    onToggleVibrationSensor
+                    onToggleVibrationSensor,
+                    onPromptOffline
                 ) {
                     buildList {
                         if (showSeat) {
@@ -552,6 +554,10 @@ fun DashboardScreen(
                                     accentColor = primaryAccent,
                                     testTag = "btn_sleep_mode",
                                     onClick = {
+                                        if (!hardwareReady) {
+                                            onPromptOffline()
+                                            return@CompactDockIconItem
+                                        }
                                         if (!acceptDockUiTap()) return@CompactDockIconItem
                                         showSleepDialog = true
                                     }
@@ -583,6 +589,7 @@ fun DashboardScreen(
                 val floatingRunning = uiState.settings.floatingServiceRunning
                 val hasSavedParking = uiState.settings.lastParkingSpot != null
                 val appUtilityIcons = remember(
+                    hardwareReady,
                     warmUpIsRunning,
                     warmUpLabel,
                     floatingRunning,
@@ -590,7 +597,8 @@ fun DashboardScreen(
                     primaryAccent,
                     skyAccent,
                     emeraldAccent,
-                    onToggleFloating
+                    onToggleFloating,
+                    onPromptOffline
                 ) {
                     listOf(
                         CompactDockIconItem(
@@ -599,9 +607,14 @@ fun DashboardScreen(
                             contentDescription = "Timer Pemanas Mesin",
                             icon = if (warmUpIsRunning) Icons.Filled.Timer else Icons.Filled.LocalFireDepartment,
                             isActive = warmUpIsRunning,
+                            isHardwareReady = hardwareReady || warmUpIsRunning,
                             accentColor = primaryAccent,
                             testTag = "btn_open_warmup_sheet",
                             onClick = {
+                                if (!hardwareReady && !warmUpIsRunning) {
+                                    onPromptOffline()
+                                    return@CompactDockIconItem
+                                }
                                 if (!acceptDockUiTap()) return@CompactDockIconItem
                                 showWarmUpSheet = true
                             }

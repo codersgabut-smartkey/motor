@@ -191,6 +191,7 @@ fun DynamicEspSection(
         sliders.forEach { sliderItem ->
             DynamicSliderTile(
                 item = sliderItem,
+                isHardwareReady = isModuleConnected,
                 onValueChange = { nextVal -> onPreviewSlider(sliderItem.id, nextVal) },
                 onValueChangeFinished = { finalVal -> onCommitSlider(sliderItem, finalVal) }
             )

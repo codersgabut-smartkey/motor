@@ -495,12 +495,14 @@ private fun GloveActionTilesSection(
     modifier: Modifier = Modifier
 ) {
     val ignitionOn = uiState.ignitionOn
+    val isModuleConnected = uiState.isModuleConnected
     val safeHold = uiState.settings.safeHoldButtonsEnabled
     val isSmartActive = uiState.smartClickCount > 0 || uiState.isSmartProcessing
     val smartAccentColor = if (!ignitionOn) Color(0xFF00E5FF) else Color(0xFFFF9100)
-    val isStarterLocked = uiState.lockModeAman && !uiState.isModuleConnected && !uiState.isStarterPressed && !isSmartActive
+    val isStarterLocked = !isModuleConnected || (uiState.lockModeAman && !uiState.isStarterPressed && !isSmartActive)
     val starterAccent by animateColorAsState(
         targetValue = when {
+            !isModuleConnected -> MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
             isSmartActive -> smartAccentColor
             isStarterLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.72f)
             uiState.isStarterPressed -> MaterialTheme.colorScheme.secondary
@@ -510,7 +512,7 @@ private fun GloveActionTilesSection(
         label = "glove_starter_color"
     )
     val starterScale by animateFloatAsState(
-        targetValue = if (uiState.isStarterPressed) 0.95f else 1f,
+        targetValue = if (isModuleConnected && uiState.isStarterPressed) 0.95f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "glove_starter_scale"
     )
@@ -518,7 +520,9 @@ private fun GloveActionTilesSection(
 
     Box(modifier = modifier) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (isModuleConnected) 1f else 0.48f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top Row: KONTAK + STARTER
@@ -528,7 +532,7 @@ private fun GloveActionTilesSection(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val requireHoldToKill = ignitionOn && safeHold
+                val requireHoldToKill = isModuleConnected && ignitionOn && safeHold
                 var showGloveHoldTip by remember { mutableStateOf(false) }
                 LaunchedEffect(showGloveHoldTip) {
                     if (showGloveHoldTip) {
@@ -541,6 +545,7 @@ private fun GloveActionTilesSection(
                 val errorFillInk = if (MaterialTheme.colorScheme.error.luminance() > 0.44f) Color(0xFF1A0608) else Color.White
                 val gloveIgnitionBg by animateColorAsState(
                     targetValue = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerLow
                         showGloveHoldTip -> MaterialTheme.colorScheme.error
                         ignitionOn -> ignitionFill
                         uiState.lockModeAman -> MaterialTheme.colorScheme.error.copy(alpha = if (isDarkGlove) 0.16f else 0.11f)
@@ -551,6 +556,7 @@ private fun GloveActionTilesSection(
                 )
                 val gloveIgnitionBorder by animateColorAsState(
                     targetValue = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                         showGloveHoldTip -> Color.White.copy(alpha = 0.75f)
                         ignitionOn -> Color.White.copy(alpha = 0.55f)
                         uiState.lockModeAman -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
@@ -565,8 +571,8 @@ private fun GloveActionTilesSection(
                     onShortTapHint = { showGloveHoldTip = true },
                     containerColor = gloveIgnitionBg,
                     borderColor = gloveIgnitionBorder,
-                    borderWidth = (if (ignitionOn || uiState.lockModeAman || showGloveHoldTip) 2.2.dp else 1.4.dp) + sunStrokeBoost,
-                    shadowElevation = if (ignitionOn) 6.dp else 0.dp,
+                    borderWidth = (if (isModuleConnected && (ignitionOn || uiState.lockModeAman || showGloveHoldTip)) 2.2.dp else 1.4.dp) + sunStrokeBoost,
+                    shadowElevation = if (isModuleConnected && ignitionOn) 6.dp else 0.dp,
                     progressColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .weight(1f)
@@ -574,6 +580,7 @@ private fun GloveActionTilesSection(
                         .testTag("glove_btn_ignition")
                 ) { isHolding, _ ->
                     val fgColor = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.onSurface
                         showGloveHoldTip -> errorFillInk
                         isHolding -> if (MaterialTheme.colorScheme.error.luminance() > 0.44f) Color(0xFF1A0608) else Color.White
                         ignitionOn -> ignitionOnInk
@@ -686,6 +693,7 @@ private fun GloveActionTilesSection(
                                 )
                             } else {
                                 val starterChipBg = when {
+                                    !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerHighest
                                     isStarterLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
                                     uiState.isStarterPressed -> MaterialTheme.colorScheme.secondary
                                     ignitionOn -> MaterialTheme.colorScheme.primary
@@ -693,13 +701,14 @@ private fun GloveActionTilesSection(
                                 }
                                 GloveStateChip(
                                     label = when {
+                                        !isModuleConnected -> "TERPUTUS"
                                         isStarterLocked -> "TERKUNCI"
                                         uiState.isStarterPressed -> "AKTIF"
                                         ignitionOn -> "SIAP"
                                         else -> "SIAGA"
                                     },
                                     containerColor = starterChipBg,
-                                    contentColor = if (isStarterLocked || uiState.isStarterPressed || ignitionOn) {
+                                    contentColor = if (isModuleConnected && (isStarterLocked || uiState.isStarterPressed || ignitionOn)) {
                                         null
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -710,6 +719,7 @@ private fun GloveActionTilesSection(
                             Icon(
                                 imageVector = if (isStarterLocked) Icons.Filled.Lock else Icons.Filled.Bolt,
                                 contentDescription = when {
+                                    !isModuleConnected -> "Perangkat terputus"
                                     uiState.isSmartProcessing -> "Pola 3x cepat sedang diproses"
                                     uiState.smartClickCount > 0 -> "Pola 3x cepat: Klik ${uiState.smartClickCount}/3"
                                     isStarterLocked -> "Starter terkunci Mode Aman"
@@ -721,6 +731,7 @@ private fun GloveActionTilesSection(
                             Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
                             Text(
                                 text = when {
+                                    !isModuleConnected -> "STARTER"
                                     uiState.isSmartProcessing -> "MEMPROSES..."
                                     uiState.smartClickCount > 0 -> "KLIK ${uiState.smartClickCount}/3"
                                     isStarterLocked -> "TERKUNCI"
@@ -729,7 +740,7 @@ private fun GloveActionTilesSection(
                                 },
                                 style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSmartActive) smartAccentColor else MaterialTheme.colorScheme.onSurface
+                                color = if (isModuleConnected && isSmartActive) smartAccentColor else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -754,7 +765,7 @@ private fun GloveActionTilesSection(
                 val directInteraction = remember { MutableInteractionSource() }
                 val directPressed by directInteraction.collectIsPressedAsState()
                 val directScale by animateFloatAsState(
-                    targetValue = if (directPressed) 0.96f else 1f,
+                    targetValue = if (isModuleConnected && directPressed) 0.96f else 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessHigh
@@ -762,10 +773,11 @@ private fun GloveActionTilesSection(
                     label = "glove_direct_scale"
                 )
                 val directLocked = uiState.lockModeAman && !uiState.isModuleConnected
-                val directAlreadyRunning = ignitionOn && uiState.engineStartedInCycle && !uiState.lockModeAman
-                val directActive = directStartFlashing || ignitionOn
+                val directAlreadyRunning = isModuleConnected && ignitionOn && uiState.engineStartedInCycle && !uiState.lockModeAman
+                val directActive = isModuleConnected && (directStartFlashing || ignitionOn)
                 val directBg by animateColorAsState(
                     targetValue = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerLow
                         directStartFlashing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
                         directActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
                         else -> MaterialTheme.colorScheme.surfaceContainerLow
@@ -788,7 +800,7 @@ private fun GloveActionTilesSection(
                         .clip(MaterialTheme.shapes.extraLarge)
                         .clickable(
                             interactionSource = directInteraction,
-                            indication = ripple(),
+                            indication = if (isModuleConnected) ripple() else null,
                             onClick = { onExecuteAction(MotorAction.DIRECT_START) }
                         )
                         .testTag("glove_btn_direct_start")
@@ -801,12 +813,14 @@ private fun GloveActionTilesSection(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val directChipBg = when {
+                            !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerHighest
                             directStartFlashing || ignitionOn -> MaterialTheme.colorScheme.primary
                             directLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.80f)
                             else -> MaterialTheme.colorScheme.surfaceContainerHighest
                         }
                         GloveStateChip(
                             label = when {
+                                !isModuleConnected -> "TERPUTUS"
                                 directStartFlashing -> "TERKIRIM"
                                 directLocked -> "KUNCI"
                                 directAlreadyRunning -> "HIDUP"
@@ -814,7 +828,7 @@ private fun GloveActionTilesSection(
                                 else -> "SIAP"
                             },
                             containerColor = directChipBg,
-                            contentColor = if (directStartFlashing || ignitionOn || directLocked) {
+                            contentColor = if (isModuleConnected && (directStartFlashing || ignitionOn || directLocked)) {
                                 null
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -889,7 +903,7 @@ private fun GloveActionTilesSection(
                         label = "glove_seat_border"
                     )
                     HoldToConfirmCard(
-                        requireHold = safeHold,
+                        requireHold = isModuleConnected && safeHold,
                         onConfirm = { onExecuteAction(MotorAction.SEAT) },
                         onShortTapHint = { showSeatHoldTip = true },
                         containerColor = seatContainerColor,
@@ -918,6 +932,7 @@ private fun GloveActionTilesSection(
                             }
                             GloveStateChip(
                                 label = when {
+                                    !isModuleConnected -> "TERPUTUS"
                                     isHolding -> "BUKA..."
                                     showSeatHoldTip -> "PENGAMAN"
                                     seatFlashing -> "TERKIRIM"
@@ -982,7 +997,7 @@ private fun GloveActionTilesSection(
                     val amanInteraction = remember { MutableInteractionSource() }
                     val amanPressed by amanInteraction.collectIsPressedAsState()
                     val amanScale by animateFloatAsState(
-                        targetValue = if (amanPressed) 0.96f else 1f,
+                        targetValue = if (isModuleConnected && amanPressed) 0.96f else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessHigh
@@ -992,7 +1007,7 @@ private fun GloveActionTilesSection(
                     val normalInteraction = remember { MutableInteractionSource() }
                     val normalPressed by normalInteraction.collectIsPressedAsState()
                     val normalScale by animateFloatAsState(
-                        targetValue = if (normalPressed) 0.96f else 1f,
+                        targetValue = if (isModuleConnected && normalPressed) 0.96f else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessHigh
@@ -1002,14 +1017,14 @@ private fun GloveActionTilesSection(
                     val lockFill = MaterialTheme.colorScheme.error
                     val lockInk = if (lockFill.luminance() > 0.44f) Color(0xFF1A0608) else Color.White
                     val gloveAmanBg by animateColorAsState(
-                        targetValue = if (isLocked) lockFill else MaterialTheme.colorScheme.surfaceContainerLow,
+                        targetValue = if (isModuleConnected && isLocked) lockFill else MaterialTheme.colorScheme.surfaceContainerLow,
                         animationSpec = tween(110),
                         label = "glove_aman_bg"
                     )
                     val normalFill = onlineTint
                     val normalInk = if (normalFill.luminance() > 0.44f) Color(0xFF061B0E) else Color.White
                     val gloveNormalBg by animateColorAsState(
-                        targetValue = if (!isLocked) normalFill else MaterialTheme.colorScheme.surfaceContainerLow,
+                        targetValue = if (isModuleConnected && !isLocked) normalFill else MaterialTheme.colorScheme.surfaceContainerLow,
                         animationSpec = tween(110),
                         label = "glove_normal_bg"
                     )
@@ -1022,7 +1037,7 @@ private fun GloveActionTilesSection(
                         Surface(
                             shape = MaterialTheme.shapes.extraLarge,
                             color = gloveAmanBg,
-                            shadowElevation = if (isLocked) 6.dp else 0.dp,
+                            shadowElevation = if (isModuleConnected && isLocked) 6.dp else 0.dp,
                             border = if (highContrastSunMode) {
                                 BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             } else null,
@@ -1033,7 +1048,7 @@ private fun GloveActionTilesSection(
                                 .clip(MaterialTheme.shapes.extraLarge)
                                 .clickable(
                                     interactionSource = amanInteraction,
-                                    indication = ripple(),
+                                    indication = if (isModuleConnected) ripple() else null,
                                     onClick = { onExecuteAction(MotorAction.MODE_AMAN) }
                                 )
                                 .testTag("glove_btn_mode_aman")
@@ -1048,7 +1063,7 @@ private fun GloveActionTilesSection(
                                 Icon(
                                     imageVector = Icons.Filled.Lock,
                                     contentDescription = "Aktifkan Mode Aman",
-                                    tint = if (isLocked) lockInk else MaterialTheme.colorScheme.error,
+                                    tint = if (isModuleConnected && isLocked) lockInk else MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(28.dp)
                                 )
                                 Column(verticalArrangement = Arrangement.Center) {
@@ -1056,12 +1071,12 @@ private fun GloveActionTilesSection(
                                         text = "MODE AMAN",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isLocked) lockInk else MaterialTheme.colorScheme.onSurface
+                                        color = if (isModuleConnected && isLocked) lockInk else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = if (isLocked) "Aktif • Kunci fisik mati" else "Kunci fisik & motor",
+                                        text = if (!isModuleConnected) "Perangkat terputus" else if (isLocked) "Aktif • Kunci fisik mati" else "Kunci fisik & motor",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isLocked) lockInk.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isModuleConnected && isLocked) lockInk.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -1070,7 +1085,7 @@ private fun GloveActionTilesSection(
                         Surface(
                             shape = MaterialTheme.shapes.extraLarge,
                             color = gloveNormalBg,
-                            shadowElevation = if (!isLocked) 6.dp else 0.dp,
+                            shadowElevation = if (isModuleConnected && !isLocked) 6.dp else 0.dp,
                             border = if (highContrastSunMode) {
                                 BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             } else null,
@@ -1081,7 +1096,7 @@ private fun GloveActionTilesSection(
                                 .clip(MaterialTheme.shapes.extraLarge)
                                 .clickable(
                                     interactionSource = normalInteraction,
-                                    indication = ripple(),
+                                    indication = if (isModuleConnected) ripple() else null,
                                     onClick = { onExecuteAction(MotorAction.MODE_NORMAL) }
                                 )
                                 .testTag("glove_btn_mode_normal")
@@ -1096,7 +1111,7 @@ private fun GloveActionTilesSection(
                                 Icon(
                                     imageVector = Icons.Filled.LockOpen,
                                     contentDescription = "Aktifkan Mode Normal",
-                                    tint = if (!isLocked) normalInk else onlineTint,
+                                    tint = if (isModuleConnected && !isLocked) normalInk else onlineTint,
                                     modifier = Modifier.size(28.dp)
                                 )
                                 Column(verticalArrangement = Arrangement.Center) {
@@ -1104,12 +1119,12 @@ private fun GloveActionTilesSection(
                                         text = "MODE NORMAL",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (!isLocked) normalInk else MaterialTheme.colorScheme.onSurface
+                                        color = if (isModuleConnected && !isLocked) normalInk else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = if (!isLocked) "Aktif • Fungsi pabrik" else "Kembalikan ke normal",
+                                        text = if (!isModuleConnected) "Perangkat terputus" else if (!isLocked) "Aktif • Fungsi pabrik" else "Kembalikan ke normal",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (!isLocked) normalInk.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isModuleConnected && !isLocked) normalInk.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }

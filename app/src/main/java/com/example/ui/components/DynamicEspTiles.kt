@@ -120,12 +120,14 @@ internal fun CompactIconDockTile(
         }
     }
 
-    val isHighlighted = item.isActive || isFlashing || isHolding
+    val isHardwareOffline = !item.isHardwareReady
+    val isHighlighted = !isHardwareOffline && (item.isActive || isFlashing || isHolding)
     val onFillColor = if (item.accentColor.luminance() > 0.44f) Color(0xFF07130D) else Color.White
     val errorFill = MaterialTheme.colorScheme.error
     val onErrorFill = if (errorFill.luminance() > 0.44f) Color(0xFF1A0608) else Color.White
     val tileScaleState = animateFloatAsState(
         targetValue = when {
+            isHardwareOffline -> 1f
             isPressed || isHolding -> 0.94f
             isFlashing -> 1.03f
             else -> 1f
@@ -136,9 +138,9 @@ internal fun CompactIconDockTile(
         ),
         label = "dock_scale_${item.id}"
     )
-    val isHardwareMuted = !item.isHardwareReady && !isHighlighted && !showHoldHint
+    val isHardwareMuted = isHardwareOffline && !showHoldHint
     val restingTileBg = if (isHardwareMuted) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
@@ -167,7 +169,7 @@ internal fun CompactIconDockTile(
             !item.isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
             showHoldHint -> onErrorFill
             isHighlighted -> onFillColor
-            isHardwareMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+            isHardwareMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
         },
         animationSpec = tween(100),
@@ -178,17 +180,21 @@ internal fun CompactIconDockTile(
             !item.isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
             showHoldHint -> onErrorFill
             isHighlighted -> onFillColor
-            isHardwareMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+            isHardwareMuted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
         },
         animationSpec = tween(100),
         label = "dock_label_${item.id}"
     )
 
-    val badgeText = item.statusBadge ?: when {
-        showHoldHint -> "1 dtk"
-        isFlashing -> "OK"
-        else -> null
+    val badgeText = if (isHardwareOffline) {
+        null
+    } else {
+        item.statusBadge ?: when {
+            showHoldHint -> "1 dtk"
+            isFlashing -> "OK"
+            else -> null
+        }
     }
     val displayLabel = when {
         isHolding -> "Tahan..."
@@ -196,8 +202,9 @@ internal fun CompactIconDockTile(
         else -> item.label
     }
 
-    val gestureModifier = if (item.requireHold && item.isEnabled) {
-        Modifier.pointerInput(item.id, item.isEnabled) {
+    val effectiveRequireHold = item.requireHold && item.isHardwareReady
+    val gestureModifier = if (effectiveRequireHold && item.isEnabled) {
+        Modifier.pointerInput(item.id, item.isEnabled, item.isHardwareReady) {
             detectTapGestures(
                 onPress = {
                     if (!latestRequireHold) {
@@ -243,9 +250,11 @@ internal fun CompactIconDockTile(
         Modifier.clickable(
             enabled = item.isEnabled,
             interactionSource = interactionSource,
-            indication = ripple(),
+            indication = if (isHardwareOffline) null else ripple(),
             onClick = {
-                HapticHelper.vibrateTick(context, strong = false)
+                if (!isHardwareOffline) {
+                    HapticHelper.vibrateTick(context, strong = false)
+                }
                 latestOnClick()
             }
         )
@@ -258,7 +267,11 @@ internal fun CompactIconDockTile(
                 val s = tileScaleState.value
                 scaleX = s
                 scaleY = s
-                alpha = if (item.isEnabled) 1f else 0.48f
+                alpha = when {
+                    !item.isEnabled -> 0.48f
+                    isHardwareOffline -> 0.46f
+                    else -> 1f
+                }
             }
             .clip(shape)
             .background(bgColor)
@@ -377,8 +390,9 @@ internal fun CompactInlineUtilityPill(
     val shape = DockPillShape
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isHardwareOffline = !item.isHardwareReady
     val pillScaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
+        targetValue = if (!isHardwareOffline && isPressed) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -386,9 +400,14 @@ internal fun CompactInlineUtilityPill(
         label = "util_press_${item.id}"
     )
     val onFillColor = if (item.accentColor.luminance() > 0.44f) Color(0xFF07130D) else Color.White
-    val restingPillBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val restingPillBg = if (isHardwareOffline) {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val showActive = !isHardwareOffline && item.isActive
     val bgColor by animateColorAsState(
-        targetValue = if (item.isActive) {
+        targetValue = if (showActive) {
             item.accentColor
         } else {
             restingPillBg
@@ -397,7 +416,7 @@ internal fun CompactInlineUtilityPill(
         label = "util_bg_${item.id}"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (item.isActive) {
+        targetValue = if (showActive) {
             Color.White.copy(alpha = 0.35f)
         } else {
             Color.Transparent
@@ -406,17 +425,25 @@ internal fun CompactInlineUtilityPill(
         label = "util_border_${item.id}"
     )
     val contentTint by animateColorAsState(
-        targetValue = if (item.isActive) onFillColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f),
+        targetValue = when {
+            showActive -> onFillColor
+            isHardwareOffline -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+        },
         animationSpec = tween(durationMillis = 100),
         label = "util_icon_${item.id}"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (item.isActive) onFillColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+        targetValue = when {
+            showActive -> onFillColor
+            isHardwareOffline -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+        },
         animationSpec = tween(durationMillis = 100),
         label = "util_label_${item.id}"
     )
     val iconScaleState = animateFloatAsState(
-        targetValue = if (item.isActive) 1.10f else 1.0f,
+        targetValue = if (showActive) 1.10f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessHigh
@@ -425,6 +452,7 @@ internal fun CompactInlineUtilityPill(
     )
 
     val latestUtilClick by rememberUpdatedState(item.onClick)
+    val latestHardwareReady by rememberUpdatedState(item.isHardwareReady)
 
     Box(
         modifier = modifier
@@ -433,14 +461,17 @@ internal fun CompactInlineUtilityPill(
                 val s = pillScaleState.value
                 scaleX = s
                 scaleY = s
+                alpha = if (isHardwareOffline) 0.46f else 1f
             }
             .clip(shape)
             .background(bgColor)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(),
+                indication = if (isHardwareOffline) null else ripple(),
                 onClick = {
-                    HapticHelper.vibrateTick(context, strong = false)
+                    if (latestHardwareReady) {
+                        HapticHelper.vibrateTick(context, strong = false)
+                    }
                     latestUtilClick()
                 }
             )
@@ -605,6 +636,7 @@ internal fun DynamicGaugeTile(
 @Composable
 internal fun DynamicSliderTile(
     item: DynamicFeatureItem,
+    isHardwareReady: Boolean = true,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: (Float) -> Unit
 ) {
@@ -620,6 +652,7 @@ internal fun DynamicSliderTile(
             0
         }
     }
+    val offlineInteraction = remember { MutableInteractionSource() }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -627,6 +660,18 @@ internal fun DynamicSliderTile(
         tonalElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (isHardwareReady) 1f else 0.48f }
+            .then(
+                if (!isHardwareReady) {
+                    Modifier.clickable(
+                        interactionSource = offlineInteraction,
+                        indication = null,
+                        onClick = { onValueChangeFinished(localValue) }
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .testTag("dynamic_slider_${item.id}")
     ) {
         Column(
@@ -643,7 +688,7 @@ internal fun DynamicSliderTile(
                 Icon(
                     imageVector = resolveFeatureIcon(item.iconKey, DynamicControlType.SLIDER),
                     contentDescription = item.label,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isHardwareReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
@@ -656,21 +701,24 @@ internal fun DynamicSliderTile(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = item.copy(currentValue = localValue).formatValueDisplay(),
+                    text = if (isHardwareReady) item.copy(currentValue = localValue).formatValueDisplay() else "--",
                     fontFamily = JetBrainsMonoFamily,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (isHardwareReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Slider(
                 value = localValue,
+                enabled = isHardwareReady,
                 onValueChange = { next ->
+                    if (!isHardwareReady) return@Slider
                     localValue = next
                     onValueChange(next)
                 },
                 onValueChangeFinished = {
+                    if (!isHardwareReady) return@Slider
                     onValueChangeFinished(localValue)
                 },
                 valueRange = item.minValue..item.maxValue,

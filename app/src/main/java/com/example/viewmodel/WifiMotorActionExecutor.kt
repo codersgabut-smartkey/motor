@@ -13,8 +13,13 @@ internal fun WifiMotorViewModel.performToggleDynamicSwitch(
     item: DynamicFeatureItem,
     targetState: Boolean
 ) {
+    val currentState = transientState.value
+    if (!currentState.isModuleConnected && !currentState.isWebSocketConnected) {
+        notifyModuleNotConnected()
+        return
+    }
     repository.triggerLightHaptic()
-    val currentBool = transientState.value.dynamicOverrides[item.id]?.boolState ?: item.boolState
+    val currentBool = currentState.dynamicOverrides[item.id]?.boolState ?: item.boolState
     if (currentBool == targetState) {
         emitCommandFeedback(
             message = "${item.label} sudah ${if (targetState) "aktif" else "mati"} — perintah ke-2 ditolak",
@@ -24,7 +29,7 @@ internal fun WifiMotorViewModel.performToggleDynamicSwitch(
     }
     val mySeq = ++dynamicSeq
     activeDynamicSeqs[item.id] = mySeq
-    val prevOverride = transientState.value.dynamicOverrides[item.id]
+    val prevOverride = currentState.dynamicOverrides[item.id]
     transientState.update { current ->
         val prev = current.dynamicOverrides[item.id] ?: DynamicFeatureOverride()
         current.copy(
@@ -77,6 +82,11 @@ internal fun WifiMotorViewModel.performCommitDynamicSlider(
     item: DynamicFeatureItem,
     value: Float
 ) {
+    val currentState = transientState.value
+    if (!currentState.isModuleConnected && !currentState.isWebSocketConnected) {
+        notifyModuleNotConnected()
+        return
+    }
     val mySeq = ++dynamicSeq
     activeDynamicSeqs[item.id] = mySeq
     val fallbackValue = committedDynamicValues[item.id] ?: item.currentValue
@@ -125,6 +135,13 @@ internal fun WifiMotorViewModel.performCommitDynamicSlider(
 
 internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
     val prevSnapshot = transientState.value
+    val isConnectedLive = prevSnapshot.isModuleConnected || prevSnapshot.isWebSocketConnected
+    if (action != MotorAction.STATUS && !isConnectedLive) {
+        if (action != MotorAction.STARTER_RELEASE) {
+            notifyModuleNotConnected()
+        }
+        return
+    }
     val prevEngineStartedInCycle = engineStartedInCycle
     val currentSettings = uiState.value.settings
     val effectiveAutoStart = prevSnapshot.optimisticAutoStart ?: currentSettings.autoStartEnabled
@@ -144,7 +161,6 @@ internal fun WifiMotorViewModel.performExecuteAction(action: MotorAction) {
             return
         }
     }
-    val isConnectedLive = wasConnected || prevSnapshot.isWebSocketConnected
     val hasKnownIgnitionState = isConnectedLive || ignitionSeq > 0L
     val hasKnownLockState = isConnectedLive || lockSeq > 0L
     val hasKnownRemoteState = isConnectedLive || remoteSeq > 0L

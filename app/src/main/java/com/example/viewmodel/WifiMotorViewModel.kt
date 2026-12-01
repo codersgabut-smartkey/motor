@@ -445,6 +445,8 @@ class WifiMotorViewModel(
         performToggleDynamicSwitch(item, targetState)
 
     fun previewDynamicSlider(itemId: String, value: Float) {
+        val currentState = transientState.value
+        if (!currentState.isModuleConnected && !currentState.isWebSocketConnected) return
         transientState.update { current ->
             val prev = current.dynamicOverrides[itemId] ?: DynamicFeatureOverride()
             current.copy(
@@ -488,15 +490,33 @@ class WifiMotorViewModel(
         }
     }
 
+    fun promptConnectDevice() {
+        notifyModuleNotConnected()
+    }
+
+    internal fun buildOfflinePromptMessage(
+        hasLocalLan: Boolean = transientState.value.localNetwork.hasLocalLan
+    ): String {
+        return if (!hasLocalLan) {
+            "Motor belum terhubung. Aktifkan Hotspot HP lalu sambungkan perangkat."
+        } else {
+            "Motor belum terhubung. Sambungkan perangkat terlebih dahulu."
+        }
+    }
+
+    internal fun notifyModuleNotConnected(customMessage: String? = null) {
+        emitCommandFeedback(
+            message = customMessage ?: buildOfflinePromptMessage(),
+            isError = true,
+            showScanAction = true
+        )
+    }
+
     fun onStarterPressDown() {
         val current = transientState.value
         if (current.isStarterPressed || directStartInFlight) return
-        if (current.lockModeAman && !current.isModuleConnected) {
-            emitCommandFeedback(
-                message = "Mode Aman aktif & WiFi terputus — sambungkan Hotspot HP terlebih dahulu.",
-                isError = true,
-                showScanAction = true
-            )
+        if (!current.isModuleConnected && !current.isWebSocketConnected) {
+            notifyModuleNotConnected()
             return
         }
 
@@ -643,6 +663,13 @@ class WifiMotorViewModel(
         if ((nowMs - lastShakeAt) < SHAKE_COOLDOWN_MS) return
         lastToggleAtByGroup["shake"] = nowMs
 
+        if (!current.isModuleConnected && !current.isWebSocketConnected) {
+            notifyModuleNotConnected(
+                "Perangkat motor belum terhubung. Sambungkan terlebih dahulu untuk menjalankan perintah."
+            )
+            return
+        }
+
         if (current.ignitionOn) {
             if (current.warmUpTimer.isRunning) {
                 warmUpJob?.cancel()
@@ -688,7 +715,7 @@ class WifiMotorViewModel(
     fun saveStarterCalibration(crankMs: Int, pumpDelayMs: Int) {
         if (transientState.value.starterCalibrationState.isSaving) return
         if (!transientState.value.isModuleConnected) {
-            val msg = "Perangkat sedang terputus — sambungkan Hotspot HP terlebih dahulu."
+            val msg = "Perangkat motor belum terhubung. Sambungkan terlebih dahulu untuk menyimpan setelan."
             transientState.update {
                 it.copy(
                     starterCalibrationState = StarterCalibrationUiState(

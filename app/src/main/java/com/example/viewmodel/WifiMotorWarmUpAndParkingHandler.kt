@@ -16,6 +16,10 @@ import kotlinx.coroutines.launch
 internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
     val current = transientState.value
     if (current.warmUpTimer.isRunning || directStartInFlight) return
+    if (!current.isModuleConnected && !current.isWebSocketConnected) {
+        notifyModuleNotConnected()
+        return
+    }
 
     val safeMinutes = durationMinutes.coerceIn(1, 15)
     val totalSeconds = safeMinutes * 60
