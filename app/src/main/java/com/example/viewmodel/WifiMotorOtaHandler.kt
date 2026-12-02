@@ -94,6 +94,10 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
         )
         when (result) {
             is OtaUploadResult.Success -> {
+                hasSyncedHandshakeThisSession = false
+                forceHandshakeRefreshOnConnect = true
+                clearCachedHandshake()
+                repository.clearSelectedMotorHandshakeCache()
                 transientState.update {
                     it.copy(
                         isModuleConnected = false,

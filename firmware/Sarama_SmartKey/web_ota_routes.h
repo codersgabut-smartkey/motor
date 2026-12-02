@@ -107,6 +107,53 @@ void handleStarterCal() {
   server.send(200, F("application/json"), respBuf);
 }
 
+void handleDiag() {
+  if (!checkHttpAuthAllowed()) return;
+  lastConnectedActivityMs = millis();
+  char codeBuf[6];
+  formatStatusCode5Bit(codeBuf);
+  const int d0Raw = digitalRead(PIN_VIBRATION_SENSOR);
+  const int d2Raw = digitalRead(PIN_KONTAK_FISIK);
+  const int a0Raw = analogRead(PIN_STARTER_FISIK);
+  const unsigned int gpf16Val = (unsigned int)GPF16;
+  const unsigned int gp16cVal = (unsigned int)GPC16;
+  const unsigned int gp16eVal = (unsigned int)(GP16E & 0x01U);
+  const unsigned int gp16iVal = (unsigned int)(GP16I & 0x01U);
+
+  char respBuf[512];
+  snprintf_P(
+    respBuf,
+    sizeof(respBuf),
+    PSTR("{\"ok\":true,\"firmware\":\"" FIRMWARE_VERSION "\",\"uptimeMs\":%lu,\"status\":\"%s\",\"d0Raw\":%d,\"d2Raw\":%d,\"a0Raw\":%d,\"a0Base\":%d,\"modeAman\":%s,\"kontakOn\":%s,\"alarm\":%s,\"silent\":%s,\"vibOn\":%s,\"vibCanMonitor\":%s,\"vibArmed\":%s,\"vibInGrace\":%s,\"vibInQuiet\":%s,\"vibInCool\":%s,\"vibAudioBusy\":%s,\"vibRawActive\":%s,\"vibPulseCount\":%u,\"vibHighDurMs\":%lu,\"gpf16\":%u,\"gp16c\":%u,\"gp16e\":%u,\"gp16i\":%u}"),
+    millis(),
+    codeBuf,
+    d0Raw,
+    d2Raw,
+    a0Raw,
+    starterA0Baseline,
+    cfg.modeAman ? "true" : "false",
+    kontakOn ? "true" : "false",
+    alarmTriggered ? "true" : "false",
+    cfg.silentMode ? "true" : "false",
+    cfg.vibrationSensorOn ? "true" : "false",
+    vibDiagCanMonitor ? "true" : "false",
+    vibDiagArmed ? "true" : "false",
+    vibDiagInGrace ? "true" : "false",
+    vibDiagInQuiet ? "true" : "false",
+    vibDiagInCool ? "true" : "false",
+    vibDiagAudioBusy ? "true" : "false",
+    vibDiagRawActive ? "true" : "false",
+    (unsigned int)vibDiagPulseCount,
+    vibDiagHighDurMs,
+    gpf16Val,
+    gp16cVal,
+    gp16eVal,
+    gp16iVal
+  );
+  server.sendHeader(F("Connection"), F("close"));
+  server.send(200, F("application/json"), respBuf);
+}
+
 // --- Endpoint Update Firmware OTA ---
 void handleOtaInfo() {
   if (!checkHttpAuthAllowed()) return;
@@ -796,9 +843,10 @@ void setupWebRoutes() {
   registerRoute("vibon",          handleGetarOn);
   registerRoute("viboff",         handleGetarOff);
 
-  // Handshake kapabilitas
+  // Handshake kapabilitas & diagnostik live sensor (dilindungi Serial Lock)
   registerRoute("handshake",      handleHandshake);
   registerRoute("capabilities",   handleHandshake);
+  registerRoute("diag",           handleDiag);
 
   // Pairing 4 Tombol Remote RF lewat Browser HP / Aplikasi (dilindungi Serial Lock)
   registerRoute("rf",             handleRfPairPage);
@@ -847,6 +895,7 @@ void setupWebRoutes() {
         else if (server.method() == HTTP_GET) {
           if      (subCmd.length() == 0 || subCmd.equalsIgnoreCase("status"))                            { handleStatus(); return; }
           else if (subCmd.equalsIgnoreCase("handshake") || subCmd.equalsIgnoreCase("capabilities"))      { handleHandshake(); return; }
+          else if (subCmd.equalsIgnoreCase("diag"))                                                      { handleDiag(); return; }
           else if (subCmd.equalsIgnoreCase("s1on") || subCmd.equalsIgnoreCase("kontak hidup"))           { handleKontakOn(); return; }
           else if (subCmd.equalsIgnoreCase("s1off") || subCmd.equalsIgnoreCase("kontak mati") || subCmd.equalsIgnoreCase("motor mati")) { handleKontakOff(); return; }
           else if (subCmd.equalsIgnoreCase("s3on"))                                                      { handleStarterPress(); return; }

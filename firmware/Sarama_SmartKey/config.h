@@ -24,7 +24,7 @@ const uint32_t RF_CODE_STARTSTOP = 0;           // Tombol 4: Start / Stop Mesin 
 
 // --- Identitas Perangkat, Keamanan, Mode Setup AP & Port (Permanen) ---
 #define REQUIRE_SERIAL_LOCK      true
-#define FIRMWARE_VERSION         "5.5.2-sarama-ota"
+#define FIRMWARE_VERSION         "5.5.3-sarama-ota"
 const char*    DEVICE_NAME       = "Sarama_SmartKey";
 const char*    DEVICE_HOSTNAME   = "SaramaSmartKey";
 const char*    SETUP_AP_PREFIX   = "SmartKey_Setup_";

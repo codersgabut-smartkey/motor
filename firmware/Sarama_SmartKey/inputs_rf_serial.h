@@ -641,6 +641,8 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
 
   static bool vibArmingGraceDone = false;
   bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn;
+  vibDiagCanMonitor = canMonitorVibration;
+  vibDiagAudioBusy  = audioOrRelayBusy;
   if (!canMonitorVibration) {
     vibModeWasActive      = false;
     vibArmingGraceDone    = false;
@@ -652,6 +654,13 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
     vibPulseCountedInHigh = false;
     vibPulseCount         = 0;
     vibWindowStartMs      = 0;
+    vibDiagArmed          = false;
+    vibDiagInGrace        = false;
+    vibDiagInQuiet        = false;
+    vibDiagInCool         = false;
+    vibDiagRawActive      = (digitalRead(PIN_VIBRATION_SENSOR) == (VIBRATION_SENSOR_ACTIVE_LOW ? LOW : HIGH));
+    vibDiagPulseCount     = 0;
+    vibDiagHighDurMs      = 0;
   } else {
     if (!vibModeWasActive) {
       vibModeWasActive      = true;
@@ -759,6 +768,13 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
         }
       }
     }
+    vibDiagArmed      = vibArmed;
+    vibDiagInGrace    = inArmingGrace;
+    vibDiagInQuiet    = inAudioQuiet;
+    vibDiagInCool     = inAlarmCool;
+    vibDiagRawActive  = rawVibActive;
+    vibDiagPulseCount = vibPulseCount;
+    vibDiagHighDurMs  = (rawVibActive && vibHighStartMs != 0) ? elapsedSince(now, vibHighStartMs) : 0UL;
   }
 }
 

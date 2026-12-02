@@ -943,11 +943,17 @@ fun SerialScreen(
                                     .testTag("input_device_serial")
                             )
 
+                            val hasVerifiedHandshakeFw = handshake?.handshakeDetected == true &&
+                                handshake.rawJson.isNotBlank() &&
+                                handshake.firmwareVersion != "1.0" &&
+                                handshake.firmwareVersion != "2.2.2-dev"
                             val firmwareInfoValue = when {
-                                uiState.isModuleConnected && handshake?.handshakeDetected == true ->
+                                uiState.isModuleConnected && hasVerifiedHandshakeFw ->
                                     "v${handshake.firmwareVersion} (Terhubung)"
-                                handshake?.handshakeDetected == true && handshake.firmwareVersion != "1.0" ->
+                                hasVerifiedHandshakeFw ->
                                     "v${handshake.firmwareVersion} (Terakhir terhubung)"
+                                uiState.isModuleConnected && uiState.isSyncingHandshake ->
+                                    "Memeriksa versi perangkat..."
                                 uiState.isModuleConnected ->
                                     "Terhubung & Terverifikasi"
                                 else ->

@@ -102,6 +102,8 @@ class WifiMotorViewModel(
     @Volatile internal var warmUpEndElapsedMs: Long = 0L
     @Volatile private var lastBackgroundedAtElapsedMs = 0L
     @Volatile private var hasShownKeystoreRecoveryNotice = false
+    @Volatile internal var hasSyncedHandshakeThisSession = false
+    @Volatile internal var forceHandshakeRefreshOnConnect = false
 
     @Volatile private var suppressNextBackgroundLock = false
 
@@ -126,6 +128,12 @@ class WifiMotorViewModel(
     internal fun updateCachedHandshake(rawJson: String, parsed: EspHandshakeConfig?) {
         synchronized(handshakeCacheLock) {
             handshakeCache = HandshakeCacheEntry(rawJson, parsed)
+        }
+    }
+
+    internal fun clearCachedHandshake() {
+        synchronized(handshakeCacheLock) {
+            handshakeCache = null
         }
     }
 

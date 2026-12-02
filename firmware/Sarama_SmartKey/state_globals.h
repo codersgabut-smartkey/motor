@@ -198,6 +198,17 @@ unsigned long starterLastReleaseMs     = 0;
 unsigned long kontakTurnedOnAtMs       = 0;
 bool          smartKeyStarterActive    = false;
 
+// --- Diagnostik Live Sensor Getar D0 (GPIO16) ---
+bool          vibDiagCanMonitor        = false;
+bool          vibDiagArmed             = false;
+bool          vibDiagInGrace           = false;
+bool          vibDiagInQuiet           = false;
+bool          vibDiagInCool            = false;
+bool          vibDiagAudioBusy         = false;
+bool          vibDiagRawActive         = false;
+uint8_t       vibDiagPulseCount        = 0;
+unsigned long vibDiagHighDurMs         = 0;
+
 // --- Remote RF 433MHz (Pin D1 / GPIO5) ---
 unsigned long lastRfCode              = 0;
 unsigned long lastSeenRfCode          = 0;

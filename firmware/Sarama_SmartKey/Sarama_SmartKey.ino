@@ -112,7 +112,8 @@ void setup() {
   setupWebRoutes();
   startWifiServices();
 
-  // Aktifkan interrupt receiver RF 433MHz SETELAH WiFi & server siap agar stabil di D1 (GPIO5)
+  // Aktifkan interrupt receiver RF 433MHz & pastikan ulang mux D0 (GPIO16) SETELAH WiFi & server siap
+  pinMode(PIN_VIBRATION_SENSOR, INPUT_PULLDOWN_16);
   pinMode(PIN_RF_RECEIVER, INPUT);
   rfSwitch.setReceiveTolerance(RF_TOLERANCE_NORMAL);
   rfSwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RECEIVER));

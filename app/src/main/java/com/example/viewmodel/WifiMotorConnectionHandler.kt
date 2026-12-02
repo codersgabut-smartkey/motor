@@ -137,6 +137,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     )
                 }
             }
+            scheduleHandshakeRefreshIfNeeded()
         }
         is WsModuleEvent.Reconnecting -> {
             transientState.update { current ->
@@ -576,13 +577,11 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                         hadActiveConnection = true
                         consecutivePollFailures = 0
                         stopAutoReconnectLoop()
-                        if (udpRes.parsedHandshake == null && motor?.lastHandshakeJson.isNullOrBlank()) {
-                            viewModelScope.launch {
-                                delay(600L)
-                                if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
-                                    syncEspHandshake(silent = true)
-                                }
-                            }
+                        if (udpRes.parsedHandshake == null) {
+                            scheduleHandshakeRefreshIfNeeded()
+                        } else {
+                            hasSyncedHandshakeThisSession = true
+                            forceHandshakeRefreshOnConnect = false
                         }
                     }
                 }
@@ -603,13 +602,11 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                         hadActiveConnection = true
                         consecutivePollFailures = 0
                         stopAutoReconnectLoop()
-                        if (mdnsRes.parsedHandshake == null && motor?.lastHandshakeJson.isNullOrBlank()) {
-                            viewModelScope.launch {
-                                delay(600L)
-                                if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
-                                    syncEspHandshake(silent = true)
-                                }
-                            }
+                        if (mdnsRes.parsedHandshake == null) {
+                            scheduleHandshakeRefreshIfNeeded()
+                        } else {
+                            hasSyncedHandshakeThisSession = true
+                            forceHandshakeRefreshOnConnect = false
                         }
                     }
                 }
@@ -645,14 +642,26 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
             consecutivePollFailures = 0
             stopAutoReconnectLoop()
             ensureWebSocketConnected()
-            if (!sawHandshake && motor?.lastHandshakeJson.isNullOrBlank()) {
-                viewModelScope.launch {
-                    delay(600L)
-                    if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
-                        syncEspHandshake(silent = true)
-                    }
-                }
+            if (!sawHandshake) {
+                scheduleHandshakeRefreshIfNeeded()
+            } else {
+                hasSyncedHandshakeThisSession = true
+                forceHandshakeRefreshOnConnect = false
             }
+        }
+    }
+}
+
+internal fun WifiMotorViewModel.scheduleHandshakeRefreshIfNeeded(force: Boolean = false) {
+    viewModelScope.launch {
+        val motor = repository.getSelectedMotorOnce()
+        val cachedBlank = motor?.lastHandshakeJson.isNullOrBlank()
+        if (!force && !forceHandshakeRefreshOnConnect && hasSyncedHandshakeThisSession && !cachedBlank) {
+            return@launch
+        }
+        delay(500L)
+        if (activeCommandCount == 0 && transientState.value.isModuleConnected) {
+            syncEspHandshake(silent = true)
         }
     }
 }
@@ -674,6 +683,9 @@ internal fun WifiMotorViewModel.performSyncEspHandshake(silent: Boolean) {
 
         when (val result = repository.performEspHandshake()) {
             is EspHandshakeFetchResult.Detected -> {
+                hasSyncedHandshakeThisSession = true
+                forceHandshakeRefreshOnConnect = false
+                updateCachedHandshake(result.config.rawJson, result.config)
                 transientState.update {
                     it.copy(
                         isSyncingHandshake = false,

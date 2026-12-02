@@ -1055,6 +1055,16 @@ class WifiMotorRepository(
         }
     }
 
+    suspend fun clearSelectedMotorHandshakeCache() {
+        val current = getSelectedMotorOnce()
+        if (current != null && current.lastHandshakeJson.isNotEmpty()) {
+            val updated = current.copy(lastHandshakeJson = "")
+            dao.updateMotor(updated.withEncryptedSerial())
+            cachedSelectedMotor = updated
+            hasCachedSelectedMotor = true
+        }
+    }
+
     suspend fun executeDynamicSwitch(
         item: DynamicFeatureItem,
         targetState: Boolean

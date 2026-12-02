@@ -445,7 +445,9 @@ fun GuideAndAboutScreen(
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     OutlinedButton(
                                         onClick = {
-                                            val fw = uiState?.espHandshakeConfig?.firmwareVersion
+                                            val fw = uiState?.espHandshakeConfig
+                                                ?.takeIf { it.rawJson.isNotBlank() && it.firmwareVersion != "2.2.2-dev" }
+                                                ?.firmwareVersion
                                                 ?.takeIf { it.isNotBlank() } ?: "-"
                                             val motorCat = uiState?.selectedMotor?.category ?: "-"
                                             val connStatus = if (uiState?.isModuleConnected == true) "Terhubung" else "Terputus"

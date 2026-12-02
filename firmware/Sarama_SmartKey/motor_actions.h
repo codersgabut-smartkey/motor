@@ -265,6 +265,7 @@ void wakeFromPowerSaveSleep() {
   }
   saveConfig();
   startWifiServices();
+  pinMode(PIN_VIBRATION_SENSOR, INPUT_PULLDOWN_16);
   if (WiFi.status() != WL_CONNECTED) {
     // Cegah timer failsafe 10 detik mengunci ulang sebelum pengguna menyalakan Hotspot HP
     failSafeTriggered = true;
