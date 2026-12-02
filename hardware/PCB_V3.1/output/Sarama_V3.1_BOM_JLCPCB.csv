@@ -1,0 +1,36 @@
+Comment,Designator,Footprint,LCSC Part #,Qty,MPN / Spesifikasi,Keterangan
+PWR/IN,J1,WirePad_1x04_P3.81mm_D1.4mm,,1,"Pad solder kabel 4-pin (drill 1.4mm, pitch 3.81mm)","Kabel utama: 1=+12V AKI, 2=GND, 3=IGN (kunci kontak ON), 4=Kabel kuning starter"
+2A MINI,F1,Fuseholder_Blade_Mini_Keystone_3568,,1,Keystone 3568 + sekring mini blade 2A,Sekring mini blade 2A (proteksi rangkaian logika & koil relay)
+1N5822,D2,D_DO-201AD_P15.24mm_Horizontal,,1,1N5822 (atau SR560 5A/60V DO-201AD),Schottky 3A/40V (atau SR560 5A/60V): anti aki terbalik tanpa putus sekring
+P6KE18A,D1,D_DO-15_P10.16mm_Horizontal,,1,P6KE18A (TVS 600W 18V DO-15),TVS 600W 18V: redam lonjakan load-dump kiprok/starter (<25V)
+470uF/35V,C1,CP_Radial_D10.0mm_P5.00mm,C106703,1,"470uF 35V 105C low-ESR (D10 P5mm, tinggi <=16mm)",Elco bulk +12V: tahan tegangan drop saat starter (tinggi <=16mm agar lega di Box X3)
+100nF,"C2, C4, C5, C6",C_Disc_D5.0mm_W2.5mm_P5.00mm,,4,100nF 50V keramik/MLCC P5mm,
+K7805M-1000R3,U2,Converter_DCDC_RECOM_R-78E-0.5_THT,C5369649,1,MORNSUN K7805M-1000R3 (atau RECOM R-78E5.0-0.5),"Step-down 12V->5V 1A (input 7-36V), hemat daya & dingin"
+1N5819,D7,D_DO-41_SOD81_P10.16mm_Horizontal,C402218,1,1N5819 (Schottky 1A 40V DO-41),Anti arus balik 5V USB ke step-down saat flashing tanpa aki 12V
+220uF/16V,C3,CP_Radial_D6.3mm_P2.50mm,,1,220uF 16V 105C (D6.3 P2.5mm),Elco buffer +5V untuk WeMos saat aki drop
+1k,"R1, R7",R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,2,1k 1/4W (pasang berdiri P2.54mm),
+HIJAU PWR,D3,LED_D3.0mm,,1,LED 3mm hijau,Indikator catu daya +5V aktif
+WeMos D1 mini,U1,WEMOS_D1_mini_light,C718237,1,WeMos D1 mini (ESP8266) + 2x female header 1x8 2.54mm,MCU dipasang di soket female header 1x8 (port USB menghadap tepi bawah)
+4k7,R2,R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,1,4.7k 1/2W (pasang berdiri P2.54mm),Pembatas arus LED optocoupler kunci kontak
+1N4148,"D4, D6",D_DO-35_SOD27_P7.62mm_Horizontal,C116001,2,1N4148 DO-35,Proteksi tegangan balik LED optocoupler OK-IN
+PC817C (OK-IN),U4,DIP-4_W7.62mm,C3025068,1,PC817C DIP-4,Optocoupler sensor kunci kontak fisik
+10k,"R3, R4, R8",R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,3,10k 1/4W (pasang berdiri P2.54mm),Pull-down D2 (103A di V3.0)
+1N4007,D5,D_DO-41_SOD81_P10.16mm_Horizontal,C144970,1,1N4007 DO-41 (1000V),Blok +12V & lonjakan induktif 1000V dari tombol starter stang
+RF433,JP1,PinHeader_1x03_P2.54mm_Vertical,,1,Pin header 1x3 2.54mm,"JP1: 1=+5V, 2=GND, 3=DATA receiver RF 433MHz (RXB6/SRX882)"
+2k2,R5,R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,1,2.2k 1/4W (pasang berdiri P2.54mm),Level-shifter atas RF 5V->3V
+3k3,R6,R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,1,3.3k 1/4W (pasang berdiri P2.54mm),Level-shifter bawah RF 5V->3V
+HW-072,JP2,PinHeader_1x03_P2.54mm_Vertical,,1,Pin header 1x3 2.54mm,"JP2: 1=3V3, 2=GND, 3=DO sensor getar HW-072 -> D0 (GPIO16)"
+ULN2003A,U3,DIP-16_W7.62mm,C18723564,1,ULN2003AN DIP-16 (+ soket IC 16 pin),"IC2: driver 6 relay (IN1+IN6=Starter+Rem, IN2=Kontak, IN3=Beep, IN4=Jok, IN5=Standar)"
+PC817C (OK-BEEP),U5,DIP-4_W7.62mm,C3025068,1,PC817C DIP-4,Optocoupler inverter D4 Active-LOW -> ULN IN3
+47k,R9,R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,1,47k 1/4W (pasang berdiri P2.54mm),RC tunda boot-safe GPIO0 (V_D3=2.72V saat t=0)
+4.7uF/16V,C7,CP_Radial_D6.3mm_P2.50mm,,1,4.7uF 16V-50V elco radial (D5-6.3 P2.5mm),Kapasitor tunda boot-blanking relay JOK (~220ms)
+1M,R10,R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,1,1M 1/4W (pasang berdiri P2.54mm),Bleeder kapasitor tunda JOK
+470R,R11,R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,,1,470 ohm 1/4W (pasang berdiri P2.54mm),Pembatas arus kolektor BC547B
+BC547B,Q1,TO-92_Inline_Wide,C713613,1,"BC547B TO-92 (pin 1=C, 2=B, 3=E)",Buffer emitter-follower THT penggerak ULN2003A IN4
+CMA51H-S-DC12V-C,"K1, K2, K3, K4, K5, K6",RELAY-TH_CMA51H-S-DCXX-C,C125689,6,HKE CMA51H-S-DC12V-C,"Relay 12V SPDT 15A (KONTAK, STARTER, REM, STANDAR, JOK, BEEP)"
+KONTAK,J2,WirePad_1x03_P5.00mm_D1.6mm,,1,"Pad solder kabel 3-pin (drill 1.6mm, pitch 5.00mm)","Pad kabel relay KONTAK: 1=NO, 2=COM, 3=NC (langsung solder kabel body 16-18AWG)"
+STARTER,J3,WirePad_1x03_P5.00mm_D1.6mm,,1,"Pad solder kabel 3-pin (drill 1.6mm, pitch 5.00mm)","Pad kabel relay STARTER: 1=NO, 2=COM, 3=NC (langsung solder kabel body 16-18AWG)"
+REM,J4,WirePad_1x03_P5.00mm_D1.6mm,,1,"Pad solder kabel 3-pin (drill 1.6mm, pitch 5.00mm)","Pad kabel relay REM: 1=NO, 2=COM, 3=NC (langsung solder kabel body 16-18AWG)"
+STANDAR,J5,WirePad_1x03_P5.00mm_D1.6mm,,1,"Pad solder kabel 3-pin (drill 1.6mm, pitch 5.00mm)","Pad kabel relay STANDAR: 1=NO, 2=COM, 3=NC (langsung solder kabel body 16-18AWG)"
+JOK,J6,WirePad_1x03_P5.00mm_D1.6mm,,1,"Pad solder kabel 3-pin (drill 1.6mm, pitch 5.00mm)","Pad kabel relay JOK: 1=NO, 2=COM, 3=NC (langsung solder kabel body 16-18AWG)"
+BEEP,J7,WirePad_1x03_P5.00mm_D1.6mm,,1,"Pad solder kabel 3-pin (drill 1.6mm, pitch 5.00mm)","Pad kabel relay BEEP: 1=NO, 2=COM, 3=NC (langsung solder kabel body 16-18AWG)"

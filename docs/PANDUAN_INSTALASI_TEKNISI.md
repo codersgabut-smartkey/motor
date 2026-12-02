@@ -45,11 +45,12 @@ Seluruh pin permanen di bawah ini terdefinisi pada [`firmware/Sarama_SmartKey/co
 ### C. Pemasangan & Penyetelan Sensor Getar HW-072 (`D0`)
 1. Pasang modul **HW-072** (SW-420 + LM393) pada bagian rangka/bodi yang kaku (bukan di atas buzzer/sirine langsung dan bukan di bagian plastik yang mudah bergetar terkena angin).
 2. Hubungkan `VCC` → 3.3V (disarankan agar level logika aman untuk GPIO16), `GND` → GND, dan `DO` → `D0` (GPIO16).
-3. **Penyetelan Trimpot Biru HW-072:**
-   - Dalam kondisi motor diam sempurna, putar trimpot biru hingga **LED indikator `DO` tepat padam**.
-   - Ketuk bodi/stang motor dengan tenaga sedang — pastikan LED `DO` berkedip menyala.
-   - Uji dengan mengetuk pelan / tiupan angin — pastikan tidak mudah menyala.
-   - *Proteksi firmware:* Jika trimpot terlalu sensitif hingga pin `D0` tertahan `HIGH` terus-menerus, firmware menahan alarm (tidak bunyi nonstop) dan mencetak peringatan di Serial Monitor (`[VIBRATION] Peringatan: Pin D0 tertahan aktif!`).
+3. **Penyetelan Trimpot Biru HW-072 (`SW-420` + `LM393`):**
+   - *Catatan polaritas LED HW-072:* LED indikator kedua (`开关` / `DO`) bersifat **Active-LOW** terhadap pin `DO` (menyala saat `DO = LOW / 0 V` diam, dan **berkedip padam** saat `DO = HIGH / 3,3 V` bergetar).
+   - Dalam kondisi motor diam sempurna, putar trimpot biru ke arah **`+`** hingga **kedua LED menyala stabil** (verifikasi di `http://<IP>/<SERIAL>diag` atau Serial `status`: `"d0Raw": 0` & `"vibArmed": true`).
+   - Ketuk bodi/stang motor dengan tenaga sedang — pastikan LED kedua (`开关`) **berkedip padam** sesaat dan sirine 10 detik langsung menyala.
+   - Atur kepekaan: putar sedikit ke **`-`** jika kurang peka *(berhenti sebelum LED kedua padam saat diam)*, atau ke **`+`** jika terlalu peka terhadap angin/getaran halus.
+   - *Proteksi firmware:* Jika trimpot diputar terlalu jauh ke `-` hingga pin `D0` tertahan `HIGH` terus-menerus (LED kedua padam terus saat diam), firmware menahan alarm (tidak bunyi nonstop) dan mencetak peringatan di Serial Monitor (`[VIBRATION] Peringatan: Pin D0 tertahan aktif!`).
 
 ### D. Lokasi Penempatan Box Modul
 - Tempatkan boks modul di area yang **kering/terlindung dari semprotan air cucian motor** (gunakan seal karet atau silicon sealant di celah masuk kabel).

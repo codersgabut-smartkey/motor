@@ -74,7 +74,7 @@ Centang setiap poin di bawah ini untuk setiap modul yang selesai dirakit:
 - [ ] **5. Uji Mode Normal vs Mode Aman (D2):**
   - Mode Normal: beri sinyal HIGH ke `D2` → `D6` ON dan `D7` tetap OFF.
   - Mode Aman: beri sinyal HIGH ke `D2` → `D6` tetap OFF, sirine berbunyi 10 detik, dan notifikasi alarm muncul di HP QC.
-- [ ] **6. Uji Sensor Getar HW-072 (D0):** Masuk Mode Aman, tunggu 3 detik, ketuk sensor HW-072 → pastikan sirine 10 detik menyala & LED `DO` padam kembali saat diam.
+- [ ] **6. Uji Sensor Getar HW-072 (D0):** Masuk Mode Aman, tunggu 4 detik (pastikan saat diam kedua LED HW-072 menyala stabil & `/diag` menunjukkan `"d0Raw":0, "vibArmed":true`), ketuk sensor HW-072 → pastikan LED kedua (`开关`) berkedip padam & sirine 10 detik menyala.
 - [ ] **7. Uji Pairing Remote RF 4 Tombol *(jika paket dengan remote)*:** Daftarkan Tombol 1–4 lewat aplikasi → uji LOCK, UNLOCK, FINDER, tahan Tombol 4 (Start/Stop), tahan Tombol 1 (masuk Mode Hemat / WiFi OFF), dan tahan Tombol 2 (bangunkan WiFi).
 - [ ] **8. Uji 3x Klik Starter Stang (A0):** Di Mode Aman dengan HP QC dekat, tekan tombol A0 3x cepat → kontak ON (2x beep); 3x cepat lagi → kontak OFF & Mode Aman (1x panjang).
 - [ ] **9. Reset WiFi Sebelum Kemas:** Pastikan Mode Normal & Kontak OFF → jalankan **Reset WiFi** (Tombol 4 RF: 3x cepat + tahan ke-4 hingga **4x beep pendek**) agar Hotspot HP QC terhapus dan unit kembali bersih ke Mode Setup AP `SmartKey_Setup_XXXX`.
