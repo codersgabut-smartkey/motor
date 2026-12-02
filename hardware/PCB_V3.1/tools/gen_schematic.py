@@ -180,16 +180,16 @@ def main():
         label(net, sx, sy + STUB, 270)
 
     # section notes (placed cleanly inside A3 margins without overlapping labels)
-    text("1. CATU DAYA 12V -> PROTEKSI OTOMOTIF -> STEP-DOWN 5V", 22.86, 30.48, 2.0)
-    text("2. MCU WEMOS D1 MINI", 22.86, 104.14, 2.0)
-    text("3. INPUT: OK-IN (D2), STARTER (A0), RF433 (D1), HW-072 (D0)", 88.9, 88.9, 1.9)
-    text("4. DRIVER: ULN2003A, OK-BEEP (D4), JOK BOOT-SAFE (D3)", 165.1, 83.82, 1.9)
+    text("1. CATU DAYA 12V -> PROTEKSI OTOMOTIF SMD -> MP1584 FIXED 5V", 22.86, 30.48, 2.0)
+    text("2. MCU WEMOS D1 MINI + TOMBOL RESET", 22.86, 104.14, 2.0)
+    text("3. INPUT SMD: OK-IN (D2), STARTER (A0), RF433 (D1), HW-072 (D0)", 88.9, 88.9, 1.9)
+    text("4. DRIVER SMD: ULN2003ADR, OK-BEEP (D4), JOK BOOT-SAFE (D3)", 165.1, 83.82, 1.9)
     text("5. RELAY HKE CMA51H-S-DC12V-C  |  Pad Kabel 1.6mm: 1=NO  2=COM  3=NC", 254.0, 27.94, 2.0)
-    text("Pinout HKE CMA51H: 1,2=Koil 12V | 3=COM | 4=NO | 5=NC (Box Hitam X3: 90x65 mm)", 254.0, 33.02, 1.5)
+    text("Pinout HKE CMA51H: 1,2=Koil 12V | 3=COM | 4=NO | 5=NC (Box Hitam X3 SMD: 90x65 mm)", 254.0, 33.02, 1.5)
 
     title = (f'  (title_block\n    (title "{SCH_TITLE} {REVISION}")\n    (date "2026-12-02")\n'
              f'    (rev "{REVISION}")\n    (company "codersgabut / Bikora")\n'
-             f'    (comment 1 "Box Hitam X3 (90x65mm) | 100% THT | Wemos D1 mini + ULN2003A + 6x HKE CMA51H")\n'
+             f'    (comment 1 "Box Hitam X3 (90x65mm) | SMD + MP1584 Fixed 5V + RESET + 6x HKE CMA51H")\n'
              f'    (comment 2 "Firmware: Sarama_SmartKey v5.5.3-sarama-ota (config.h tanpa perubahan)")\n  )\n')
     out = [f'(kicad_sch (version 20230121) (generator eeschema)\n  (uuid {root_uuid})\n  (paper "A3")\n',
            title, "  (lib_symbols\n"]

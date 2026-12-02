@@ -2,8 +2,8 @@
 
 Tahap 1 (`--place`):
   - Membuat .kicad_pro (dengan netclass & aturan desain JLCPCB 2-layer)
-  - Menempatkan semua 63 komponen 100% THT + outline 100x96 mm bersudut tumpul
-  - Mengecek tumpang-tindih courtyard semua komponen
+  - Menempatkan semua 48 komponen (SMD 0805/SOIC + MP1584 5V + 6x relay THT) pada outline 90x65 mm ber-notch sudut Box X3
+  - Mengecek tumpang-tindih courtyard & tabrakan tepi/notch semua komponen
   - Membuat zona keepout antena WiFi WeMos D1 Mini (F.Cu & B.Cu)
   - Menarik jalur arus besar relay (NO, COM, NC) 2.4 mm ganda (F.Cu + B.Cu) & dikunci
   - Menambahkan label silkscreen teknisi untuk setiap terminal & header
@@ -324,7 +324,7 @@ def build_placed_board():
     tb.SetRevision(REVISION)
     tb.SetCompany("codersgabut / Bikora")
     tb.SetDate("2026-12-02")
-    tb.SetComment(0, "Box Hitam X3 (90x65mm) | 100% THT | Wemos D1 mini + ULN2003A + 6x HKE CMA51H-S-DC12V-C")
+    tb.SetComment(0, "Box Hitam X3 (90x65mm) | SMD 0805/SOIC + MP1584 Fixed 5V + RESET + 6x HKE CMA51H")
     tb.SetComment(1, "Firmware: Sarama_SmartKey v5.5.3-sarama-ota (config.h tanpa ubahan)")
 
     ds = board.GetDesignSettings()
@@ -368,22 +368,43 @@ def build_placed_board():
         fp.SetPosition(pt(x, y))
         fp.SetOrientationDegrees(rot)
         fp.Value().SetVisible(False)
-        fp.Reference().SetTextSize(pcbnew.VECTOR2I(mm(0.85), mm(0.85)))
+        fp.Reference().SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
         fp.Reference().SetTextThickness(mm(0.15))
-        if ref in ("F1", "JP1", "JP2", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "U1"):
+        if ref in ("JP1", "JP2", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "U1", "U2", "SW1"):
             fp.Reference().SetVisible(False)
         elif ref.startswith("K"):
             fp.Reference().SetPosition(pt(x, y))
         elif ref == "C1":
-            fp.Reference().SetPosition(pt(x + 2.5, y - 6.0))
+            fp.Reference().SetPosition(pt(x, y - 3.2))
         elif ref == "D1":
-            fp.Reference().SetPosition(pt(x + 5.0, y - 2.3))
-        elif ref == "D3":
-            fp.Reference().SetPosition(pt(x + 1.3, y + 3.0))
-        elif ref == "D5":
-            fp.Reference().SetPosition(pt(x + 1.8, y - 10.5))
+            fp.Reference().SetPosition(pt(x - 5.0, y))
+        elif ref == "D2":
+            fp.Reference().SetPosition(pt(x - 5.0, y))
+        elif ref == "C2":
+            fp.Reference().SetPosition(pt(x + 0.3, y - 2.8))
+            fp.Reference().SetTextAngleDegrees(0)
         elif ref == "C3":
-            fp.Reference().SetPosition(pt(x + 1.2, y - 4.2))
+            fp.Reference().SetPosition(pt(x, y + 2.0))
+        elif ref == "C4":
+            fp.Reference().SetPosition(pt(x + 1.9, y))
+        elif ref == "C5":
+            fp.Reference().SetPosition(pt(x + 1.9, y))
+        elif ref == "C6":
+            fp.Reference().SetPosition(pt(x, y + 1.75))
+        elif ref == "Q1":
+            fp.Reference().SetPosition(pt(x, y - 2.5))
+        elif ref == "F1":
+            fp.Reference().SetPosition(pt(x, y - 2.4))
+        elif ref == "D3":
+            fp.Reference().SetPosition(pt(x - 2.3, y))
+        elif ref == "R1":
+            fp.Reference().SetPosition(pt(x - 2.3, y))
+        elif ref == "D5":
+            fp.Reference().SetPosition(pt(x + 2.6, y))
+        elif ref == "U3":
+            fp.Reference().SetPosition(pt(x, y))
+        elif ref in ("U4", "U5"):
+            fp.Reference().SetPosition(pt(x, y))
         if ref in sch_uuids:
             fp.SetPath(pcbnew.KIID_PATH("/" + sch_uuids[ref]))
 
@@ -415,42 +436,55 @@ def build_placed_board():
             for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
                 add_track(board, x1, y1, x2, y2, 2.4, layer, nets[netname], locked=True)
 
-    # Silkscreen helper labels for technicians (Box X3 90x65 mm)
+    # Pre-bridge each 2-hole pair on U2 (MP1584 Fixed 5V: IN+, IN-, OUT+, OUT-) with 1.0mm F.Cu+B.Cu bars
+    u2_groups = {}
+    for pad in fps["U2"].Pads():
+        u2_groups.setdefault(pad.GetNumber(), []).append(pad)
+    for pnum, pads in u2_groups.items():
+        if len(pads) == 2:
+            p1, p2 = pads[0].GetPosition(), pads[1].GetPosition()
+            x1, y1 = pcbnew.ToMM(p1.x), pcbnew.ToMM(p1.y)
+            x2, y2 = pcbnew.ToMM(p2.x), pcbnew.ToMM(p2.y)
+            net = pads[0].GetNet()
+            for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+                add_track(board, x1, y1, x2, y2, 1.0, layer, net, locked=True)
+
+    # Silkscreen helper labels for technicians (Box X3 SMD 90x65 mm)
     for i, lbl in enumerate(["+12V", "GND", "IGN", "STR"]):
         add_silk(board, lbl, 0.9, 10.0 + i * 3.81, size=0.8, thick=0.15, rot=90)
-    add_silk(board, "F1 2A", 16.5, 0.85, size=0.85, thick=0.15)
 
     # Relay wire-pad labels top & bottom: NO/C/NC on outer edge, channel name inside
     for name, kref, jref, row, col in RELAYS:
         x = RELAY_X[col]
         if row == "top":
-            add_silk(board, name, x, 5.75, size=0.85, thick=0.15)
+            add_silk(board, name, x, 5.45, size=0.8, thick=0.15)
             add_silk(board, "NC", x - 5.0, 0.85, size=0.8, thick=0.15)
             add_silk(board, "C", x, 0.85, size=0.8, thick=0.15)
             add_silk(board, "NO", x + 5.0, 0.85, size=0.8, thick=0.15)
         else:
-            add_silk(board, name, x, BOARD_H - 5.75, size=0.85, thick=0.15)
+            add_silk(board, name, x, BOARD_H - 5.45, size=0.8, thick=0.15)
             add_silk(board, "NO", x - 5.0, BOARD_H - 0.85, size=0.8, thick=0.15)
             add_silk(board, "C", x, BOARD_H - 0.85, size=0.8, thick=0.15)
             add_silk(board, "NC", x + 5.0, BOARD_H - 0.85, size=0.8, thick=0.15)
 
-    # Header RF433 (tepi kanan) & Header HW-072 (tepi kiri, dekat D0 & 3V3)
+    # Header RF433 (tepi kanan), Header HW-072 & Tombol RESET (tepi kiri)
     add_silk(board, "RF433", 86.5, 9.6, size=0.8, thick=0.15)
     add_silk(board, "5V", 84.0, 12.5, size=0.8, thick=0.15)
     add_silk(board, "G", 84.3, 15.04, size=0.8, thick=0.15)
     add_silk(board, "D", 84.3, 17.58, size=0.8, thick=0.15)
 
-    add_silk(board, "HW072", 3.5, 42.6, size=0.8, thick=0.15)
-    add_silk(board, "3V", 6.4, 45.5, size=0.8, thick=0.15)
-    add_silk(board, "G", 6.1, 48.04, size=0.8, thick=0.15)
-    add_silk(board, "D0", 6.4, 50.58, size=0.8, thick=0.15)
-    add_silk(board, "PWR", 86.8, 49.5, size=0.8, thick=0.15)
+    add_silk(board, "HW072", 3.5, 39.8, size=0.8, thick=0.15)
+    add_silk(board, "3V", 6.4, 42.5, size=0.8, thick=0.15)
+    add_silk(board, "G", 6.1, 45.04, size=0.8, thick=0.15)
+    add_silk(board, "D0", 6.4, 47.58, size=0.8, thick=0.15)
+    add_silk(board, "RST", 6.2, 54.0, size=0.8, thick=0.15)
+    add_silk(board, "PWR", 86.0, 52.2, size=0.8, thick=0.15)
 
     add_silk(board, "ANTENNA NO COPPER", 21.9, 32.8, size=0.85, thick=0.15)
     add_silk(board, "USB", 21.9, 62.6, size=0.85, thick=0.15)
-    add_silk(board, "SARAMA V3.1 X3", 21.9, 46.5, size=1.2, thick=0.2)
-    add_silk(board, "BIKORA SMART KEY", 21.9, 49.0, size=0.85, thick=0.15)
-    add_silk(board, "SARAMA V3.1 BOX-X3", 21.9, 52.0, size=1.0, thick=0.18, layer=pcbnew.B_SilkS)
+    add_silk(board, "SARAMA V3.1 SMD", 21.9, 46.5, size=1.15, thick=0.2)
+    add_silk(board, "BOX-X3 | MP1584 5V", 21.9, 49.0, size=0.8, thick=0.15)
+    add_silk(board, "SARAMA V3.1 X3 SMD", 21.9, 52.0, size=1.0, thick=0.18, layer=pcbnew.B_SilkS)
     add_silk(board, "90x65mm | HKE CMA51H", 21.9, 54.5, size=0.85, thick=0.15, layer=pcbnew.B_SilkS)
 
     overlaps = check_overlaps(board)
@@ -485,7 +519,11 @@ def import_ses_direct(board, ses_path):
     net_out = next(x for x in routes if isinstance(x, list) and x[0] == "network_out")
 
     layer_map = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
-    locked_nets = {tr.GetNetname() for tr in board.GetTracks() if tr.IsLocked()}
+    locked_nets = {
+        tr.GetNetname()
+        for tr in board.GetTracks()
+        if tr.IsLocked() and tr.GetNetname().endswith(("_NO", "_COM", "_NC"))
+    }
 
     ntracks = 0
     nvias = 0

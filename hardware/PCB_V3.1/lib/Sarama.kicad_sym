@@ -163,4 +163,20 @@
       )
     )
   )
+
+  (symbol "MP1584_Module"
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "U" (id 0) (at 0 7.62 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "MP1584_Fixed_5V" (id 1) (at 0 -7.62 0) (effects (font (size 1.27 1.27))))
+    (property "Footprint" "Sarama:MP1584_Fixed5V_22x17mm" (id 2) (at 0 -10.16 0) (effects (font (size 1.27 1.27)) hide))
+    (property "Datasheet" "" (id 3) (at 0 -12.70 0) (effects (font (size 1.27 1.27)) hide))
+    (symbol "MP1584_Module_0_1"
+      (rectangle (start -5.08 5.08) (end 5.08 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
+      (pin power_in line (at -7.62 2.54 0) (length 2.54) (name "IN+" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
+      (pin power_in line (at -7.62 -2.54 0) (length 2.54) (name "IN-" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
+      (pin power_out line (at 7.62 2.54 180) (length 2.54) (name "OUT+" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
+      (pin power_in line (at 7.62 -2.54 180) (length 2.54) (name "OUT-" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27)))))
+    )
+  )
 )
