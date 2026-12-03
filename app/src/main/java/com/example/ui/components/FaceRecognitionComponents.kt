@@ -946,8 +946,8 @@ fun FaceMotorControlDialog(
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         color = when (scanState) {
-                            FaceScanUiState.MATCHED -> Color(0xFF10B981)
-                            FaceScanUiState.MISMATCH, FaceScanUiState.ERROR -> MaterialTheme.colorScheme.error
+                            FaceScanUiState.RECOGNIZED -> Color(0xFF10B981)
+                            FaceScanUiState.UNRECOGNIZED, FaceScanUiState.CAMERA_UNAVAILABLE -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         modifier = Modifier
