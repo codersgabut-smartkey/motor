@@ -16659,13 +16659,13 @@
 			)
 		)
 	)
-	(gr_text "SARAMA V3.1 X1 ECO"
-		(at 19.8 30.7 90)
+	(gr_text "SARAMA SMARTKEY\nBIKORA V2.1 - 2026"
+		(at 20.4 30.7 90)
 		(layer "B.SilkS")
 		(uuid "639aa6cd-3a8d-477c-933c-35265afc07fa")
 		(effects
 			(font
-				(size 0.85 0.85)
+				(size 0.8 0.8)
 				(thickness 0.15)
 			)
 			(justify mirror)

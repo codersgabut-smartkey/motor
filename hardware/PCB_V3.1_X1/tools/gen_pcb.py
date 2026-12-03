@@ -514,7 +514,7 @@ def build_placed_board():
     add_silk(board, "+", 1.15, 16.82, size=0.65, thick=0.14)
     add_silk(board, "VIB", 10.2, 41.2, size=0.75, thick=0.14)
     add_silk(board, "ANT", 19.8, 30.7, size=0.9, thick=0.16, rot=90)
-    add_silk(board, "SARAMA V3.1 X1 ECO", 19.8, 30.7, size=0.85, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
+    add_silk(board, "SARAMA SMARTKEY\nBIKORA V2.1 - 2026", 20.4, 30.7, size=0.80, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
 
     overlaps = check_overlaps(board)
     board.Save(PCB_PATH)
