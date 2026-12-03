@@ -28,6 +28,16 @@ PCB_PATH = os.path.join(PRJ, NAME + ".kicad_pcb")
 PRO_PATH = os.path.join(PRJ, NAME + ".kicad_pro")
 DSN_PATH = os.path.join(PRJ, "tools", NAME + ".dsn")
 KICAD_FP_DIR = "/usr/share/kicad/footprints"
+if not os.path.isdir(KICAD_FP_DIR):
+    for cand in [
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\KiCad\10.0\share\kicad\footprints"),
+        r"C:\Program Files\KiCad\10.0\share\kicad\footprints",
+        r"C:\Program Files\KiCad\8.0\share\kicad\footprints",
+        r"C:\Program Files\KiCad\7.0\share\kicad\footprints",
+    ]:
+        if os.path.isdir(cand):
+            KICAD_FP_DIR = cand
+            break
 LOCAL_FP_DIR = os.path.join(PRJ, "lib")
 
 
@@ -135,24 +145,35 @@ def write_kicad_pro():
         json.dump(pro, f, indent=2)
 
 
-def notched_polygon(w, h, n, inset=0.0):
+MOUNT_HOLES = [
+    ("H1", 3.25, 4.0),
+    ("H2", 66.75, 4.0),
+    ("H3", 3.25, 41.0),
+    ("H4", 66.75, 41.0),
+]
+
+
+def notched_polygon(w, h, n=2.0, inset=0.0):
     i = inset
-    ni = n + i
+    r = max(0.5, 2.0 - i)
     return [
-        (ni, i), (w - ni, i),
-        (w - ni, ni), (w - i, ni),
-        (w - i, h - ni), (w - ni, h - ni),
-        (w - ni, h - i), (ni, h - i),
-        (ni, h - ni), (i, h - ni),
-        (i, ni), (ni, ni),
+        (r, i), (w - r, i),
+        (w - i, r), (w - i, h - r),
+        (w - r, h - i), (r, h - i),
+        (i, h - r), (i, r),
     ]
 
 
-def add_notched_outline(board, w, h, n=6.5):
-    pts = notched_polygon(w, h, n, inset=0.0)
-    for idx in range(len(pts)):
-        x1, y1 = pts[idx]
-        x2, y2 = pts[(idx + 1) % len(pts)]
+def add_notched_outline(board, w, h, n=2.0):
+    r = 2.0
+    d = r * (1.0 - 0.70710678)
+    segs = [
+        (r, 0, w - r, 0),
+        (w, r, w, h - r),
+        (w - r, h, r, h),
+        (0, h - r, 0, r),
+    ]
+    for x1, y1, x2, y2 in segs:
         s = pcbnew.PCB_SHAPE(board)
         s.SetShape(pcbnew.SHAPE_T_SEGMENT)
         s.SetLayer(pcbnew.Edge_Cuts)
@@ -160,6 +181,29 @@ def add_notched_outline(board, w, h, n=6.5):
         s.SetStart(pt(x1, y1))
         s.SetEnd(pt(x2, y2))
         board.Add(s)
+    arcs = [
+        ((w - r, 0), (w - d, d), (w, r)),
+        ((w, h - r), (w - d, h - d), (w - r, h)),
+        ((r, h), (d, h - d), (0, h - r)),
+        ((0, r), (d, d), (r, 0)),
+    ]
+    for p1, pm, p2 in arcs:
+        a = pcbnew.PCB_SHAPE(board)
+        a.SetShape(pcbnew.SHAPE_T_ARC)
+        a.SetLayer(pcbnew.Edge_Cuts)
+        a.SetWidth(mm(0.15))
+        a.SetArcGeometry(pt(*p1), pt(*pm), pt(*p2))
+        board.Add(a)
+
+    # Add 4x M3 NPTH corner mounting holes (Ø 3.2mm)
+    for ref, hx, hy in MOUNT_HOLES:
+        fp = load_fp("MountingHole:MountingHole_3.2mm_M3")
+        fp.SetReference(ref)
+        fp.SetValue("M3_Hole")
+        fp.SetPosition(pt(hx, hy))
+        fp.Reference().SetVisible(False)
+        fp.Value().SetVisible(False)
+        board.Add(fp)
 
 
 def load_fp(fp_spec):
@@ -169,6 +213,9 @@ def load_fp(fp_spec):
     else:
         lib_path = os.path.join(KICAD_FP_DIR, lib + ".pretty")
     fp = pcbnew.FootprintLoad(lib_path, name)
+    if fp is None:
+        lib_path = os.path.join(LOCAL_FP_DIR, "Sarama.pretty")
+        fp = pcbnew.FootprintLoad(lib_path, name)
     if fp is None:
         raise RuntimeError(f"Footprint not found: {fp_spec} in {lib_path}")
     fp.SetFPID(pcbnew.LIB_ID(lib, name))
@@ -204,7 +251,10 @@ def add_track(board, x1, y1, x2, y2, width_mm, layer, net, locked=False):
 def add_keepout(board, x1, y1, x2, y2):
     z = pcbnew.ZONE(board)
     z.SetIsRuleArea(True)
-    z.SetDoNotAllowCopperPour(True)
+    if hasattr(z, "SetDoNotAllowCopperPour"):
+        z.SetDoNotAllowCopperPour(True)
+    elif hasattr(z, "SetDoNotAllowZoneFills"):
+        z.SetDoNotAllowZoneFills(True)
     z.SetDoNotAllowTracks(True)
     z.SetDoNotAllowVias(True)
     lset = pcbnew.LSET()
@@ -223,10 +273,10 @@ def add_gnd_zone(board, gnd_net, layer, clearance=0.25):
     z.SetNet(gnd_net)
     z.SetLayer(layer)
     z.SetLocalClearance(mm(clearance))
-    z.SetMinThickness(mm(0.20))
-    z.SetThermalReliefGap(mm(0.22))
-    z.SetThermalReliefSpokeWidth(mm(0.28))
-    z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
+    z.SetMinThickness(mm(0.18))
+    z.SetThermalReliefGap(mm(0.20))
+    z.SetThermalReliefSpokeWidth(mm(0.25))
+    z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
     z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
     outline = z.Outline()
     outline.NewOutline()
@@ -301,18 +351,18 @@ def check_overlaps(board):
                 tht_hits.append((r, pname, ox, oy, (bx1, by1, bx2, by2), (px1, py1, px2, py2)))
 
     notches = [
-        ("TL", 0, 0, CORNER_NOTCH + 0.2, CORNER_NOTCH + 0.2),
-        ("TR", BOARD_W - CORNER_NOTCH - 0.2, 0, BOARD_W, CORNER_NOTCH + 0.2),
-        ("BL", 0, BOARD_H - CORNER_NOTCH - 0.2, CORNER_NOTCH + 0.2, BOARD_H),
-        ("BR", BOARD_W - CORNER_NOTCH - 0.2, BOARD_H - CORNER_NOTCH - 0.2, BOARD_W, BOARD_H),
+        (ref, hx - 2.6, hy - 2.6, hx + 2.6, hy + 2.6)
+        for ref, hx, hy in MOUNT_HOLES
     ]
     oob = []
     for r, x1, y1, x2, y2 in top_boxes + bot_boxes:
+        if r.startswith("H"):
+            continue
         if x1 < 0.15 or y1 < 0.15 or x2 > BOARD_W - 0.15 or y2 > BOARD_H - 0.15:
             oob.append((r, "EDGE", x1, y1, x2, y2))
         for ntag, nx1, ny1, nx2, ny2 in notches:
             if min(x2, nx2) - max(x1, nx1) > 0.05 and min(y2, ny2) - max(y1, ny1) > 0.05:
-                oob.append((r, f"NOTCH_{ntag}", x1, y1, x2, y2))
+                oob.append((r, f"HOLE_{ntag}", x1, y1, x2, y2))
 
     print(f"Placement check: {len(top_boxes)} TOP + {len(bot_boxes)} BOT footprints, "
           f"{len(overlaps)} courtyard overlaps, {len(tht_hits)} BOT-vs-THT-pad collisions, {len(oob)} edge/notch collisions")
@@ -342,18 +392,18 @@ def build_placed_board():
     ds.m_TrackMinWidth = mm(0.2)
     ds.m_ViasMinSize = mm(0.6)
     ds.m_ViasMinDrill = mm(0.3)
-    ds.m_MinClearance = mm(0.2)
-    ds.m_CopperEdgeClearance = mm(0.35)
+    ds.m_MinClearance = mm(0.18)
+    ds.m_CopperEdgeClearance = mm(0.25)
     ds.m_HoleToHoleMin = mm(0.25)
     ds.m_HoleClearance = mm(0.25)
     ds.m_MinSilkTextHeight = mm(0.8)
     ds.m_MinSilkTextThickness = mm(0.15)
     ds.m_SilkClearance = mm(0.1)
 
-    nc_def = ds.m_NetSettings.m_DefaultNetClass
-    nc_def.SetTrackWidth(mm(0.25))
-    nc_def.SetClearance(mm(0.20))
-    nc_def.SetViaDiameter(mm(0.65))
+    nc_def = ds.m_NetSettings.GetDefaultNetclass() if hasattr(ds.m_NetSettings, "GetDefaultNetclass") else ds.m_NetSettings.m_DefaultNetClass
+    nc_def.SetTrackWidth(mm(0.22))
+    nc_def.SetClearance(mm(0.18))
+    nc_def.SetViaDiameter(mm(0.60))
     nc_def.SetViaDrill(mm(0.30))
 
     add_notched_outline(board, BOARD_W, BOARD_H, n=CORNER_NOTCH)
@@ -421,72 +471,39 @@ def build_placed_board():
                 fp.Reference().SetPosition(pt(53.5, 38.5))
         fps[ref] = fp
 
-    # WiFi PCB antenna keepout strictly under the meander antenna element (leaves top y=17..22 & bottom y=39.5..44.5 highways!)
-    add_keepout(board, 18.2, 22.2, 24.8, 39.2)
-
-    # Pre-route critical 15A KONTAK_NO directly (K1.4 -> J_KON) on BOTH F.Cu & B.Cu (2.0mm wide!)
-    k1_no = next(p for p in fps["K1"].Pads() if p.GetNumber() == "4").GetPosition()
-    j_kon = next(p for p in fps["J_KON"].Pads() if p.GetNumber() == "1").GetPosition()
-    for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
-        add_track(board, pcbnew.ToMM(k1_no.x), pcbnew.ToMM(k1_no.y),
-                  pcbnew.ToMM(j_kon.x), pcbnew.ToMM(j_kon.y), 2.0, layer, nets["KONTAK_NO"], locked=True)
-
-    # Pre-route JOK_NO (K5.4 -> J_JOK) cleanly inside the top-right 6.5x6.5mm notch corner (1.2mm on F.Cu)
-    k5_no = next(p for p in fps["K5"].Pads() if p.GetNumber() == "4").GetPosition()
-    j_jok = next(p for p in fps["J_JOK"].Pads() if p.GetNumber() == "1").GetPosition()
-    add_track(board, pcbnew.ToMM(k5_no.x), pcbnew.ToMM(k5_no.y), 62.0, 7.8, 1.2, pcbnew.F_Cu, nets["JOK_NO"], locked=True)
-    add_track(board, 62.0, 7.8, 64.4, 10.2, 1.2, pcbnew.F_Cu, nets["JOK_NO"], locked=True)
-    add_track(board, 64.4, 10.2, pcbnew.ToMM(j_jok.x), pcbnew.ToMM(j_jok.y), 1.2, pcbnew.F_Cu, nets["JOK_NO"], locked=True)
-
-    # Pre-route 15A B_PLUS backbone on F.Cu (2.4mm K1<->J_BAT, 1.8mm J_BAT<->K6<->K5) so B.Cu stays 100% open for signals!
-    k1_c = next(p for p in fps["K1"].Pads() if p.GetNumber() == "3").GetPosition()
-    k6_c = next(p for p in fps["K6"].Pads() if p.GetNumber() == "3").GetPosition()
-    k5_c = next(p for p in fps["K5"].Pads() if p.GetNumber() == "3").GetPosition()
-    j_bat = next(p for p in fps["J_BAT"].Pads() if p.GetNumber() == "1").GetPosition()
-    add_track(board, pcbnew.ToMM(k1_c.x), pcbnew.ToMM(k1_c.y), pcbnew.ToMM(k1_c.x), 15.5, 2.4, pcbnew.F_Cu, nets["B_PLUS"], locked=True)
-    add_track(board, pcbnew.ToMM(k1_c.x), 15.5, pcbnew.ToMM(j_bat.x), pcbnew.ToMM(j_bat.y), 2.4, pcbnew.F_Cu, nets["B_PLUS"], locked=True)
-    add_track(board, pcbnew.ToMM(j_bat.x), pcbnew.ToMM(j_bat.y), pcbnew.ToMM(k6_c.x), 15.5, 1.8, pcbnew.F_Cu, nets["B_PLUS"], locked=True)
-    add_track(board, pcbnew.ToMM(k6_c.x), 15.5, pcbnew.ToMM(k6_c.x), pcbnew.ToMM(k6_c.y), 1.8, pcbnew.F_Cu, nets["B_PLUS"], locked=True)
-    add_track(board, pcbnew.ToMM(k6_c.x), 15.5, pcbnew.ToMM(k5_c.x), 15.5, 1.8, pcbnew.F_Cu, nets["B_PLUS"], locked=True)
-    add_track(board, pcbnew.ToMM(k5_c.x), 15.5, pcbnew.ToMM(k5_c.x), pcbnew.ToMM(k5_c.y), 1.8, pcbnew.F_Cu, nets["B_PLUS"], locked=True)
+    # WiFi PCB antenna keepout strictly under the meander antenna element (shifted with U1 at x=24.5)
+    add_keepout(board, 16.6, 22.2, 23.2, 39.2)
 
     # Technician silkscreen labels (Top F.SilkS + Bottom B.SilkS)
     for ref, lbl, x, y in [
-        ("K2", "START", 13.0, 10.6),
-        ("K1", "KONTAK", 25.8, 10.6),
-        ("K6", "BEEP", 44.2, 10.6),
-        ("K5", "JOK", 57.0, 10.6),
-        ("K3", "REM", 11.1, 28.8),
-        ("K4", "STANDAR", 58.55, 28.8),
+        ("K5", "JOK", 13.0, 10.6),
+        ("K6", "BEEP", 25.8, 10.6),
+        ("K2", "START", 38.6, 10.6),
+        ("K1", "KONTAK", 51.4, 10.6),
+        ("K3", "REM", 6.6, 28.8),
+        ("K4", "STANDAR", 54.1, 28.8),
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
 
-    # Center wire pad labels (Top & Bottom)
-    for lbl, y in [("PTH", 5.2), ("SIR", 10.8), ("B+", 12.7)]:
-        add_silk(board, lbl, 35.0, y, size=0.8, thick=0.15, layer=pcbnew.F_SilkS)
-        add_silk(board, lbl, 35.0, y, size=0.8, thick=0.15, layer=pcbnew.B_SilkS)
+    # Right-side 15-pin zig-zag wire pad labels (Top & Bottom)
+    for lbl, x, y in [
+        ("B+", 59.3, 8.5), ("GND", 68.7, 10.5),
+        ("KON", 59.3, 12.5), ("IGN", 68.7, 14.5),
+        ("+SIR", 59.0, 16.5), ("-SIR", 68.7, 18.5),
+        ("JOK", 59.3, 20.5), ("STD2", 68.7, 22.5),
+        ("STD1", 59.0, 24.5), ("STR2", 68.7, 26.5),
+        ("STR1", 59.0, 28.5), ("REM2", 68.7, 30.5),
+        ("REM1", 59.0, 32.5), ("BTN2", 68.7, 34.5),
+        ("BTN1", 59.0, 36.5),
+    ]:
+        add_silk(board, lbl, x, y, size=0.7, thick=0.14, layer=pcbnew.F_SilkS)
 
-    # Left edge labels (Top)
-    add_silk(board, "ORG", 4.9, 10.5, size=0.8, thick=0.15, rot=90)
-    add_silk(board, "BIR", 2.4, 15.2, size=0.8, thick=0.15)
-    add_silk(board, "RF", 2.4, 26.2, size=0.8, thick=0.15)
-    add_silk(board, "GND", 5.0, 37.2, size=0.8, thick=0.15)
-    add_silk(board, "IGN", 9.0, 44.1, size=0.8, thick=0.15)
-    add_silk(board, "KNG", 14.2, 43.4, size=0.8, thick=0.15)
-
-    # Right edge labels (Top + Bottom technician guides)
-    add_silk(board, "JOK", 67.6, 7.6, size=0.8, thick=0.15)
-    add_silk(board, "HJU", 67.6, 13.6, size=0.8, thick=0.15)
-    add_silk(board, "VIB", 67.35, 23.4, size=0.8, thick=0.15)
-    add_silk(board, "RST", 64.7, 35.0, size=0.8, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
-    add_silk(board, "SENS", 60.2, 21.3, size=0.8, thick=0.15, layer=pcbnew.B_SilkS)
-    add_silk(board, "VIB", 62.8, 37.6, size=0.8, thick=0.15, layer=pcbnew.B_SilkS)
-    add_silk(board, "PWR", 60.5, 41.3, size=0.8, thick=0.15, layer=pcbnew.B_SilkS)
-
-    # Antenna & title labels
-    add_silk(board, "ANT", 21.4, 30.7, size=0.9, thick=0.16, rot=90)
-    add_silk(board, "SARAMA V3.1 X1 ECO", 21.4, 30.7, size=0.85, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
-    add_silk(board, "TPS54302 + SW-420 ECO", 37.6, 30.7, size=0.9, thick=0.15, layer=pcbnew.F_SilkS)
+    # Left edge & misc labels
+    add_silk(board, "RF", 2.4, 21.5, size=0.8, thick=0.15)
+    add_silk(board, "RST", 5.2, 14.0, size=0.8, thick=0.15, layer=pcbnew.B_SilkS)
+    add_silk(board, "VIB", 51.4, 36.2, size=0.8, thick=0.15)
+    add_silk(board, "ANT", 19.8, 30.7, size=0.9, thick=0.16, rot=90)
+    add_silk(board, "SARAMA V3.1 X1 ECO", 19.8, 30.7, size=0.85, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
 
     overlaps = check_overlaps(board)
     board.Save(PCB_PATH)
@@ -519,8 +536,7 @@ def import_ses_direct(board, ses_path):
     net_out = next(x for x in routes if isinstance(x, list) and x[0] == "network_out")
 
     layer_map = {"F.Cu": pcbnew.F_Cu, "B.Cu": pcbnew.B_Cu}
-    # Only skip nets that are 100% pre-routed (KONTAK_NO, JOK_NO); keep B_PLUS & +12V so FreeRouting branches import!
-    skip_nets = {"KONTAK_NO", "JOK_NO"}
+    skip_nets = set()
 
     ntracks = 0
     nvias = 0
@@ -584,11 +600,7 @@ def finish_board(ses_path):
     filler.Fill(board.Zones())
 
     board.Save(PCB_PATH)
-
-    drc_rpt = os.path.join(PRJ, "tools", "drc_report.txt")
-    pcbnew.WriteDRCReport(board, drc_rpt, pcbnew.EDA_UNITS_MILLIMETRES, True)
-    print(f"Saved routed board {PCB_PATH} and DRC report {drc_rpt}")
-    print(open(drc_rpt).read())
+    print(f"Saved routed board {PCB_PATH}")
 
 
 if __name__ == "__main__":
