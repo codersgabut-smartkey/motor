@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
@@ -139,6 +140,7 @@ fun DashboardScreen(
     val context = LocalContext.current
     val activeMotor = uiState.selectedMotor
     var showSleepDialog by remember { mutableStateOf(false) }
+    var showFaceControlDialog by remember { mutableStateOf(false) }
 
     if (uiState.gloveModeActive) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -633,6 +635,8 @@ fun DashboardScreen(
                     warmUpLabel,
                     floatingRunning,
                     hasSavedParking,
+                    uiState.ignitionOn,
+                    uiState.settings.hasEnrolledFace,
                     primaryAccent,
                     skyAccent,
                     emeraldAccent,
@@ -682,6 +686,24 @@ fun DashboardScreen(
                             onClick = {
                                 if (!acceptDockUiTap()) return@CompactDockIconItem
                                 onToggleFloating()
+                            }
+                        ),
+                        CompactDockIconItem(
+                            id = "face_motor_control",
+                            label = "Wajah",
+                            contentDescription = "Hidupkan atau Matikan Motor dengan Wajah",
+                            icon = Icons.Filled.Face,
+                            isActive = uiState.settings.hasEnrolledFace && uiState.ignitionOn,
+                            isHardwareReady = hardwareReady,
+                            accentColor = emeraldAccent,
+                            testTag = "btn_face_motor_control",
+                            onClick = {
+                                if (!hardwareReady) {
+                                    onPromptOffline()
+                                    return@CompactDockIconItem
+                                }
+                                if (!acceptDockUiTap()) return@CompactDockIconItem
+                                showFaceControlDialog = true
                             }
                         )
                     )
@@ -940,6 +962,23 @@ fun DashboardScreen(
         )
     }
 
-
+    if (showFaceControlDialog) {
+        val enrolledFaceTemplates = remember(uiState.settings.faceTemplateData) {
+            com.example.network.FaceRecognitionEngine.deserializeTemplates(uiState.settings.faceTemplateData)
+        }
+        com.example.ui.components.FaceMotorControlDialog(
+            isMotorOn = uiState.ignitionOn,
+            enrolledTemplates = enrolledFaceTemplates,
+            requireEyesOpen = uiState.settings.faceRequireEyesOpen,
+            onMatchedAction = {
+                if (uiState.ignitionOn) {
+                    onExecuteAction(MotorAction.IGNITION_OFF)
+                } else {
+                    onExecuteAction(MotorAction.DIRECT_START)
+                }
+            },
+            onDismiss = { showFaceControlDialog = false }
+        )
+    }
 }
 
