@@ -356,7 +356,7 @@ void updateWifiStation(unsigned long now) {
     }
   }
 
-  // 24 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing untuk membangunkan WiFi) -> otomatis kunci Mode Aman & masuk Mode Hemat Aki
+  // 12 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing untuk membangunkan WiFi) -> otomatis kunci Mode Aman & masuk Mode Hemat Aki
   if (!kontakOn &&
       cfg.rfNormal != 0 &&
       (elapsedSince(now, lastConnectedActivityMs) >= IDLE_SLEEP_TIMEOUT_MS)) {
