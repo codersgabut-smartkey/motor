@@ -118,20 +118,20 @@ part("K1", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay KONTAK (COM=B+ internal, NO=PUTIH ke ECU/body motor)")
 
-# Sisi Kiri & Kanan Bawah: 2x Relay HKE (K3 REM & K4 STANDAR)
+# Sisi Kiri & Kanan Bawah: 2x Relay HKE (K3 REM & K4 STANDAR — K4 digeser kanan agar celah WeMos 1.2mm!)
 part("K3", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_REM_L", "3": "REM_COM", "4": "REM_NO", "5": "NC"},
-     pcb=(6.6, 26.6, 90), sch=(332.74, 58.42), side="top", smt=False,
+     pcb=(6.5, 26.6, 90), sch=(332.74, 58.42), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay REM (2x BIRU paralel switch rem matic)")
 
 part("K4", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_STANDAR_L", "3": "STANDAR_COM", "4": "STANDAR_NO", "5": "NC"},
-     pcb=(54.1, 26.6, 90), sch=(256.54, 134.62), side="top", smt=False,
+     pcb=(55.0, 26.6, 90), sch=(256.54, 134.62), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay STANDAR (2x HIJAU paralel switch standar samping)")
 
-# MCU WeMos D1 Mini (Horizontal di Tengah-Bawah, kolong kosong & zona antena kiri!)
+# MCU WeMos D1 Mini (Horizontal di Tengah-Bawah, kolong kosong & celah lega ke K4 = 1.0mm!)
 part("U1", "MCU_Module:WeMos_D1_mini", "WeMos D1 Mini", FP_WEMOS,
      {
          "1": "RST", "2": "A0_IN", "3": "VIB", "4": "DRV_STARTER",
@@ -146,7 +146,7 @@ part("U1", "MCU_Module:WeMos_D1_mini", "WeMos D1 Mini", FP_WEMOS,
 # C1: Elko bulk radial THT berdiri di kanan bawah (kolong K4, tinggi 11.5mm < 13.9mm relay!)
 part("C1", "Device:C_Polarized", "330uF/35V", FP_CP_RAD8,
      {"1": "+12V", "2": "GND"},
-     pcb=(54.1, 39.5, 0), sch=(93.98, 53.34), side="top", smt=False,
+     pcb=(55.0, 39.5, 0), sch=(93.98, 53.34), side="top", smt=False,
      lcsc="C3022296", mpn="330uF 35V 105C Low-ESR Radial 8x11.5mm (atau 470uF 25V/35V D8mm)",
      desc="Elko bulk +12V (tinggi <=12mm < relay 13.9mm; anti WeMos restart saat starter)")
 
@@ -157,104 +157,110 @@ part("SW2", "Switch:SW_SPST", "SW-420", FP_SW420,
      mpn="Kapsul Sensor Getar SW-420 (NC, D4.5x12mm, cabut dari modul HW-072 atau beli satuan)",
      desc="Sensor getar on-board berdiri (tinggi 12mm < 13.9mm relay; muat langsung di Box X1!)")
 
-# --- 15 Pad Kabel Harness Motor Zig-Zag (8+7) di Sisi Kanan + 1 Header Modul RF433 (Kiri) ---
+# --- 16 Pad Kabel Harness Motor Zig-Zag (8+8, termasuk J_RST) di Sisi Kanan + 1 Header RF433 (Kiri) ---
 part("JP1", "Connector_Generic:Conn_01x03", "RF433", FP_HDR3,
      {"1": "+5V", "2": "GND", "3": "RF_OUT"},
      pcb=(3.2, 11.2, 0), sch=(91.44, 177.8), side="top", smt=False,
      lcsc="C2337", mpn="Pin Header 1x3 2.54mm (1=5V, 2=GND, 3=DATA -> disarankan modul SRX882 hemat daya)",
      desc="Header modul receiver RF 433 MHz (SRX882 ~2.5mA disarankan / RXB6) + antena kawat 17.3cm")
 
-# Kolom Dalam Zig-Zag (x = 62.1, 8 pin, y = 10.5..35.0 step 3.5mm)
+# Kolom Dalam Zig-Zag (x = 63.6, 8 pin, y = 9.0..34.2 step 3.6mm)
 part("J_BAT", "Connector_Generic:Conn_01x01", "MERAH (B+12V)", FP_WP1,
      {"1": "B_PLUS"},
-     pcb=(62.1, 10.5, 0), sch=(30.48, 43.18), side="top", smt=False,
+     pcb=(63.6, 9.0, 0), sch=(30.48, 43.18), side="top", smt=False,
      mpn="Pad kabel 1.6mm (MERAH - +12V Aki via Sekring Luar 15A)",
      desc="Kabel MERAH tunggal: +12V Aki (via sekring luar 15A) -> otomatis suplai PCB & C KONTAK/JOK/BEEP")
 
 part("J_KON", "Connector_Generic:Conn_01x01", "PUTIH (ECU)", FP_WP1,
      {"1": "KONTAK_NO"},
-     pcb=(62.1, 14.0, 0), sch=(276.86, 58.42), side="top", smt=False,
+     pcb=(63.6, 12.6, 0), sch=(276.86, 58.42), side="top", smt=False,
      mpn="Pad kabel 1.6mm (PUTIH - Output Kontak ke ECU/Body)",
      desc="Kabel PUTIH: ke kabel output kontak arah ECU/kelistrikan body motor")
 
 part("J_BEEP", "Connector_Generic:Conn_01x01", "TOSKA (+SIR)", FP_WP1,
      {"1": "BEEP_NO"},
-     pcb=(62.1, 17.5, 0), sch=(353.06, 134.62), side="top", smt=False,
+     pcb=(63.6, 16.2, 0), sch=(353.06, 134.62), side="top", smt=False,
      mpn="Pad kabel 1.6mm (TOSKA - ke + Sirine SFM-27 12V)",
      desc="Kabel TOSKA: ke kutub (+) Sirine SFM-27 12V (bersebelahan dengan J_BEEP_GND)")
 
 part("J_JOK", "Connector_Generic:Conn_01x01", "UNGU (+JOK)", FP_WP1,
      {"1": "JOK_NO"},
-     pcb=(62.1, 21.0, 0), sch=(314.96, 134.62), side="top", smt=False,
+     pcb=(63.6, 19.8, 0), sch=(314.96, 134.62), side="top", smt=False,
      mpn="Pad kabel 1.6mm (UNGU - ke + Selenoid Pembuka Jok)",
      desc="Kabel UNGU: ke kutub (+) selenoid pembuka jok (kutub - ke GND; opsional)")
 
 part("J_STD1", "Connector_Generic:Conn_01x01", "HIJAU (STD1)", FP_WP1,
      {"1": "STANDAR_NO"},
-     pcb=(62.1, 24.5, 0), sch=(276.86, 134.62), side="top", smt=False,
+     pcb=(63.6, 23.4, 0), sch=(276.86, 134.62), side="top", smt=False,
      mpn="Pad kabel 1.6mm (HIJAU 1 - Paralel Switch Standar)",
      desc="Kabel HIJAU 1: paralel switch standar samping (tanpa potong)")
 
 part("J_STRT1", "Connector_Generic:Conn_01x01", "ORANGE (STR1)", FP_WP1,
      {"1": "STARTER_NO"},
-     pcb=(62.1, 28.0, 0), sch=(314.96, 58.42), side="top", smt=False,
+     pcb=(63.6, 27.0, 0), sch=(314.96, 58.42), side="top", smt=False,
      mpn="Pad kabel 1.6mm (ORANGE 1 - ke Body/Bendik Starter)",
      desc="Kabel ORANGE 1: ke kabel starter arah body/bendik (dipisah dari tombol)")
 
 part("J_REM1", "Connector_Generic:Conn_01x01", "BIRU (REM1)", FP_WP1,
      {"1": "REM_NO"},
-     pcb=(62.1, 31.5, 0), sch=(353.06, 58.42), side="top", smt=False,
+     pcb=(63.6, 30.6, 0), sch=(353.06, 58.42), side="top", smt=False,
      mpn="Pad kabel 1.6mm (BIRU 1 - Paralel Switch Rem)",
      desc="Kabel BIRU 1: paralel switch rem motor matic (tanpa potong)")
 
 part("J_BTN1", "Connector_Generic:Conn_01x01", "KUNING (BTN1)", FP_WP1,
      {"1": "STR_BTN"},
-     pcb=(62.1, 35.0, 0), sch=(30.48, 76.20), side="top", smt=False,
+     pcb=(63.6, 34.2, 0), sch=(30.48, 76.20), side="top", smt=False,
      mpn="Pad kabel 1.6mm (KUNING 1 - Tombol Starter Stang)",
      desc="Kabel KUNING 1 (STR_BTN): ke tombol starter fisik stang")
 
-# Kolom Luar Zig-Zag (x = 66.4, 7 pin, y = 12.25..33.25 step 3.5mm)
+# Kolom Luar Zig-Zag (x = 67.0, 8 pin termasuk J_RST, y = 10.8..36.0 step 3.6mm)
 part("J_GND", "Connector_Generic:Conn_01x01", "HITAM (GND)", FP_WP1,
      {"1": "GND"},
-     pcb=(66.4, 12.25, 0), sch=(30.48, 53.34), side="top", smt=False,
+     pcb=(67.0, 10.8, 0), sch=(30.48, 53.34), side="top", smt=False,
      mpn="Pad kabel 1.6mm (HITAM - Massa / Negatif Aki)",
      desc="Kabel HITAM: ke kutub negatif (-) aki langsung")
 
 part("J_IGN", "Connector_Generic:Conn_01x01", "PINK (IGN)", FP_WP1,
      {"1": "IGN_IN"},
-     pcb=(66.4, 15.75, 0), sch=(30.48, 63.50), side="top", smt=False,
+     pcb=(67.0, 14.4, 0), sch=(30.48, 63.50), side="top", smt=False,
      mpn="Pad kabel 1.6mm (PINK - Output Rumah Kunci Kontak)",
      desc="Kabel PINK: ke output rumah kunci kontak (dipisah pakai soket PNP)")
 
 part("J_BEEP_GND", "Connector_Generic:Conn_01x01", "HITAM (-SIR)", FP_WP1,
      {"1": "GND"},
-     pcb=(66.4, 19.25, 0), sch=(353.06, 144.78), side="top", smt=False,
+     pcb=(67.0, 18.0, 0), sch=(353.06, 144.78), side="top", smt=False,
      mpn="Pad kabel 1.6mm (HITAM - ke - Sirine SFM-27 12V langsung dr PCB)",
      desc="Kabel HITAM (-SIR): kutub negatif (-) Sirine SFM-27 langsung dari GND PCB, bersebelahan J_BEEP")
 
 part("J_STD2", "Connector_Generic:Conn_01x01", "HIJAU (STD2)", FP_WP1,
      {"1": "STANDAR_COM"},
-     pcb=(66.4, 22.75, 0), sch=(276.86, 144.78), side="top", smt=False,
+     pcb=(67.0, 21.6, 0), sch=(276.86, 144.78), side="top", smt=False,
      mpn="Pad kabel 1.6mm (HIJAU 2 - Paralel Switch Standar)",
      desc="Kabel HIJAU 2: paralel switch standar samping (tanpa potong)")
 
 part("J_STRT2", "Connector_Generic:Conn_01x01", "ORANGE (STR2)", FP_WP1,
      {"1": "STARTER_COM"},
-     pcb=(66.4, 26.25, 0), sch=(314.96, 68.58), side="top", smt=False,
+     pcb=(67.0, 25.2, 0), sch=(314.96, 68.58), side="top", smt=False,
      mpn="Pad kabel 1.6mm (ORANGE 2 - ke Body/Bendik Starter)",
      desc="Kabel ORANGE 2: ke kabel starter arah body/bendik (dipisah dari tombol)")
 
 part("J_REM2", "Connector_Generic:Conn_01x01", "BIRU (REM2)", FP_WP1,
      {"1": "REM_COM"},
-     pcb=(66.4, 29.75, 0), sch=(353.06, 68.58), side="top", smt=False,
+     pcb=(67.0, 28.8, 0), sch=(353.06, 68.58), side="top", smt=False,
      mpn="Pad kabel 1.6mm (BIRU 2 - Paralel Switch Rem)",
      desc="Kabel BIRU 2: paralel switch rem motor matic (tanpa potong)")
 
 part("J_BTN2", "Connector_Generic:Conn_01x01", "KUNING (BTN2)", FP_WP1,
      {"1": "GND"},
-     pcb=(66.4, 33.25, 0), sch=(30.48, 86.36), side="top", smt=False,
+     pcb=(67.0, 32.4, 0), sch=(30.48, 86.36), side="top", smt=False,
      mpn="Pad kabel 1.6mm (KUNING 2 - GND Tombol Starter Stang)",
      desc="Kabel KUNING 2 (GND): ke sisi lain tombol starter fisik stang")
+
+part("J_RST", "Connector_Generic:Conn_01x01", "RESET (EXT)", FP_WP1,
+     {"1": "RST"},
+     pcb=(67.0, 36.0, 0), sch=(25.4, 132.08), side="top", smt=False,
+     mpn="Pad kabel 1.6mm (RESET eksternal — hubungkan sesaat ke GND/BTN2 untuk reset)",
+     desc="Pinout RESET eksternal sejajar di blok zig-zag kanan (hubungkan ke GND untuk reset WeMos)")
 
 # ===========================================================================
 # 2. BOTTOM SIDE (100% SMD <= 3.5 mm — 1-SIDE BOTTOM SMT PCBA DI JLCPCB!)
@@ -404,7 +410,7 @@ part("C10", "Device:C", "100nF", FP_C0805,
 
 part("C11", "Device:C", "100nF", FP_C0805,
      {"1": "+3V3", "2": "GND"},
-     pcb=(57.8, 33.2, 0), sch=(127.00, 231.14), side="bot",
+     pcb=(58.6, 33.2, 0), sch=(127.00, 231.14), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)",
      desc="Decoupling +3V3 dekat TLV7031DBVR")
 
@@ -551,9 +557,9 @@ part("C6", "Device:C", "100nF", FP_C0805,
 NETCLASSES = [
     ("HighCurrent", 1.20, 0.18, ["B_PLUS", "KONTAK_NO"]),
     ("Actuator",    0.65, 0.18, ["JOK_NO"]),
-    ("Power12V",    0.55, 0.18, ["+12V", "+12V_F"]),
-    ("RelaySignal", 0.55, 0.18, ["STARTER_*", "REM_*", "STANDAR_*"]),
-    ("Power5V",     0.45, 0.18, ["BEEP_NO", "+5V", "+5V_BUCK", "BUCK_SW", "+3V3", "GND"]),
+    ("Power12V",    0.48, 0.18, ["+12V", "+12V_F"]),
+    ("RelaySignal", 0.45, 0.18, ["STARTER_*", "REM_*", "STANDAR_*"]),
+    ("Power5V",     0.40, 0.18, ["BEEP_NO", "+5V", "+5V_BUCK", "BUCK_SW", "+3V3", "GND"]),
     ("Coil",        0.30, 0.18, ["K_*_L"]),
     ("Default",     0.22, 0.18, ["*"]),
 ]

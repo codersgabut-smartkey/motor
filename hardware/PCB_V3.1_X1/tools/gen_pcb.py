@@ -455,6 +455,13 @@ def build_placed_board():
             num = pad.GetNumber()
             if not num:
                 continue
+            if ref.startswith("J_"):
+                if ref in ("J_BAT", "J_GND", "J_KON"):
+                    pad.SetSize(pcbnew.VECTOR2I(mm(2.7), mm(2.7)))
+                    pad.SetDrillSize(pcbnew.VECTOR2I(mm(1.5), mm(1.5)))
+                else:
+                    pad.SetSize(pcbnew.VECTOR2I(mm(2.4), mm(2.4)))
+                    pad.SetDrillSize(pcbnew.VECTOR2I(mm(1.3), mm(1.3)))
             netname = p["pins"].get(num, "NC")
             if netname != "NC":
                 pad.SetNet(nets[netname])
@@ -488,18 +495,18 @@ def build_placed_board():
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
 
-    # Right-side 15-pin zig-zag wire pad labels (Top & Bottom)
+    # Right-side 16-pin zig-zag wire pad labels (8+8 including RST)
     for lbl, x, y in [
-        ("B+", 59.3, 8.5), ("GND", 68.7, 10.5),
-        ("KON", 59.3, 12.5), ("IGN", 68.7, 14.5),
-        ("+SIR", 59.0, 16.5), ("-SIR", 68.7, 18.5),
-        ("JOK", 59.3, 20.5), ("STD2", 68.7, 22.5),
-        ("STD1", 59.0, 24.5), ("STR2", 68.7, 26.5),
-        ("STR1", 59.0, 28.5), ("REM2", 68.7, 30.5),
-        ("REM1", 59.0, 32.5), ("BTN2", 68.7, 34.5),
-        ("BTN1", 59.0, 36.5),
+        ("B+", 60.5, 9.0), ("GND", 68.9, 10.8),
+        ("KON", 60.5, 12.6), ("IGN", 68.9, 14.4),
+        ("+SIR", 60.3, 16.2), ("-SIR", 68.9, 18.0),
+        ("JOK", 60.5, 19.8), ("STD2", 68.9, 21.6),
+        ("STD1", 60.3, 23.4), ("STR2", 68.9, 25.2),
+        ("STR1", 60.3, 27.0), ("REM2", 68.9, 28.8),
+        ("REM1", 60.3, 30.6), ("BTN2", 68.9, 32.4),
+        ("BTN1", 60.3, 34.2), ("RST", 68.9, 36.0),
     ]:
-        add_silk(board, lbl, x, y, size=0.7, thick=0.14, layer=pcbnew.F_SilkS)
+        add_silk(board, lbl, x, y, size=0.65, thick=0.14, layer=pcbnew.F_SilkS)
 
     # Left edge & misc labels
     add_silk(board, "RF", 2.4, 21.5, size=0.8, thick=0.15)

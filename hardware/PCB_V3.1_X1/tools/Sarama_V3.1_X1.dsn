@@ -39,7 +39,7 @@
             16600 -22200))
     (keepout "" (polygon B.Cu 0  16600 -22200  23200 -22200  23200 -39200  16600 -39200
             16600 -22200))
-    (via "Via[0-1]_600:300_um" "Via[0-1]_800:400_um" "Via[0-1]_650:300_um")
+    (via "Via[0-1]_600:300_um" "Via[0-1]_650:300_um" "Via[0-1]_800:400_um")
     (rule
       (width 220)
       (clearance 180)
@@ -49,7 +49,7 @@
   (placement
     (component Capacitor_SMD:C_0805_2012Metric
       (place C6 13600 -27600 back 180 (PN 100nF))
-      (place C11 57800 -33200 back 180 (PN 100nF))
+      (place C11 58600 -33200 back 180 (PN 100nF))
       (place C10 14500 -42000 back 180 (PN 100nF))
       (place C4 44500 -42500 back 180 (PN 100nF))
       (place C3C 44500 -40300 back 180 (PN 22uF/25V))
@@ -133,21 +133,24 @@
       (place F1 51400 -5500 back 180 (PN "2A 2410"))
     )
     (component Sarama:WirePad_1x01_D1.6mm
-      (place J_BTN2 66400 -33250 front 0 (PN "KUNING (BTN2)"))
-      (place J_REM2 66400 -29750 front 0 (PN "BIRU (REM2)"))
-      (place J_STRT2 66400 -26250 front 0 (PN "ORANGE (STR2)"))
-      (place J_STD2 66400 -22750 front 0 (PN "HIJAU (STD2)"))
-      (place J_BEEP_GND 66400 -19250 front 0 (PN "HITAM (-SIR)"))
-      (place J_IGN 66400 -15750 front 0 (PN "PINK (IGN)"))
-      (place J_GND 66400 -12250 front 0 (PN "HITAM (GND)"))
-      (place J_BTN1 62100 -35000 front 0 (PN "KUNING (BTN1)"))
-      (place J_REM1 62100 -31500 front 0 (PN "BIRU (REM1)"))
-      (place J_STRT1 62100 -28000 front 0 (PN "ORANGE (STR1)"))
-      (place J_STD1 62100 -24500 front 0 (PN "HIJAU (STD1)"))
-      (place J_JOK 62100 -21000 front 0 (PN "UNGU (+JOK)"))
-      (place J_BEEP 62100 -17500 front 0 (PN "TOSKA (+SIR)"))
-      (place J_KON 62100 -14000 front 0 (PN "PUTIH (ECU)"))
-      (place J_BAT 62100 -10500 front 0 (PN "MERAH (B+12V)"))
+      (place J_RST 67000 -36000 front 0 (PN "RESET (EXT)"))
+      (place J_BTN2 67000 -32400 front 0 (PN "KUNING (BTN2)"))
+      (place J_REM2 67000 -28800 front 0 (PN "BIRU (REM2)"))
+      (place J_STRT2 67000 -25200 front 0 (PN "ORANGE (STR2)"))
+      (place J_STD2 67000 -21600 front 0 (PN "HIJAU (STD2)"))
+      (place J_BEEP_GND 67000 -18000 front 0 (PN "HITAM (-SIR)"))
+      (place J_IGN 67000 -14400 front 0 (PN "PINK (IGN)"))
+      (place J_BTN1 63600 -34200 front 0 (PN "KUNING (BTN1)"))
+      (place J_REM1 63600 -30600 front 0 (PN "BIRU (REM1)"))
+      (place J_STRT1 63600 -27000 front 0 (PN "ORANGE (STR1)"))
+      (place J_STD1 63600 -23400 front 0 (PN "HIJAU (STD1)"))
+      (place J_JOK 63600 -19800 front 0 (PN "UNGU (+JOK)"))
+      (place J_BEEP 63600 -16200 front 0 (PN "TOSKA (+SIR)"))
+    )
+    (component Sarama:WirePad_1x01_D1.6mm::1
+      (place J_GND 67000 -10800 front 0 (PN "HITAM (GND)"))
+      (place J_KON 63600 -12600 front 0 (PN "PUTIH (ECU)"))
+      (place J_BAT 63600 -9000 front 0 (PN "MERAH (B+12V)"))
     )
     (component Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
       (place JP1 3200 -11200 front 0 (PN RF433))
@@ -156,14 +159,14 @@
       (place SW2 10200 -37500 front 0 (PN "SW-420"))
     )
     (component Capacitor_THT:CP_Radial_D8.0mm_P3.50mm
-      (place C1 54100 -39500 front 0 (PN 330uF/35V))
+      (place C1 55000 -39500 front 0 (PN 330uF/35V))
     )
     (component Module:WEMOS_D1_mini_light
       (place U1 21500 -42100 front 90 (PN "WeMos D1 Mini"))
     )
     (component "Sarama:RELAY-TH_CMA51H-S-DCXX-C"
-      (place K4 54100 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
-      (place K3 6600 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
+      (place K4 55000 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
+      (place K3 6500 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K1 51400 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K2 38700 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K6 26000 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
@@ -556,7 +559,11 @@
     )
     (image Sarama:WirePad_1x01_D1.6mm
       (outline (polygon signal 0  1695 -1695  -1695 -1695  -1695 1695  1695 1695))
-      (pin Round[A]Pad_3000.000000_um 1 0 0)
+      (pin Round[A]Pad_2400.000000_um 1 0 0)
+    )
+    (image Sarama:WirePad_1x01_D1.6mm::1
+      (outline (polygon signal 0  1695 -1695  -1695 -1695  -1695 1695  1695 1695))
+      (pin Round[A]Pad_2700.000000_um 1 0 0)
     )
     (image Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
       (outline (polygon signal 0  1765 -6845  -1765 -6845  -1765 1765  1765 1765))
@@ -1040,9 +1047,14 @@
       (shape (circle B.Cu 2300))
       (attach off)
     )
-    (padstack Round[A]Pad_3000.000000_um
-      (shape (circle F.Cu 3000))
-      (shape (circle B.Cu 3000))
+    (padstack Round[A]Pad_2400.000000_um
+      (shape (circle F.Cu 2400))
+      (shape (circle B.Cu 2400))
+      (attach off)
+    )
+    (padstack Round[A]Pad_2700.000000_um
+      (shape (circle F.Cu 2700))
+      (shape (circle B.Cu 2700))
       (attach off)
     )
     (padstack Oval[A]Pad_2000.000000x1600.000000_um
@@ -1199,14 +1211,14 @@
       (shape (circle B.Cu 600))
       (attach off)
     )
-    (padstack "Via[0-1]_800:400_um"
-      (shape (circle F.Cu 800))
-      (shape (circle B.Cu 800))
-      (attach off)
-    )
     (padstack "Via[0-1]_650:300_um"
       (shape (circle F.Cu 650))
       (shape (circle B.Cu 650))
+      (attach off)
+    )
+    (padstack "Via[0-1]_800:400_um"
+      (shape (circle F.Cu 800))
+      (shape (circle B.Cu 800))
       (attach off)
     )
   )
@@ -1331,7 +1343,7 @@
       (pins R5-1 JP1-3)
     )
     (net RST
-      (pins SW1-2 U1-1)
+      (pins SW1-2 J_RST-1 U1-1)
     )
     (net STANDAR_COM
       (pins J_STD2-1 K4-3)
@@ -1374,10 +1386,10 @@
     )
     (class Power12V +12V +12V_F
       (circuit
-        (use_via "Via[0-1]_800:400_um")
+        (use_via "Via[0-1]_650:300_um")
       )
       (rule
-        (width 550)
+        (width 480)
         (clearance 180)
       )
     )
@@ -1386,7 +1398,7 @@
         (use_via "Via[0-1]_650:300_um")
       )
       (rule
-        (width 450)
+        (width 400)
         (clearance 180)
       )
     )
@@ -1419,10 +1431,10 @@
     )
     (class RelaySignal REM_COM REM_NO STANDAR_COM STANDAR_NO STARTER_COM STARTER_NO
       (circuit
-        (use_via "Via[0-1]_800:400_um")
+        (use_via "Via[0-1]_650:300_um")
       )
       (rule
-        (width 550)
+        (width 450)
         (clearance 180)
       )
     )
