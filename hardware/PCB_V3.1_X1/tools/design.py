@@ -65,6 +65,7 @@ FP_SW420 = "Sarama:SW420_Vertical_D5.0mm_P2.54mm"
 FP_WP1 = "Sarama:WirePad_1x01_D1.6mm"
 FP_WP2 = "Sarama:WirePad_1x02_P3.50mm_D1.5mm"
 FP_HDR3 = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+FP_HDR4 = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
 FP_RELAY = "Sarama:RELAY-TH_CMA51H-S-DCXX-C"
 FP_WEMOS = "Module:WEMOS_D1_mini_light"
 
@@ -157,12 +158,12 @@ part("SW2", "Switch:SW_SPST", "SW-420", FP_SW420,
      mpn="Kapsul Sensor Getar SW-420 (NC, D4.5x12mm, cabut dari modul HW-072 atau beli satuan)",
      desc="Sensor getar on-board berdiri (tinggi 12mm < 13.9mm relay; muat langsung di Box X1!)")
 
-# --- 16 Pad Kabel Harness Motor Zig-Zag (8+8, termasuk J_RST) di Sisi Kanan + 1 Header RF433 (Kiri) ---
-part("JP1", "Connector_Generic:Conn_01x03", "RF433", FP_HDR3,
-     {"1": "+5V", "2": "GND", "3": "RF_OUT"},
-     pcb=(3.2, 11.2, 0), sch=(91.44, 177.8), side="top", smt=False,
-     lcsc="C2337", mpn="Pin Header 1x3 2.54mm (1=5V, 2=GND, 3=DATA -> disarankan modul SRX882 hemat daya)",
-     desc="Header modul receiver RF 433 MHz (SRX882 ~2.5mA disarankan / RXB6) + antena kawat 17.3cm")
+# --- 16 Pad Kabel Harness Motor Zig-Zag (8+8, termasuk J_RST) di Sisi Kanan + 1 Header 4-Pin RF433 RX500 (Kiri) ---
+part("JP1", "Connector_Generic:Conn_01x04", "RF433 (RX500)", FP_HDR4,
+     {"1": "GND", "2": "RF_OUT", "3": "RF_OUT", "4": "+5V"},
+     pcb=(3.2, 9.2, 0), sch=(91.44, 177.8), side="top", smt=False,
+     lcsc="C2337", mpn="Pin Header 1x4 2.54mm (1=GND/-, 2=DO, 3=DO, 4=+5V/+ -> 1:1 modul RF RX500 433MHz)",
+     desc="Header 4-pin modul receiver RF 433 MHz RX500 (urutan 1=GND, 2=DO, 3=DO, 4=+5V, kabel pita 4-pin lurus)")
 
 # Kolom Dalam Zig-Zag (x = 63.6, 8 pin, y = 9.0..34.2 step 3.6mm)
 part("J_BAT", "Connector_Generic:Conn_01x01", "MERAH (B+12V)", FP_WP1,

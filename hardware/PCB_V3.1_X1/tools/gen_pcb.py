@@ -508,8 +508,10 @@ def build_placed_board():
     ]:
         add_silk(board, lbl, x, y, size=0.55, thick=0.12, rot=90, layer=pcbnew.F_SilkS)
 
-    # Left edge & misc labels
-    add_silk(board, "RF", 2.4, 21.5, size=0.8, thick=0.15)
+    # Left edge & misc labels (JP1 4-pin RX500: 1=- GND, 2=DO, 3=DO, 4=+ 5V)
+    add_silk(board, "-", 1.15, 9.2, size=0.65, thick=0.14)
+    add_silk(board, "DO", 1.15, 13.0, size=0.55, thick=0.12, rot=90)
+    add_silk(board, "+", 1.15, 16.82, size=0.65, thick=0.14)
     add_silk(board, "VIB", 51.4, 36.2, size=0.8, thick=0.15)
     add_silk(board, "ANT", 19.8, 30.7, size=0.9, thick=0.16, rot=90)
     add_silk(board, "SARAMA V3.1 X1 ECO", 19.8, 30.7, size=0.85, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
