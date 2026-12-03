@@ -495,18 +495,18 @@ def build_placed_board():
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
 
-    # Right-side 16-pin zig-zag wire pad labels (8+8 including RST)
+    # Right-side 16-pin zig-zag wire pad labels (8+8 including RST, vertical to avoid edge/K4 overlap)
     for lbl, x, y in [
-        ("B+", 60.5, 9.0), ("GND", 68.9, 10.8),
-        ("KON", 60.5, 12.6), ("IGN", 68.9, 14.4),
-        ("+SIR", 60.3, 16.2), ("-SIR", 68.9, 18.0),
-        ("JOK", 60.5, 19.8), ("STD2", 68.9, 21.6),
-        ("STD1", 60.3, 23.4), ("STR2", 68.9, 25.2),
-        ("STR1", 60.3, 27.0), ("REM2", 68.9, 28.8),
-        ("REM1", 60.3, 30.6), ("BTN2", 68.9, 32.4),
-        ("BTN1", 60.3, 34.2), ("RST", 68.9, 36.0),
+        ("B+", 65.3, 9.0), ("GND", 69.25, 10.8),
+        ("KON", 65.3, 12.6), ("IGN", 69.25, 14.4),
+        ("+SIR", 65.3, 16.2), ("-SIR", 69.25, 18.0),
+        ("JOK", 65.3, 19.8), ("STD2", 69.25, 21.6),
+        ("STD1", 65.3, 23.4), ("STR2", 69.25, 25.2),
+        ("STR1", 65.3, 27.0), ("REM2", 69.25, 28.8),
+        ("REM1", 65.3, 30.6), ("BTN2", 69.25, 32.4),
+        ("BTN1", 65.3, 34.2), ("RST", 69.25, 36.0),
     ]:
-        add_silk(board, lbl, x, y, size=0.65, thick=0.14, layer=pcbnew.F_SilkS)
+        add_silk(board, lbl, x, y, size=0.55, thick=0.12, rot=90, layer=pcbnew.F_SilkS)
 
     # Left edge & misc labels
     add_silk(board, "RF", 2.4, 21.5, size=0.8, thick=0.15)

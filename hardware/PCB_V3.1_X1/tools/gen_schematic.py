@@ -10,6 +10,17 @@ from design import PARTS, SCH_TITLE, REVISION  # noqa: E402
 PRJ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 NAME = "Sarama_V3.1_X1"
 SYMDIRS = {"Sarama": os.path.join(PRJ, "lib", "Sarama.kicad_sym")}
+KICAD_SYM_DIR = "/usr/share/kicad/symbols"
+if not os.path.isdir(KICAD_SYM_DIR):
+    for _cand in [
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\KiCad\10.0\share\kicad\symbols"),
+        r"C:\Program Files\KiCad\10.0\share\kicad\symbols",
+        r"C:\Program Files\KiCad\8.0\share\kicad\symbols",
+        r"C:\Program Files\KiCad\7.0\share\kicad\symbols",
+    ]:
+        if os.path.isdir(_cand):
+            KICAD_SYM_DIR = _cand
+            break
 STUB = 2.54
 
 
@@ -53,20 +64,33 @@ def find_block(text, start):
 _libcache = {}
 
 
+_existing_sch = None
+
+
 def lib_symbol(lib_id):
+    global _existing_sch
     lib, name = lib_id.split(":")
-    path = SYMDIRS.get(lib, f"/usr/share/kicad/symbols/{lib}.kicad_sym")
-    if path not in _libcache:
-        _libcache[path] = open(path, encoding="utf-8").read()
-    text = _libcache[path]
-    m = re.search(r'\(symbol "%s"' % re.escape(name), text)
-    if not m:
-        raise KeyError(lib_id)
-    block = find_block(text, m.start())
-    if "(extends" in block:
-        raise RuntimeError(f"{lib_id} uses extends; pick a base symbol")
-    block = block.replace(f'(symbol "{name}"', f'(symbol "{lib_id}"', 1)
-    return block
+    path = SYMDIRS.get(lib, os.path.join(KICAD_SYM_DIR, f"{lib}.kicad_sym"))
+    if os.path.exists(path):
+        if path not in _libcache:
+            _libcache[path] = open(path, encoding="utf-8").read()
+        text = _libcache[path]
+        m = re.search(r'\(symbol "%s"' % re.escape(name), text)
+        if m:
+            block = find_block(text, m.start())
+            if "(extends" in block:
+                raise RuntimeError(f"{lib_id} uses extends; pick a base symbol")
+            block = block.replace(f'(symbol "{name}"', f'(symbol "{lib_id}"', 1)
+            return block
+    # Fallback: reuse embedded symbol from existing schematic if KiCad 10 renamed/removed it
+    sch_path = os.path.join(PRJ, f"{NAME}.kicad_sch")
+    if _existing_sch is None and os.path.exists(sch_path):
+        _existing_sch = open(sch_path, encoding="utf-8").read()
+    if _existing_sch:
+        m = re.search(r'\(symbol "%s"' % re.escape(lib_id), _existing_sch)
+        if m:
+            return find_block(_existing_sch, m.start())
+    raise KeyError(lib_id)
 
 
 def pins_of(block):
