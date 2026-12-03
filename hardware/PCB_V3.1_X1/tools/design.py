@@ -96,19 +96,19 @@ def part(ref, lib, value, fp, pins, pcb, sch, side="bot", lcsc="", mpn="", desc=
 # Baris Atas: 4x Relay HKE (K1 KONTAK & K2 STARTER ditaruh paling dekat blok kabel kanan!)
 part("K5", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_JOK_L", "3": "B_PLUS", "4": "JOK_NO", "5": "NC"},
-     pcb=(13.0, 8.4, 90), sch=(294.64, 134.62), side="top", smt=False,
+     pcb=(13.3, 8.4, 90), sch=(294.64, 134.62), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay JOK (COM=B+ internal, NO=UNGU ke + Selenoid bagasi)")
 
 part("K6", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_BEEP_L", "3": "B_PLUS", "4": "BEEP_NO", "5": "NC"},
-     pcb=(25.8, 8.4, 90), sch=(332.74, 134.62), side="top", smt=False,
+     pcb=(26.0, 8.4, 90), sch=(332.74, 134.62), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay BEEP (COM=B+ internal, NO=TOSKA ke + Sirine SFM-27)")
 
 part("K2", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_STARTER_L", "3": "STARTER_COM", "4": "STARTER_NO", "5": "NC"},
-     pcb=(38.6, 8.4, 90), sch=(294.64, 58.42), side="top", smt=False,
+     pcb=(38.7, 8.4, 90), sch=(294.64, 58.42), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay STARTER (2x ORANGE -> kabel body/bendik starter)")
 
@@ -342,7 +342,7 @@ part("C3B", "Device:C", "22uF/25V", FP_C0805,
 
 part("D7", "Device:D", "SS34", FP_SMA,
      {"1": "+5V", "2": "+5V_BUCK"},
-     pcb=(49.2, 37.6, 90), sch=(185.42, 43.18), side="bot",
+     pcb=(49.5, 37.8, 90), sch=(185.42, 43.18), side="bot",
      lcsc="C8678", mpn="SS34 (Schottky 3A 40V SMA, JLCPCB Basic)",
      desc="Anti arus balik 5V USB ke TPS54302 saat flashing WeMos di meja")
 
@@ -360,7 +360,7 @@ part("C4", "Device:C", "100nF", FP_C0805,
 # LED Indikator Daya Ekstra Hemat (~0.2 mA, bisa diputus total 0 mA lewat jumper SJ1!)
 part("SJ1", "Jumper:SolderJumper_2_Bridged", "LED_EN", FP_SJ_BRIDGED,
      {"1": "+5V", "2": "LED_EN"},
-     pcb=(49.0, 42.6, 0), sch=(215.90, 43.18), side="bot", smt=False,
+     pcb=(49.5, 42.9, 0), sch=(215.90, 43.18), side="bot", smt=False,
      mpn="Jumper tembaga bawaan PCB (terhubung default; potong tipis bila ingin LED 0 mA total)",
      desc="Pemutus opsional LED daya D3 untuk mode parkir ultra-hemat 0 mA")
 
@@ -549,10 +549,11 @@ part("C6", "Device:C", "100nF", FP_C0805,
 # Netclass rules (JLCPCB 2-layer 1oz / 2oz friendly)
 # ---------------------------------------------------------------------------
 NETCLASSES = [
-    ("HighCurrent", 1.00, 0.18, ["B_PLUS", "KONTAK_NO"]),
+    ("HighCurrent", 1.20, 0.18, ["B_PLUS", "KONTAK_NO"]),
     ("Actuator",    0.65, 0.18, ["JOK_NO"]),
+    ("Power12V",    0.55, 0.18, ["+12V", "+12V_F"]),
     ("RelaySignal", 0.55, 0.18, ["STARTER_*", "REM_*", "STANDAR_*"]),
-    ("Power",       0.45, 0.18, ["BEEP_NO", "+12V", "+12V_F", "+5V", "+5V_BUCK", "BUCK_SW", "+3V3", "GND"]),
+    ("Power5V",     0.45, 0.18, ["BEEP_NO", "+5V", "+5V_BUCK", "BUCK_SW", "+3V3", "GND"]),
     ("Coil",        0.30, 0.18, ["K_*_L"]),
     ("Default",     0.22, 0.18, ["*"]),
 ]

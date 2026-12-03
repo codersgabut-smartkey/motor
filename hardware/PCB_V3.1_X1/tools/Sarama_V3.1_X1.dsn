@@ -115,10 +115,10 @@
       (place U6 55200 -17500 back 180 (PN TLV7031DBVR))
     )
     (component "Jumper:SolderJumper-2_P1.3mm_Bridged_Pad1.0x1.5mm"
-      (place SJ1 49000 -42600 back 180 (PN LED_EN))
+      (place SJ1 49500 -42900 back 180 (PN LED_EN))
     )
     (component Diode_SMD:D_SMA::1
-      (place D7 49200 -37600 back 270 (PN SS34))
+      (place D7 49500 -37800 back 270 (PN SS34))
     )
     (component Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm
       (place L1 44000 -29800 back 270 (PN "10uH 3A"))
@@ -165,15 +165,15 @@
       (place K4 54100 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K3 6600 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K1 51400 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
-      (place K2 38600 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
-      (place K6 25800 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
-      (place K5 13000 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
+      (place K2 38700 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
+      (place K6 26000 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
+      (place K5 13300 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
     )
     (component MountingHole:MountingHole_3.2mm_M3
-      (place H4 66750 -41000 front 0 (PN M3_Hole))
-      (place H3 3250 -41000 front 0 (PN M3_Hole))
-      (place H2 66750 -4000 front 0 (PN M3_Hole))
-      (place H1 3250 -4000 front 0 (PN M3_Hole))
+      (place H4 66500 -41500 front 0 (PN Hole_5.0mm))
+      (place H3 3500 -41500 front 0 (PN Hole_5.0mm))
+      (place H2 66500 -3500 front 0 (PN Hole_5.0mm))
+      (place H1 3500 -3500 front 0 (PN Hole_5.0mm))
     )
   )
   (library
@@ -1022,8 +1022,8 @@
             1750.23 2678.93  2034.32 2470.13  2293.7 2231.35  2525.25 1965.48
             2726.14 1675.75  2893.94 1365.68  3026.61 1039.04  3122.55 699.779
             3180.58 352.026  3200 0))
-      (keepout "" (circle F.Cu 3700))
-      (keepout "" (circle B.Cu 3700))
+      (keepout "" (circle F.Cu 5500))
+      (keepout "" (circle B.Cu 5500))
     )
     (padstack Round[A]Pad_1600.000000_um
       (shape (circle F.Cu 1600))
@@ -1372,21 +1372,30 @@
         (clearance 180)
       )
     )
-    (class HighCurrent B_PLUS KONTAK_NO
+    (class Power12V +12V +12V_F
       (circuit
         (use_via "Via[0-1]_800:400_um")
       )
       (rule
-        (width 1000)
+        (width 550)
         (clearance 180)
       )
     )
-    (class Power +12V +12V_F +3V3 +5V +5V_BUCK BEEP_NO BUCK_SW GND
+    (class Power5V +3V3 +5V +5V_BUCK BEEP_NO BUCK_SW GND
       (circuit
         (use_via "Via[0-1]_650:300_um")
       )
       (rule
         (width 450)
+        (clearance 180)
+      )
+    )
+    (class HighCurrent B_PLUS KONTAK_NO
+      (circuit
+        (use_via "Via[0-1]_800:400_um")
+      )
+      (rule
+        (width 1200)
         (clearance 180)
       )
     )

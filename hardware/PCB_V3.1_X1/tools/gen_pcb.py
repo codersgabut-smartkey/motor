@@ -146,10 +146,10 @@ def write_kicad_pro():
 
 
 MOUNT_HOLES = [
-    ("H1", 3.25, 4.0),
-    ("H2", 66.75, 4.0),
-    ("H3", 3.25, 41.0),
-    ("H4", 66.75, 41.0),
+    ("H1", 3.5, 3.5),
+    ("H2", 66.5, 3.5),
+    ("H3", 3.5, 41.5),
+    ("H4", 66.5, 41.5),
 ]
 
 
@@ -195,14 +195,17 @@ def add_notched_outline(board, w, h, n=2.0):
         a.SetArcGeometry(pt(*p1), pt(*pm), pt(*p2))
         board.Add(a)
 
-    # Add 4x M3 NPTH corner mounting holes (Ø 3.2mm)
+    # Add 4x NPTH corner mounting holes (exact Ø 5.0mm, 1.0mm from outer board edges)
     for ref, hx, hy in MOUNT_HOLES:
         fp = load_fp("MountingHole:MountingHole_3.2mm_M3")
         fp.SetReference(ref)
-        fp.SetValue("M3_Hole")
+        fp.SetValue("Hole_5.0mm")
         fp.SetPosition(pt(hx, hy))
         fp.Reference().SetVisible(False)
         fp.Value().SetVisible(False)
+        for pad in fp.Pads():
+            pad.SetDrillSize(pcbnew.VECTOR2I(mm(5.0), mm(5.0)))
+            pad.SetSize(pcbnew.VECTOR2I(mm(5.0), mm(5.0)))
         board.Add(fp)
 
 
@@ -351,7 +354,7 @@ def check_overlaps(board):
                 tht_hits.append((r, pname, ox, oy, (bx1, by1, bx2, by2), (px1, py1, px2, py2)))
 
     notches = [
-        (ref, hx - 2.6, hy - 2.6, hx + 2.6, hy + 2.6)
+        (ref, hx - 2.8, hy - 2.8, hx + 2.8, hy + 2.8)
         for ref, hx, hy in MOUNT_HOLES
     ]
     oob = []
