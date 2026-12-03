@@ -16343,10 +16343,43 @@
 		(layer "Edge.Cuts")
 		(uuid "d9b8f410-432d-46e2-b3b0-29975c224db1")
 	)
+	(gr_text "B+"
+		(at 65.3 9 90)
+		(layer "F.SilkS")
+		(uuid "d53a9409-778c-477d-8bf1-2e90482fdf4b")
+		(effects
+			(font
+				(size 0.55 0.55)
+				(thickness 0.12)
+			)
+		)
+	)
+	(gr_text "KON"
+		(at 65.3 12.6 90)
+		(layer "F.SilkS")
+		(uuid "8f0216af-a565-49a0-92d3-bc4eda614553")
+		(effects
+			(font
+				(size 0.55 0.55)
+				(thickness 0.12)
+			)
+		)
+	)
 	(gr_text "+SIR"
 		(at 65.3 16.2 90)
 		(layer "F.SilkS")
 		(uuid "8d79b06e-e5ac-46db-8210-6ce506d3580b")
+		(effects
+			(font
+				(size 0.55 0.55)
+				(thickness 0.12)
+			)
+		)
+	)
+	(gr_text "JOK"
+		(at 65.3 19.8 90)
+		(layer "F.SilkS")
+		(uuid "51d0a8c0-1364-484c-8fbe-be0fb2a924fa")
 		(effects
 			(font
 				(size 0.55 0.55)
@@ -16391,39 +16424,6 @@
 		(at 65.3 34.2 90)
 		(layer "F.SilkS")
 		(uuid "b8fa0839-3954-4c5c-a288-e7af4f0362a7")
-		(effects
-			(font
-				(size 0.55 0.55)
-				(thickness 0.12)
-			)
-		)
-	)
-	(gr_text "B+"
-		(at 65.3 9 90)
-		(layer "F.SilkS")
-		(uuid "d53a9409-778c-477d-8bf1-2e90482fdf4b")
-		(effects
-			(font
-				(size 0.55 0.55)
-				(thickness 0.12)
-			)
-		)
-	)
-	(gr_text "KON"
-		(at 65.3 12.6 90)
-		(layer "F.SilkS")
-		(uuid "8f0216af-a565-49a0-92d3-bc4eda614553")
-		(effects
-			(font
-				(size 0.55 0.55)
-				(thickness 0.12)
-			)
-		)
-	)
-	(gr_text "JOK"
-		(at 65.3 19.8 90)
-		(layer "F.SilkS")
-		(uuid "51d0a8c0-1364-484c-8fbe-be0fb2a924fa")
 		(effects
 			(font
 				(size 0.55 0.55)
@@ -16501,6 +16501,17 @@
 		(at 69.25 32.4 90)
 		(layer "F.SilkS")
 		(uuid "01fefa34-f69c-48f8-b229-7d081a78b0fb")
+		(effects
+			(font
+				(size 0.55 0.55)
+				(thickness 0.12)
+			)
+		)
+	)
+	(gr_text "RST"
+		(at 69.25 36 90)
+		(layer "F.SilkS")
+		(uuid "1bbabd20-cecb-4871-a1d2-4d55565fa717")
 		(effects
 			(font
 				(size 0.55 0.55)
