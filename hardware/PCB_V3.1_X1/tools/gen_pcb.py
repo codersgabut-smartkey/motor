@@ -510,7 +510,6 @@ def build_placed_board():
 
     # Left edge & misc labels
     add_silk(board, "RF", 2.4, 21.5, size=0.8, thick=0.15)
-    add_silk(board, "RST", 5.2, 14.0, size=0.8, thick=0.15, layer=pcbnew.B_SilkS)
     add_silk(board, "VIB", 51.4, 36.2, size=0.8, thick=0.15)
     add_silk(board, "ANT", 19.8, 30.7, size=0.9, thick=0.16, rot=90)
     add_silk(board, "SARAMA V3.1 X1 ECO", 19.8, 30.7, size=0.85, thick=0.15, rot=90, layer=pcbnew.B_SilkS)

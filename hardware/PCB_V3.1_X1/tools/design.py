@@ -426,12 +426,7 @@ part("D8", "Device:LED", "HIJAU VIB", FP_LED0805,
      lcsc="C2297", mpn="LED Hijau 0805 (KT-0805G 430mcd, JLCPCB Basic)",
      desc="LED indikator getar (padam 0 mA saat diam, berkedip saat sensor getar terpicu)")
 
-# Tombol RESET samping SMD di tepi kiri tengah (menghadap kiri x=0, bebas lubang baut!)
-part("SW1", "Switch:SW_Push", "RESET", FP_SW_SIDE,
-     {"1": "GND", "2": "RST"},
-     pcb=(2.8, 35.5, 270), sch=(25.4, 121.92), side="bot",
-     lcsc="C963349", mpn="Omron B3U-3000P (Side-Actuated SMD Tactile Switch)",
-     desc="Tombol RESET hardware WeMos tekan samping di tepi kiri PCB")
+# (SW1 SMD dihapus — tombol reset cukup 1 via pinout J_RST di blok zig-zag kanan!)
 
 # --- 2d. Driver Relay & Optocoupler SMD (di kolong tengah WeMos & kolong K6 BEEP) ---
 part("U3", "Transistor_Array:ULN2003", "ULN2003ADR", FP_SOIC16,
