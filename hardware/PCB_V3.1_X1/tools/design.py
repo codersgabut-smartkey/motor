@@ -122,7 +122,7 @@ part("K1", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
 # Sisi Kiri & Kanan Bawah: 2x Relay HKE (K3 REM & K4 STANDAR — K4 digeser kanan agar celah WeMos 1.2mm!)
 part("K3", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_REM_L", "3": "REM_COM", "4": "REM_NO", "5": "NC"},
-     pcb=(6.5, 26.6, 90), sch=(332.74, 58.42), side="top", smt=False,
+     pcb=(7.08, 26.6, 90), sch=(332.74, 58.42), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay REM (2x BIRU paralel switch rem matic)")
 
@@ -132,7 +132,7 @@ part("K4", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay STANDAR (2x HIJAU paralel switch standar samping)")
 
-# MCU WeMos D1 Mini (Horizontal di Tengah-Bawah, kolong kosong & celah lega ke K4 = 1.0mm!)
+# MCU WeMos D1 Mini (Horizontal di Tengah-Bawah: jarak ke K3 = 1.0mm, jarak ke K4 = 1.3mm!)
 part("U1", "MCU_Module:WeMos_D1_mini", "WeMos D1 Mini", FP_WEMOS,
      {
          "1": "RST", "2": "A0_IN", "3": "VIB", "4": "DRV_STARTER",
@@ -140,7 +140,7 @@ part("U1", "MCU_Module:WeMos_D1_mini", "WeMos D1 Mini", FP_WEMOS,
          "9": "+5V", "10": "GND", "11": "BEEP_N", "12": "JOK_GPIO0",
          "13": "IGN_SENSE", "14": "RF_DATA", "15": "NC", "16": "NC",
      },
-     pcb=(21.5, 42.1, 90), sch=(45.72, 139.7), side="top", smt=False,
+     pcb=(22.0, 42.1, 90), sch=(45.72, 139.7), side="top", smt=False,
      lcsc="C718237", mpn="WeMos D1 Mini (ESP8266) + 2x Female Header 1x8 2.54mm",
      desc="MCU utama di soket 2x8 pin; zona antena kiri bebas tembaga")
 

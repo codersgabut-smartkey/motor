@@ -481,8 +481,8 @@ def build_placed_board():
                 fp.Reference().SetPosition(pt(53.5, 38.5))
         fps[ref] = fp
 
-    # WiFi PCB antenna keepout strictly under the meander antenna element (shifted with U1 at x=24.5)
-    add_keepout(board, 16.6, 22.2, 23.2, 39.2)
+    # WiFi PCB antenna keepout strictly under the meander antenna element (aligned with U1 at x=22.0)
+    add_keepout(board, 17.1, 22.2, 23.7, 39.2)
 
     # Technician silkscreen labels (Top F.SilkS + Bottom B.SilkS)
     for ref, lbl, x, y in [
@@ -490,8 +490,8 @@ def build_placed_board():
         ("K6", "BEEP", 25.8, 10.6),
         ("K2", "START", 38.6, 10.6),
         ("K1", "KONTAK", 51.4, 10.6),
-        ("K3", "REM", 6.6, 28.8),
-        ("K4", "STANDAR", 54.1, 28.8),
+        ("K3", "REM", 7.1, 28.8),
+        ("K4", "STANDAR", 55.0, 28.8),
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
 
@@ -512,7 +512,7 @@ def build_placed_board():
     add_silk(board, "-", 1.15, 9.2, size=0.65, thick=0.14)
     add_silk(board, "DO", 1.15, 13.0, size=0.55, thick=0.12, rot=90)
     add_silk(board, "+", 1.15, 16.82, size=0.65, thick=0.14)
-    add_silk(board, "VIB", 51.4, 36.2, size=0.8, thick=0.15)
+    add_silk(board, "VIB", 10.2, 41.2, size=0.75, thick=0.14)
     add_silk(board, "ANT", 19.8, 30.7, size=0.9, thick=0.16, rot=90)
     add_silk(board, "SARAMA V3.1 X1 ECO", 19.8, 30.7, size=0.85, thick=0.15, rot=90, layer=pcbnew.B_SilkS)
 

@@ -35,10 +35,10 @@
             799.841 -396.776  1040.22 -242.294  1300.14 -123.594  1574.3 -43.092
             1857.13 -2.428  2000 0  68000 0  68142.9 -2.548)
     )
-    (keepout "" (polygon F.Cu 0  16600 -22200  23200 -22200  23200 -39200  16600 -39200
-            16600 -22200))
-    (keepout "" (polygon B.Cu 0  16600 -22200  23200 -22200  23200 -39200  16600 -39200
-            16600 -22200))
+    (keepout "" (polygon F.Cu 0  17100 -22200  23700 -22200  23700 -39200  17100 -39200
+            17100 -22200))
+    (keepout "" (polygon B.Cu 0  17100 -22200  23700 -22200  23700 -39200  17100 -39200
+            17100 -22200))
     (via "Via[0-1]_600:300_um" "Via[0-1]_650:300_um" "Via[0-1]_800:400_um")
     (rule
       (width 220)
@@ -101,9 +101,6 @@
     (component "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
       (place U3 30500 -24500 back 270 (PN ULN2003ADR))
     )
-    (component "Button_Switch_SMD:SW_SPST_B3U-3000P"
-      (place SW1 2800 -35500 back 90 (PN RESET))
-    )
     (component LED_SMD:LED_0805_2012Metric
       (place D8 53000 -36400 back 180 (PN "HIJAU VIB"))
       (place D3 57500 -42600 back 180 (PN "HIJAU PWR"))
@@ -152,8 +149,8 @@
       (place J_KON 63600 -12600 front 0 (PN "PUTIH (ECU)"))
       (place J_BAT 63600 -9000 front 0 (PN "MERAH (B+12V)"))
     )
-    (component Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
-      (place JP1 3200 -11200 front 0 (PN RF433))
+    (component Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical
+      (place JP1 3200 -9200 front 0 (PN "RF433 (RX500)"))
     )
     (component Sarama:SW420_Vertical_D5.0mm_P2.54mm
       (place SW2 10200 -37500 front 0 (PN "SW-420"))
@@ -162,11 +159,11 @@
       (place C1 55000 -39500 front 0 (PN 330uF/35V))
     )
     (component Module:WEMOS_D1_mini_light
-      (place U1 21500 -42100 front 90 (PN "WeMos D1 Mini"))
+      (place U1 22000 -42100 front 90 (PN "WeMos D1 Mini"))
     )
     (component "Sarama:RELAY-TH_CMA51H-S-DCXX-C"
       (place K4 55000 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
-      (place K3 6500 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
+      (place K3 7080 -26600 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K1 51400 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K2 38700 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
       (place K6 26000 -8400 front 90 (PN "CMA51H-S-DC12V-C"))
@@ -319,32 +316,6 @@
       (pin RoundRect[T]Pad_1950.000000x600.000000_150.571000_um_0.000000_0 14 2475 1905)
       (pin RoundRect[T]Pad_1950.000000x600.000000_150.571000_um_0.000000_0 15 2475 3175)
       (pin RoundRect[T]Pad_1950.000000x600.000000_150.571000_um_0.000000_0 16 2475 4445)
-    )
-    (image "Button_Switch_SMD:SW_SPST_B3U-3000P"
-      (outline (polygon signal 0  -2395 -1645  -2395 1645  -1245 1645  -1245 2345  1245 2345
-            1245 1645  2395 1645  2395 -1645))
-      (outline (path signal 120  -1650 1400  1650 1400))
-      (outline (path signal 120  -1650 1100  -1650 1400))
-      (outline (path signal 120  -1650 -1100  -1650 -1400))
-      (outline (path signal 120  -1650 -1400  1650 -1400))
-      (outline (path signal 120  -1000 1720  -1000 1400))
-      (outline (path signal 120  -500 2100  -1000 1720))
-      (outline (path signal 120  -500 2100  500 2100))
-      (outline (path signal 120  500 2100  1000 1720))
-      (outline (path signal 120  1000 1720  1000 1400))
-      (outline (path signal 120  1650 1400  1650 1100))
-      (outline (path signal 120  1650 -1400  1650 -1100))
-      (outline (path signal 100  -1500 1250  1500 1250))
-      (outline (path signal 100  -1500 -1250  -1500 1250))
-      (outline (path signal 100  -850 1650  -450 1950))
-      (outline (path signal 100  -850 1250  -850 1650))
-      (outline (path signal 100  -450 1950  450 1950))
-      (outline (path signal 100  450 1950  850 1650))
-      (outline (path signal 100  850 1650  850 1250))
-      (outline (path signal 100  1500 1250  1500 -1250))
-      (outline (path signal 100  1500 -1250  -1500 -1250))
-      (pin Rect[T]Pad_900.000000x1700.000000_um 1 -1700 0)
-      (pin Rect[T]Pad_900.000000x1700.000000_um 2 1700 0)
     )
     (image LED_SMD:LED_0805_2012Metric
       (outline (polygon signal 0  1675 -945  -1675 -945  -1675 945  1675 945))
@@ -565,22 +536,23 @@
       (outline (polygon signal 0  1695 -1695  -1695 -1695  -1695 1695  1695 1695))
       (pin Round[A]Pad_2700.000000_um 1 0 0)
     )
-    (image Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
-      (outline (polygon signal 0  1765 -6845  -1765 -6845  -1765 1765  1765 1765))
+    (image Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical
+      (outline (polygon signal 0  1765 -9385  -1765 -9385  -1765 1765  1765 1765))
       (outline (path signal 120  -1380 1380  0 1380))
       (outline (path signal 120  -1380 0  -1380 1380))
-      (outline (path signal 120  -1380 -1270  -1380 -6460))
+      (outline (path signal 120  -1380 -1270  -1380 -9000))
       (outline (path signal 120  -1380 -1270  1380 -1270))
-      (outline (path signal 120  -1380 -6460  1380 -6460))
-      (outline (path signal 120  1380 -1270  1380 -6460))
+      (outline (path signal 120  -1380 -9000  1380 -9000))
+      (outline (path signal 120  1380 -1270  1380 -9000))
       (outline (path signal 100  -1270 635  -635 1270))
-      (outline (path signal 100  -1270 -6350  -1270 635))
+      (outline (path signal 100  -1270 -8890  -1270 635))
       (outline (path signal 100  -635 1270  1270 1270))
-      (outline (path signal 100  1270 1270  1270 -6350))
-      (outline (path signal 100  1270 -6350  -1270 -6350))
+      (outline (path signal 100  1270 1270  1270 -8890))
+      (outline (path signal 100  1270 -8890  -1270 -8890))
       (pin Rect[A]Pad_1700.000000x1700.000000_um 1 0 0)
       (pin Round[A]Pad_1700.000000_um 2 0 -2540)
       (pin Round[A]Pad_1700.000000_um 3 0 -5080)
+      (pin Round[A]Pad_1700.000000_um 4 0 -7620)
     )
     (image Sarama:SW420_Vertical_D5.0mm_P2.54mm
       (outline (polygon signal 0  2295 -2295  -2295 -2295  -2295 2295  2295 2295))
@@ -1185,10 +1157,6 @@
       (shape (rect F.Cu -1475 -1750 1475 1750))
       (attach off)
     )
-    (padstack Rect[T]Pad_900.000000x1700.000000_um
-      (shape (rect F.Cu -450 -850 450 850))
-      (attach off)
-    )
     (padstack Rect[T]Pad_1000.000000x1500.000000_um
       (shape (rect F.Cu -500 -750 500 750))
       (attach off)
@@ -1233,7 +1201,7 @@
       (pins R4-1 R7-1 U4-4 C11-1 R14-1 RV1-1 U6-5 U1-8)
     )
     (net +5V
-      (pins R11-1 U5-4 SJ1-1 C4-1 C3C-1 D7-1 JP1-1 U1-9)
+      (pins R11-1 U5-4 SJ1-1 C4-1 C3C-1 D7-1 JP1-4 U1-9)
     )
     (net +5V_BUCK
       (pins D7-2 C3B-1 C3A-1 C9-1 R12-1 L1-2)
@@ -1275,9 +1243,9 @@
       (pins U3-1 U3-6 U1-4)
     )
     (net GND
-      (pins C6-2 R6-2 R8-2 C5-2 R3-2 D4-2 R10-2 C7-2 U4-2 U3-7 U3-8 SW1-1 D8-1 C11-2
-        C10-2 RV1-3 U6-2 D3-1 C4-2 C3C-2 C3B-2 C3A-2 R13-2 C2B-2 C2-2 U2-1 D1-2 J_BTN2-1
-        J_BEEP_GND-1 J_GND-1 JP1-2 SW2-2 C1-2 U1-10)
+      (pins C6-2 R6-2 R8-2 C5-2 R3-2 D4-2 R10-2 C7-2 U4-2 U3-7 U3-8 D8-1 C11-2 C10-2
+        RV1-3 U6-2 D3-1 C4-2 C3C-2 C3B-2 C3A-2 R13-2 C2B-2 C2-2 U2-1 D1-2 J_BTN2-1
+        J_BEEP_GND-1 J_GND-1 JP1-1 SW2-2 C1-2 U1-10)
     )
     (net IGN_IN
       (pins R2-1 J_IGN-1)
@@ -1340,10 +1308,10 @@
       (pins R6-1 R5-2 U1-14)
     )
     (net RF_OUT
-      (pins R5-1 JP1-3)
+      (pins R5-1 JP1-2 JP1-3)
     )
     (net RST
-      (pins SW1-2 J_RST-1 U1-1)
+      (pins J_RST-1 U1-1)
     )
     (net STANDAR_COM
       (pins J_STD2-1 K4-3)
