@@ -301,7 +301,12 @@ fun SportHudCockpitDock(
             ) {
                 HudMetricCell(
                     label = "SINYAL",
-                    value = if (isModuleConnected && liveRssiDbm != null) "${liveRssiDbm}dBm" else "OFF",
+                    value = when {
+                        !isModuleConnected || liveRssiDbm == null -> "OFF"
+                        liveRssiDbm >= -62 -> "KUAT"
+                        liveRssiDbm >= -76 -> "SEDANG"
+                        else -> "LEMAH"
+                    },
                     valueColor = if (isModuleConnected) onlineColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
@@ -328,7 +333,7 @@ fun SportHudCockpitDock(
                     modifier = Modifier.weight(1f)
                 )
                 HudMetricCell(
-                    label = "RF 433",
+                    label = "REMOTE",
                     value = when {
                         !isModuleConnected -> "--"
                         remoteFisikOn -> "AKTIF"

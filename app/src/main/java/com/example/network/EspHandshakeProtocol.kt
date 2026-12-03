@@ -33,9 +33,9 @@ object EspHandshakeParser {
     private val WHITESPACE_REGEX = Regex("\\s+")
 
     val defaultEsp8266RemotConfig: EspHandshakeConfig = EspHandshakeConfig(
-        deviceName = "ESP8266 Remote Motor",
-        board = "Wemos D1 Mini (esp8266remot)",
-        firmwareVersion = "2.2.2-dev",
+        deviceName = "Bikora SmartKey",
+        board = "Bikora SmartKey",
+        firmwareVersion = "1.0",
         handshakeDetected = true,
         capabilities = EspModuleCapabilities(
             ignition = true,
@@ -203,7 +203,7 @@ object EspHandshakeParser {
                 if ((hasHandshakeSignal || hasFeatureSchema) && !(handshakeBool == false && !hasFeatureSchema)) {
                     val board = rootObj.stringValue("board", "mcu", "chip", "hardware")
                         ?.ifBlank { null }
-                        ?: "ESP8266/ESP32"
+                        ?: "Bikora SmartKey"
                     val deviceName = rootObj.stringValue("device", "deviceName", "name", "module")
                         ?.ifBlank { null }
                         ?: board
@@ -486,11 +486,7 @@ object EspHandshakeParser {
 
         if (features.isEmpty()) return null
 
-        val detectedBoard = when {
-            trimmed.contains("ESP32", ignoreCase = true) -> "ESP32"
-            trimmed.contains("ESP8266", ignoreCase = true) || trimmed.contains("Wemos", ignoreCase = true) -> "Wemos D1 Mini (ESP8266)"
-            else -> "Perangkat Motor"
-        }
+        val detectedBoard = "Bikora SmartKey"
 
         val normalizedCmds = validCommands
             .map { DynamicFeatureItem.normalizeControlToken(it) }

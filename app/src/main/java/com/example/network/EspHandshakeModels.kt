@@ -133,8 +133,8 @@ data class EspModuleCapabilities(
 
 @Immutable
 data class EspHandshakeConfig(
-    val deviceName: String = "ESP8266/ESP32",
-    val board: String = "Wemos D1 Mini",
+    val deviceName: String = "Bikora SmartKey",
+    val board: String = "Bikora SmartKey",
     val firmwareVersion: String = "1.0",
     val handshakeDetected: Boolean = true,
     val wsPort: Int = 81,

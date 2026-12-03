@@ -114,7 +114,7 @@ private val usageGuideSteps = listOf(
         summary = "Hubungkan perangkat motor ke Hotspot HP dengan cepat tanpa kabel",
         icon = Icons.Filled.WifiTethering,
         points = listOf(
-            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi bawaan \"srmkey1234\" (atau Serial unit bila stiker pabrik mengaktifkan sandi unik). Mode Setup AP otomatis menutup demi keamanan jika idle 10 menit.",
+            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi yang tertera pada stiker perangkat. Mode Pengaturan Awal otomatis menutup demi keamanan jika tidak digunakan selama 10 menit.",
             "Buka menu Jaringan → Pasangkan Perangkat / Ganti HP, lalu ketuk Cek Perangkat — Kode Perangkat akan otomatis terisi di layar (bisa Anda ubah sesuai keinginan).",
             "Masukkan Nama & Sandi Hotspot HP lalu simpan. Untuk pemakaian harian berikutnya, cukup nyalakan Hotspot HP dan tunggu 3–5 detik hingga motor terhubung otomatis."
         )
@@ -167,7 +167,7 @@ private val usageGuideSteps = listOf(
         points = listOf(
             "Ganti HP / Ganti Hotspot: dilakukan khusus lewat Tombol 4 Remote Fisik (pastikan Mode Normal & kontak mati) dengan menekan 3x cepat tanpa bunyi lalu tekan & tahan tombol ke-4 (±2,5 detik) hingga terdengar 4x bunyi pendek agar jaringan SmartKey_Setup_XXXX aktif kembali.",
             "Mode Aman mengunci starter dan melindungi kunci kontak fisik dengan alarm saat motor ditinggal parkir.",
-            "Mode Hemat Daya: dapat diaktifkan lewat tombol Hemat di aplikasi, menahan Tombol 1 Remote Fisik selama 2–3 detik saat kontak mati, atau aktif otomatis setelah 24 jam parkir tanpa koneksi HP. Selama Mode Hemat, seluruh tombol remote fisik dan kunci kontak tetap bekerja normal.",
+            "Mode Hemat Daya: dapat diaktifkan lewat tombol Hemat di aplikasi, menahan Tombol 1 Remote Fisik selama 2–3 detik saat kontak mati, atau aktif otomatis setelah 12 jam parkir tanpa koneksi HP. Selama Mode Hemat, seluruh tombol remote fisik dan kunci kontak tetap bekerja normal.",
             "Bangun dari Mode Hemat Daya: tahan Tombol 2 Remote Fisik selama 2–3 detik hingga terdengar 1x bunyi panjang agar koneksi HP aktif kembali."
         )
     )
