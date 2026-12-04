@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SettingsRemote
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.sarama.motor.network.HapticHelper
@@ -1296,24 +1298,31 @@ private data class StarterBrandPreset(
 
 private val StarterBrandPresets = listOf(
     StarterBrandPreset(
+        id = "yamaha_smg",
+        label = "Yamaha SMG",
+        caption = "0,5 dtk • Pompa 3,5 dtk",
+        crankMs = 500,
+        pumpDelayMs = 3500
+    ),
+    StarterBrandPreset(
         id = "honda_acg",
-        label = "Honda Halus",
-        caption = "0,7 dtk • Injeksi",
+        label = "Honda ACG",
+        caption = "0,7 dtk • Pompa 2,5 dtk",
         crankMs = 700,
         pumpDelayMs = 2500
     ),
     StarterBrandPreset(
         id = "yamaha",
-        label = "Yamaha / Umum",
-        caption = "1,0 dtk • Injeksi",
+        label = "Injeksi Umum",
+        caption = "1,0 dtk • Pompa 2,5 dtk",
         crankMs = 1000,
         pumpDelayMs = 2500
     ),
     StarterBrandPreset(
         id = "karbu",
         label = "Karburator",
-        caption = "1,4 dtk • Langsung",
-        crankMs = 1400,
+        caption = "1,3 dtk • Tanpa Jeda",
+        crankMs = 1300,
         pumpDelayMs = 0
     )
 )
@@ -1374,6 +1383,10 @@ internal fun StarterCalibrationDialog(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = (if (isModuleConnected) onlineTint else dangerTint).copy(alpha = 0.30f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -1385,68 +1398,95 @@ internal fun StarterCalibrationDialog(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isModuleConnected) onlineTint else dangerTint,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                     )
                 }
 
-                // Quick brand presets
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Quick motor presets (modern 2x2 card grid)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Pilih Cepat Sesuai Jenis Motor",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        StarterBrandPresets.forEach { preset ->
-                            val isSelected = crankMs == preset.crankMs && pumpDelayMs == preset.pumpDelayMs
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = !calibrationState.isSaving) {
-                                        HapticHelper.vibrateTick(context, strong = false)
-                                        crankMs = preset.crankMs
-                                        pumpDelayMs = preset.pumpDelayMs
-                                    }
-                                    .testTag("btn_preset_${preset.id}")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    StarterBrandPresets.chunked(2).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val isSelected = crankMs == preset.crankMs && pumpDelayMs == preset.pumpDelayMs
+                                val cardShape = RoundedCornerShape(14.dp)
+                                Surface(
+                                    shape = cardShape,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(cardShape)
+                                        .clickable(enabled = !calibrationState.isSaving) {
+                                            HapticHelper.vibrateTick(context, strong = false)
+                                            crankMs = preset.crankMs
+                                            pumpDelayMs = preset.pumpDelayMs
+                                        }
+                                        .testTag("btn_preset_${preset.id}")
                                 ) {
-                                    Text(
-                                        text = preset.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = preset.caption,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = preset.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CheckCircle,
+                                                    contentDescription = "Terpilih",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = preset.caption,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
