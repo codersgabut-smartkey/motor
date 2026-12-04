@@ -99,7 +99,7 @@ jobs:
         with:
           name: Bikora-release-apk
           path: app/build/outputs/apk/release/Bikora-release.apk
-          retention-days: 30
+          retention-days: 3
 
   firmware-esp8266-compile:
     name: ESP8266 Firmware Compile & Export BIN
@@ -158,7 +158,7 @@ jobs:
         with:
           name: Sarama_SmartKey-ESP8266-OTA-bin
           path: build_firmware/Sarama_SmartKey.ino.bin
-          retention-days: 30
+          retention-days: 3
 
   publish-release:
     name: Publish GitHub Release Assets
