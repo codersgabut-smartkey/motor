@@ -68,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -316,12 +318,31 @@ fun PinLockOverlay(
         }
     }
 
+    var faceLowLightFillActive by remember { mutableStateOf(false) }
+    val fillLightAlpha by animateFloatAsState(
+        targetValue = if (faceLowLightFillActive && faceAutoScanActive) 1f else 0f,
+        label = "face_fill_light_alpha"
+    )
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         CockpitAdaptiveBackground(
             darkTheme = darkTheme,
             customBackgroundPath = customBackgroundPath,
             backgroundDimLevel = backgroundDimLevel
         )
+        if (fillLightAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0xFFFFFBF2).copy(alpha = 0.88f * fillLightAlpha),
+                            0.42f to Color(0xFFFFFBF2).copy(alpha = 0.50f * fillLightAlpha),
+                            0.72f to Color.Transparent
+                        )
+                    )
+            )
+        }
         val viewportHeight = maxHeight
         val compactHeight = viewportHeight < 640.dp
         val keySize = if (compactHeight) 58.dp else if (faceAutoScanActive) 64.dp else 68.dp
@@ -362,7 +383,8 @@ fun PinLockOverlay(
                         },
                         ringSize = faceRingSize,
                         hideCameraPreview = hideFaceCameraPreview,
-                        requireEyesOpen = faceRequireEyesOpen
+                        requireEyesOpen = faceRequireEyesOpen,
+                        onLowLightChanged = { faceLowLightFillActive = it }
                     )
                 } else {
                     Box(
