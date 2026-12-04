@@ -1127,7 +1127,7 @@ fun SettingsHubScreen(
                                 SettingsSwitchRow(
                                     title = "Nyalakan Kendaraan via Sidik Jari",
                                     subtitle = if (canUseFingerprintForMotor) {
-                                        "Hidupkan & matikan kendaraan dengan sidik jari • tombol Starter & Langsung Hidup di menu otomatis disembunyikan saat aktif"
+                                        "Hidupkan & matikan kendaraan dengan sidik jari • tombol Kontak ON, Starter, Langsung Hidup, & Pemanas Mesin otomatis disembunyikan saat mesin mati"
                                     } else {
                                         "Sensor sidik jari belum aktif di pengaturan keamanan HP Anda"
                                     },
@@ -1136,14 +1136,35 @@ fun SettingsHubScreen(
                                     checked = settings.fingerprintMotorControlEnabled && canUseFingerprintForMotor,
                                     testTag = "switch_fingerprint_motor_control",
                                     onCheckedChange = { enable ->
-                                        if (enable && !canUseFingerprintForMotor) {
-                                            Toast.makeText(
-                                                context,
-                                                "Aktifkan sidik jari terlebih dahulu di pengaturan keamanan HP Anda.",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                        if (enable) {
+                                            if (!canUseFingerprintForMotor) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Aktifkan sidik jari terlebih dahulu di pengaturan keamanan HP Anda.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                onToggleFingerprintMotorControl(true)
+                                            }
+                                        } else if (canUseFingerprintForMotor) {
+                                            BiometricAuthHelper.authenticate(
+                                                context = context,
+                                                title = "Nonaktifkan Kontrol Sidik Jari",
+                                                subtitle = "Tempelkan sidik jari pemilik untuk menonaktifkan fitur ini",
+                                                mode = BiometricPromptMode.FINGERPRINT,
+                                                negativeButtonText = "Batal",
+                                                onNegativeButton = {},
+                                                onSuccess = {
+                                                    onToggleFingerprintMotorControl(false)
+                                                },
+                                                onError = { errMsg ->
+                                                    if (errMsg.isNotBlank()) {
+                                                        Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            )
                                         } else {
-                                            onToggleFingerprintMotorControl(enable)
+                                            onToggleFingerprintMotorControl(false)
                                         }
                                     }
                                 )

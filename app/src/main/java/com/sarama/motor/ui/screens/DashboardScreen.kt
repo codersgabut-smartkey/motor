@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
@@ -290,7 +289,8 @@ fun DashboardScreen(
                     safeHoldEnabled = uiState.settings.safeHoldButtonsEnabled,
                     connectionState = uiState.connectionState,
                     showStarter = showStarter && !uiState.settings.fingerprintMotorControlEnabled,
-                    showIgnition = showIgnition,
+                    showFingerprintStart = uiState.settings.fingerprintMotorControlEnabled,
+                    showIgnition = showIgnition && (!uiState.settings.fingerprintMotorControlEnabled || uiState.ignitionOn),
                     showModeAman = showModeAman,
                     smartClickCount = uiState.smartClickCount,
                     isSmartProcessing = uiState.isSmartProcessing,
@@ -321,6 +321,38 @@ fun DashboardScreen(
                     onAutoScan = onAutoScanAndSave,
                     onStarterPressDown = onStarterPressDown,
                     onStarterRelease = onStarterRelease,
+                    onFingerprintStartClick = {
+                        if (!uiState.isModuleConnected) {
+                            onPromptOffline()
+                            return@SmartCockpitConsoleSurface
+                        }
+                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
+                        val motorCurrentlyOn = uiState.ignitionOn
+                        com.sarama.motor.network.BiometricAuthHelper.authenticate(
+                            context = context,
+                            title = if (motorCurrentlyOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
+                            subtitle = if (motorCurrentlyOn) {
+                                "Tempelkan sidik jari untuk mematikan kontak dan mesin"
+                            } else {
+                                "Tempelkan sidik jari untuk langsung menghidupkan mesin"
+                            },
+                            mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
+                            negativeButtonText = "Batal",
+                            onNegativeButton = {},
+                            onSuccess = {
+                                if (motorCurrentlyOn) {
+                                    onExecuteAction(MotorAction.IGNITION_OFF)
+                                } else {
+                                    onExecuteAction(MotorAction.DIRECT_START)
+                                }
+                            },
+                            onError = { errMsg ->
+                                if (errMsg.isNotBlank()) {
+                                    Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    },
                     onToggleIgnition = onToggleIgnition,
                     onModeAman = { onExecuteAction(MotorAction.MODE_AMAN) },
                     onModeNormal = { onExecuteAction(MotorAction.MODE_NORMAL) }
@@ -641,25 +673,30 @@ fun DashboardScreen(
                     onToggleFloating,
                     onPromptOffline
                 ) {
-                    listOf(
-                        CompactDockIconItem(
-                            id = "warmup",
-                            label = warmUpLabel,
-                            contentDescription = "Timer Pemanas Mesin",
-                            icon = if (warmUpIsRunning) Icons.Filled.Timer else Icons.Filled.LocalFireDepartment,
-                            isActive = warmUpIsRunning,
-                            isHardwareReady = hardwareReady || warmUpIsRunning,
-                            accentColor = primaryAccent,
-                            testTag = "btn_open_warmup_sheet",
-                            onClick = {
-                                if (!hardwareReady && !warmUpIsRunning) {
-                                    onPromptOffline()
-                                    return@CompactDockIconItem
+                    (if (!uiState.settings.fingerprintMotorControlEnabled || warmUpIsRunning) {
+                        listOf(
+                            CompactDockIconItem(
+                                id = "warmup",
+                                label = warmUpLabel,
+                                contentDescription = "Timer Pemanas Mesin",
+                                icon = if (warmUpIsRunning) Icons.Filled.Timer else Icons.Filled.LocalFireDepartment,
+                                isActive = warmUpIsRunning,
+                                isHardwareReady = hardwareReady || warmUpIsRunning,
+                                accentColor = primaryAccent,
+                                testTag = "btn_open_warmup_sheet",
+                                onClick = {
+                                    if (!hardwareReady && !warmUpIsRunning) {
+                                        onPromptOffline()
+                                        return@CompactDockIconItem
+                                    }
+                                    if (!acceptDockUiTap()) return@CompactDockIconItem
+                                    showWarmUpSheet = true
                                 }
-                                if (!acceptDockUiTap()) return@CompactDockIconItem
-                                showWarmUpSheet = true
-                            }
-                        ),
+                            )
+                        )
+                    } else {
+                        emptyList()
+                    }) + listOf(
                         CompactDockIconItem(
                             id = "quick_parking",
                             label = if (hasSavedParking) "Parkir ✓" else "Parkir GPS",
@@ -686,58 +723,7 @@ fun DashboardScreen(
                                 onToggleFloating()
                             }
                         )
-                    ) + if (uiState.settings.fingerprintMotorControlEnabled) {
-                        listOf(
-                            CompactDockIconItem(
-                                id = "fingerprint_motor_control",
-                                label = "Sidik Jari",
-                                contentDescription = if (uiState.ignitionOn) {
-                                    "Matikan Motor dengan Sidik Jari"
-                                } else {
-                                    "Hidupkan Motor dengan Sidik Jari"
-                                },
-                                icon = Icons.Filled.Fingerprint,
-                                isActive = uiState.ignitionOn,
-                                isHardwareReady = hardwareReady,
-                                accentColor = emeraldAccent,
-                                testTag = "btn_fingerprint_motor_control",
-                                onClick = {
-                                    if (!hardwareReady) {
-                                        onPromptOffline()
-                                        return@CompactDockIconItem
-                                    }
-                                    if (!acceptDockUiTap()) return@CompactDockIconItem
-                                    val motorCurrentlyOn = uiState.ignitionOn
-                                    com.sarama.motor.network.BiometricAuthHelper.authenticate(
-                                        context = context,
-                                        title = if (motorCurrentlyOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
-                                        subtitle = if (motorCurrentlyOn) {
-                                            "Tempelkan sidik jari untuk mematikan kontak dan mesin"
-                                        } else {
-                                            "Tempelkan sidik jari untuk langsung menghidupkan mesin"
-                                        },
-                                        mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
-                                        negativeButtonText = "Batal",
-                                        onNegativeButton = {},
-                                        onSuccess = {
-                                            if (motorCurrentlyOn) {
-                                                onExecuteAction(MotorAction.IGNITION_OFF)
-                                            } else {
-                                                onExecuteAction(MotorAction.DIRECT_START)
-                                            }
-                                        },
-                                        onError = { errMsg ->
-                                            if (errMsg.isNotBlank()) {
-                                                Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    )
-                                }
-                            )
-                        )
-                    } else {
-                        emptyList()
-                    }
+                    )
                 }
 
                 when (uiState.settings.menuLayoutStyle) {

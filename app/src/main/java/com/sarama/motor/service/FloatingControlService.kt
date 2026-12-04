@@ -647,7 +647,9 @@ class FloatingControlService : Service() {
         successDetail: String
     ) {
         if (isDismissing) return
-        if (currentSettings.fingerprintMotorControlEnabled && action == MotorAction.DIRECT_START) {
+        if (currentSettings.fingerprintMotorControlEnabled &&
+            (action == MotorAction.DIRECT_START || action == MotorAction.IGNITION_ON)
+        ) {
             updateFeedbackBar(
                 tag = "SIDIK JARI",
                 detail = "Nyalakan motor lewat Sidik Jari di aplikasi",

@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -169,8 +170,10 @@ fun SmartIgnitionConsoleCard(
     onModeAman: () -> Unit,
     onModeNormal: () -> Unit,
     showStarter: Boolean = true,
+    showFingerprintStart: Boolean = false,
     showIgnition: Boolean = true,
     showModeAman: Boolean = true,
+    onFingerprintStartClick: () -> Unit = {},
     smartClickCount: Int = 0,
     isSmartProcessing: Boolean = false,
     modifier: Modifier = Modifier
@@ -290,7 +293,7 @@ fun SmartIgnitionConsoleCard(
                     .padding(horizontal = 4.dp)
             )
         }
-        if (showStarter || showIgnition || showModeAman) {
+        if (showStarter || showFingerprintStart || showIgnition || showModeAman) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -454,6 +457,94 @@ fun SmartIgnitionConsoleCard(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
                                 },
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else if (showFingerprintStart) {
+                    val fpShape = STARTER_SHAPE
+                    val fpAccent = when {
+                        !isModuleConnected -> MaterialTheme.colorScheme.outline.copy(alpha = 0.72f)
+                        ignitionOn -> MaterialTheme.colorScheme.primary
+                        else -> Color(0xFF10B981)
+                    }
+                    val fpBrush = remember(fpAccent, isModuleConnected, ignitionOn, restingTileBg) {
+                        Brush.radialGradient(
+                            colors = listOf(
+                                fpAccent.copy(alpha = if (!isModuleConnected) 0.06f else if (ignitionOn) 0.34f else 0.24f),
+                                if (isModuleConnected) fpAccent.copy(alpha = 0.12f) else restingTileBg
+                            )
+                        )
+                    }
+                    val fpInteraction = remember { MutableInteractionSource() }
+                    val fpPressed by fpInteraction.collectIsPressedAsState()
+                    val fpScale by animateFloatAsState(
+                        targetValue = if (isModuleConnected && fpPressed) 0.95f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessHigh
+                        ),
+                        label = "console_fp_scale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1.0f)
+                            .height(126.dp)
+                            .graphicsLayer {
+                                scaleX = fpScale
+                                scaleY = fpScale
+                                alpha = if (!isModuleConnected) 0.48f else 1f
+                            }
+                            .clip(fpShape)
+                            .background(fpBrush)
+                            .border(
+                                width = 1.dp,
+                                color = if (isModuleConnected) fpAccent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                shape = fpShape
+                            )
+                            .clickable(
+                                interactionSource = fpInteraction,
+                                indication = ripple(),
+                                onClick = {
+                                    HapticHelper.vibrateTick(context, strong = isModuleConnected)
+                                    onFingerprintStartClick()
+                                }
+                            )
+                            .testTag("btn_fingerprint_motor_control"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isModuleConnected) fpAccent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest
+                            ) {
+                                Text(
+                                    text = when {
+                                        !isModuleConnected -> "TERPUTUS"
+                                        ignitionOn -> "MATIKAN"
+                                        else -> "HIDUPKAN"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isModuleConnected) fpAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.Fingerprint,
+                                contentDescription = if (ignitionOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
+                                tint = fpAccent,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "SIDIK JARI",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                         }
