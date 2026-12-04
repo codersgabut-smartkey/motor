@@ -53,9 +53,9 @@ data class FaceAnalysisOutput(
  * 2) Natural subtle 3D head yaw movement (>= 10 degrees range) while eyes are open.
  */
 class FaceLivenessTracker(
-    private val minOpenProb: Float = 0.55f,
-    private val maxClosedProb: Float = 0.25f,
-    private val minYawSpanDeg: Float = 10f
+    private val minOpenProb: Float = 0.42f,
+    private val maxClosedProb: Float = 0.36f,
+    private val minYawSpanDeg: Float = 6.5f
 ) {
     private var sawEyesOpenBeforeBlink = false
     private var sawEyesClosed = false
@@ -153,8 +153,8 @@ class LowLightFillController(
 object FaceRecognitionEngine {
     const val EMBEDDING_DIM = 164
     const val ENROLL_TARGET_SAMPLES = 5
-    const val MATCH_THRESHOLD = 0.78f
-    const val MIN_EYE_OPEN_PROBABILITY = 0.50f
+    const val MATCH_THRESHOLD = 0.75f
+    const val MIN_EYE_OPEN_PROBABILITY = 0.38f
 
     private const val DETECT_MAX_DIM = 320
     private const val CROP_SIZE = 32
@@ -226,36 +226,29 @@ object FaceRecognitionEngine {
     }
 
     internal fun prepareForDetection(source: Bitmap, rotationDegrees: Int, mirrorHorizontal: Boolean): Bitmap {
+        val normRot = ((rotationDegrees % 360) + 360) % 360
+        val swapsAxes = (normRot == 90 || normRot == 270)
+        val rotW = if (swapsAxes) source.height else source.width
+        val rotH = if (swapsAxes) source.width else source.height
+
+        val scale = min(1f, DETECT_MAX_DIM.toFloat() / max(rotW, rotH).toFloat())
+        val targetW = max(96, (rotW * scale).roundToInt())
+        val targetH = max(96, (rotH * scale).roundToInt())
+
+        val scaled = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(scaled)
         val matrix = Matrix().apply {
-            if (rotationDegrees != 0) {
-                postRotate(rotationDegrees.toFloat())
+            postTranslate(-source.width * 0.5f, -source.height * 0.5f)
+            if (normRot != 0) {
+                postRotate(normRot.toFloat())
             }
             if (mirrorHorizontal) {
                 postScale(-1f, 1f)
             }
+            postScale(targetW.toFloat() / rotW.toFloat(), targetH.toFloat() / rotH.toFloat())
+            postTranslate(targetW * 0.5f, targetH * 0.5f)
         }
-        val rotated = if (rotationDegrees != 0 || mirrorHorizontal) {
-            Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-        } else {
-            source
-        }
-
-        val scale = min(1f, DETECT_MAX_DIM.toFloat() / max(rotated.width, rotated.height).toFloat())
-        val targetW = max(96, (rotated.width * scale).roundToInt())
-        val targetH = max(96, (rotated.height * scale).roundToInt())
-
-        val scaled = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(scaled)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(
-            rotated,
-            Rect(0, 0, rotated.width, rotated.height),
-            Rect(0, 0, targetW, targetH),
-            paint
-        )
-        if (rotated !== source) {
-            rotated.recycle()
-        }
+        canvas.drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
         return scaled
     }
 
@@ -299,21 +292,25 @@ object FaceRecognitionEngine {
 
         val mid: PointF
         val eyesDist: Float
+        var rollDeg = 0f
         if (leftEye != null && rightEye != null) {
             mid = PointF((leftEye.x + rightEye.x) * 0.5f, (leftEye.y + rightEye.y) * 0.5f)
-            eyesDist = hypot((rightEye.x - leftEye.x).toDouble(), (rightEye.y - leftEye.y).toDouble()).toFloat()
+            val dx = (rightEye.x - leftEye.x).toDouble()
+            val dy = (rightEye.y - leftEye.y).toDouble()
+            eyesDist = hypot(dx, dy).toFloat()
+            rollDeg = Math.toDegrees(atan2(dy, dx)).toFloat().coerceIn(-30f, 30f)
         } else {
             mid = PointF(box.exactCenterX(), box.top + box.height() * 0.36f)
             eyesDist = box.width() * 0.38f
         }
 
         val eyesRatio = eyesDist / minDim
-        if (eyesRatio < 0.13f) {
+        if (eyesRatio < 0.11f) {
             return FaceAnalysisOutput(FaceFrameStatus.TOO_FAR)
         }
 
         // Reject extreme side-profiles / tilted poses to keep matching stable
-        if (abs(face.headEulerAngleY) > 28f || abs(face.headEulerAngleZ) > 28f) {
+        if (abs(face.headEulerAngleY) > 30f || abs(face.headEulerAngleZ) > 30f) {
             return FaceAnalysisOutput(FaceFrameStatus.LOW_CONFIDENCE)
         }
 
@@ -335,24 +332,25 @@ object FaceRecognitionEngine {
             }
         }
 
-        // Canonical eye-aligned face box (eyebrows through chin)
-        val halfW = eyesDist * 1.22f
-        val topY = mid.y - eyesDist * 0.78f
-        val bottomY = mid.y + eyesDist * 1.62f
-
-        val left = (mid.x - halfW).roundToInt().coerceIn(0, w - 2)
-        val right = (mid.x + halfW).roundToInt().coerceIn(left + 2, w)
-        val top = topY.roundToInt().coerceIn(0, h - 2)
-        val bottom = bottomY.roundToInt().coerceIn(top + 2, h)
+        // Canonical eye-aligned & roll-corrected face box (eyebrows through chin)
+        val boxW = max(4f, eyesDist * 2.44f)
+        val boxH = max(4f, eyesDist * 2.40f)
+        val scaleX = CROP_SIZE.toFloat() / boxW
+        val scaleY = CROP_SIZE.toFloat() / boxH
+        val targetEyeCenterX = CROP_SIZE * 0.5f
+        val targetEyeCenterY = CROP_SIZE * (0.78f / 2.40f)
 
         val crop = Bitmap.createBitmap(CROP_SIZE, CROP_SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(crop)
-        canvas.drawBitmap(
-            bitmap,
-            Rect(left, top, right, bottom),
-            Rect(0, 0, CROP_SIZE, CROP_SIZE),
-            Paint(Paint.FILTER_BITMAP_FLAG)
-        )
+        val cropMatrix = Matrix().apply {
+            postTranslate(-mid.x, -mid.y)
+            if (abs(rollDeg) > 1.5f) {
+                postRotate(-rollDeg)
+            }
+            postScale(scaleX, scaleY)
+            postTranslate(targetEyeCenterX, targetEyeCenterY)
+        }
+        canvas.drawBitmap(bitmap, cropMatrix, Paint(Paint.FILTER_BITMAP_FLAG))
 
         val pixels = IntArray(CROP_SIZE * CROP_SIZE)
         crop.getPixels(pixels, 0, CROP_SIZE, 0, 0, CROP_SIZE, CROP_SIZE)

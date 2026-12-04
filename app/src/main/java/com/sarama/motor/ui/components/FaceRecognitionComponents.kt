@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Size
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.animateColorAsState
@@ -167,13 +170,15 @@ fun FaceLiveScannerRing(
     modifier: Modifier = Modifier,
     ringSize: Dp = 84.dp,
     hideCameraPreview: Boolean = false,
-    requireEyesOpen: Boolean = true
+    requireEyesOpen: Boolean = true,
+    onLowLightChanged: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isDark = isCockpitDarkTheme()
     val latestOnMatched by rememberUpdatedState(onMatched)
     val latestOnStatus by rememberUpdatedState(onStatusChanged)
+    val latestOnLowLight by rememberUpdatedState(onLowLightChanged)
     val templates by rememberUpdatedState(enrolledTemplates)
 
     var scanState by remember { mutableStateOf(FaceScanUiState.SCANNING) }
@@ -187,7 +192,14 @@ fun FaceLiveScannerRing(
         }
     }
 
-    AutoScreenFillLightEffect(active = lowLightBoostActive && scanState != FaceScanUiState.RECOGNIZED)
+    val effectiveLowLight = lowLightBoostActive && scanState != FaceScanUiState.RECOGNIZED
+    AutoScreenFillLightEffect(active = effectiveLowLight)
+    LaunchedEffect(effectiveLowLight) {
+        latestOnLowLight?.invoke(effectiveLowLight)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnLowLight?.invoke(false) }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "face_ring_spin")
     val sweepAngleOffset by infiniteTransition.animateFloat(
@@ -268,7 +280,16 @@ fun FaceLiveScannerRing(
                         it.surfaceProvider = previewView.surfaceProvider
                     }
                 } else null
+                val analysisResolution = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(480, 360),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
+                    )
+                    .build()
                 val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(analysisResolution)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
@@ -278,7 +299,7 @@ fun FaceLiveScannerRing(
                     try {
                         if (isDisposed.get() || matchedOnce.get()) return@setAnalyzer
                         val now = SystemClock.elapsedRealtime()
-                        val throttleMs = if (requireEyesOpen && !livenessTracker.isLivenessConfirmed) 90L else 150L
+                        val throttleMs = if (requireEyesOpen && !livenessTracker.isLivenessConfirmed) 45L else 90L
                         if (now - lastAnalyzeMs.get() < throttleMs) return@setAnalyzer
                         lastAnalyzeMs.set(now)
 
@@ -339,7 +360,7 @@ fun FaceLiveScannerRing(
                                         }
                                     }
                                 } else {
-                                    consecutiveMatches = 0
+                                    consecutiveMatches = (consecutiveMatches - 1).coerceAtLeast(0)
                                     consecutiveMismatches++
                                     if (consecutiveMismatches >= 6) {
                                         mainHandler.post {
@@ -676,7 +697,16 @@ fun FaceEnrollmentDialog(
                                 val preview = Preview.Builder().build().also {
                                     it.surfaceProvider = previewView.surfaceProvider
                                 }
+                                val enrollResolution = ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            Size(480, 360),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                        )
+                                    )
+                                    .build()
                                 val analysis = ImageAnalysis.Builder()
+                                    .setResolutionSelector(enrollResolution)
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                                     .build()
