@@ -47,9 +47,9 @@ enum class ShakeSensitivity(
     val description: String,
     val thresholdMps2: Float
 ) {
-    LOW("Rendah", "Perlu goyangan kuat • aman di jalan berlubang", 18.0f),
-    MEDIUM("Sedang", "Standar harian • seimbang & responsif", 13.5f),
-    HIGH("Tinggi", "Sangat peka • goyangan ringan langsung aktif", 10.2f);
+    LOW("Rendah", "Perlu goyangan kuat & tegas • sangat aman di saku/jalan berlubang", 26.0f),
+    MEDIUM("Sedang", "Standar harian • goyangan bolak-balik mantap", 19.0f),
+    HIGH("Tinggi", "Responsif • goyangan ringan langsung aktif", 13.5f);
 
     companion object {
         fun fromStored(value: String?): ShakeSensitivity =

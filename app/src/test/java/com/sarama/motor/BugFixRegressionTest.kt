@@ -324,21 +324,21 @@ class BugFixRegressionTest {
     fun `DoubleShakeGestureTracker rejects single pothole bump and requires rhythmic double peak`() {
         val tracker = ShakeControlDetector.DoubleShakeGestureTracker()
         // Single bump (pothole) must NOT trigger
-        assertFalse(tracker.observe(linearAccelerationMps2 = 16.0f, nowMs = 1_000L))
-        // Immediate ringing sample < 90ms from same pothole impact must NOT trigger
-        assertFalse(tracker.observe(linearAccelerationMps2 = 15.5f, nowMs = 1_050L))
+        assertFalse(tracker.observe(linearAccelerationMps2 = 21.0f, nowMs = 1_000L))
+        // Immediate ringing sample < 130ms from same pothole impact must NOT trigger
+        assertFalse(tracker.observe(linearAccelerationMps2 = 20.5f, nowMs = 1_080L))
         // Intentional second shake peak at +220ms MUST trigger
-        assertTrue(tracker.observe(linearAccelerationMps2 = 15.0f, nowMs = 1_220L))
+        assertTrue(tracker.observe(linearAccelerationMps2 = 20.0f, nowMs = 1_220L))
 
-        // During 2200ms cooldown, subsequent shakes must be ignored
-        assertFalse(tracker.observe(linearAccelerationMps2 = 18.0f, nowMs = 2_000L))
-        assertFalse(tracker.observe(linearAccelerationMps2 = 18.0f, nowMs = 2_250L))
+        // During 2500ms cooldown, subsequent shakes must be ignored
+        assertFalse(tracker.observe(linearAccelerationMps2 = 22.0f, nowMs = 2_000L))
+        assertFalse(tracker.observe(linearAccelerationMps2 = 22.0f, nowMs = 2_250L))
 
         // After cooldown expires (t = 4000ms), peaks spaced > 550ms apart reset window instead of triggering
-        assertFalse(tracker.observe(linearAccelerationMps2 = 16.0f, nowMs = 4_000L))
-        assertFalse(tracker.observe(linearAccelerationMps2 = 16.0f, nowMs = 4_700L))
+        assertFalse(tracker.observe(linearAccelerationMps2 = 21.0f, nowMs = 4_000L))
+        assertFalse(tracker.observe(linearAccelerationMps2 = 21.0f, nowMs = 4_700L))
         // Now 4_700 became the new first peak; second peak at 4_950 (+250ms) triggers cleanly
-        assertTrue(tracker.observe(linearAccelerationMps2 = 16.0f, nowMs = 4_950L))
+        assertTrue(tracker.observe(linearAccelerationMps2 = 21.0f, nowMs = 4_950L))
     }
 
     @Test
