@@ -103,6 +103,49 @@ class FaceLivenessTracker(
 }
 
 /**
+ * Hysteresis controller for automatic low-light screen fill-light & brightness boost.
+ * Turns ON quickly in dim environments and requires sustained bright frames to turn OFF
+ * so the screen never flickers when its own glow illuminates the face.
+ */
+class LowLightFillController(
+    private val darkThresholdLuma: Float = 58f,
+    private val brightReleaseLuma: Float = 125f,
+    private val darkFramesToEnable: Int = 2,
+    private val brightFramesToDisable: Int = 8
+) {
+    private var consecutiveDarkFrames = 0
+    private var consecutiveBrightFrames = 0
+    var isFillLightActive: Boolean = false
+        private set
+
+    fun reset() {
+        consecutiveDarkFrames = 0
+        consecutiveBrightFrames = 0
+        isFillLightActive = false
+    }
+
+    fun observe(frameMeanLuma: Float, isFaceTooDark: Boolean): Boolean {
+        if (isFaceTooDark || frameMeanLuma < darkThresholdLuma) {
+            consecutiveDarkFrames++
+            consecutiveBrightFrames = 0
+            if (!isFillLightActive && consecutiveDarkFrames >= darkFramesToEnable) {
+                isFillLightActive = true
+            }
+        } else if (isFillLightActive && frameMeanLuma >= brightReleaseLuma) {
+            consecutiveBrightFrames++
+            consecutiveDarkFrames = 0
+            if (consecutiveBrightFrames >= brightFramesToDisable) {
+                isFillLightActive = false
+            }
+        } else {
+            consecutiveDarkFrames = 0
+            consecutiveBrightFrames = 0
+        }
+        return isFillLightActive
+    }
+}
+
+/**
  * 100% on-device offline Face Detection + Active Blink/Yaw Liveness + Illumination-Invariant Descriptor.
  * Uses ML Kit on-device FaceDetection (landmarks + eye-open probability + head pose) so static photos
  * and closed eyes are rejected when liveness verification is required, then extracts a 164-dim unit vector.
@@ -115,6 +158,33 @@ object FaceRecognitionEngine {
 
     private const val DETECT_MAX_DIM = 320
     private const val CROP_SIZE = 32
+
+    /**
+     * Fast 8x8 sampled average luminance (0..255) across the full camera frame
+     * for low-light auto-brightness detection even before a face is visible.
+     */
+    fun estimateFrameLuminance(bitmap: Bitmap): Float {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return 128f
+        val cols = 8
+        val rows = 8
+        var sum = 0f
+        var count = 0
+        for (ry in 0 until rows) {
+            val y = ((ry + 0.5f) * h / rows).toInt().coerceIn(0, h - 1)
+            for (cx in 0 until cols) {
+                val x = ((cx + 0.5f) * w / cols).toInt().coerceIn(0, w - 1)
+                val px = bitmap.getPixel(x, y)
+                val r = (px shr 16) and 0xFF
+                val g = (px shr 8) and 0xFF
+                val b = px and 0xFF
+                sum += 0.299f * r + 0.587f * g + 0.114f * b
+                count++
+            }
+        }
+        return if (count > 0) sum / count else 128f
+    }
 
     fun createDetector(): FaceDetector {
         val options = FaceDetectorOptions.Builder()
