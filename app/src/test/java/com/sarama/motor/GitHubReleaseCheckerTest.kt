@@ -63,4 +63,38 @@ class GitHubReleaseCheckerTest {
         assertNull(GitHubReleaseChecker.parseLatestReleaseJson(""))
         assertNull(GitHubReleaseChecker.parseLatestReleaseJson("{}"))
     }
+
+    @Test
+    fun extractTagFromReleaseRedirect_extractsTagSafely() {
+        assertEquals(
+            "v3.3.14-release",
+            GitHubReleaseChecker.extractTagFromReleaseRedirect(
+                "https://github.com/codersgabut/Bikora-Releases/releases/tag/v3.3.14-release"
+            )
+        )
+        assertNull(
+            GitHubReleaseChecker.extractTagFromReleaseRedirect(
+                "https://github.com/codersgabut/Bikora-Releases/releases"
+            )
+        )
+        assertNull(
+            GitHubReleaseChecker.extractTagFromReleaseRedirect(
+                "https://github.com/codersgabut/Bikora-Releases/releases/tag/../evil"
+            )
+        )
+    }
+
+    @Test
+    fun buildReleaseInfoFromTag_buildsTrustedAssetUrls() {
+        val info = GitHubReleaseChecker.buildReleaseInfoFromTag("v3.3.15-release")
+        assertEquals("3.3.15", info.normalizedVersion)
+        assertEquals(
+            "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.15-release/Bikora-v3.3.15-release.apk",
+            info.apkDownloadUrl
+        )
+        assertEquals(
+            "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.15-release/Sarama_SmartKey-v3.3.15-release-ota.bin",
+            info.firmwareDownloadUrl
+        )
+    }
 }
