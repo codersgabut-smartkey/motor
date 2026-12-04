@@ -70,6 +70,9 @@ jobs:
       - name: Run Debug Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
+      - name: Run Android Lint (Debug)
+        run: ./gradlew lintDebug --no-daemon
+
       - name: Build Release APK
         run: ./gradlew assembleRelease --no-daemon
 

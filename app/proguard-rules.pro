@@ -4,18 +4,18 @@
 
 # Keep Room database, DAO, and entity constructors/fields required by generated SQLite code
 -keep class * extends androidx.room.RoomDatabase
--keep class com.example.data.WifiMotorDatabase { *; }
--keep class com.example.data.WifiMotorDao { *; }
--keep class com.example.data.MotorEntity { *; }
+-keep class com.sarama.motor.data.WifiMotorDatabase { *; }
+-keep class com.sarama.motor.data.WifiMotorDao { *; }
+-keep class com.sarama.motor.data.MotorEntity { *; }
 
 # Keep Android entrypoints (Application, Activity, Services, Tile, Widget)
--keep class com.example.WifiMotorApp { *; }
--keep class com.example.MainActivity { *; }
--keep class com.example.service.FloatingControlService { *; }
--keep class com.example.service.MotorDiscoveryService { *; }
--keep class com.example.service.MotorQuickTileService { *; }
--keep class com.example.widget.MotorWidgetProvider { *; }
--keep class com.example.widget.MotorWidgetActionReceiver { *; }
+-keep class com.sarama.motor.WifiMotorApp { *; }
+-keep class com.sarama.motor.MainActivity { *; }
+-keep class com.sarama.motor.service.FloatingControlService { *; }
+-keep class com.sarama.motor.service.MotorDiscoveryService { *; }
+-keep class com.sarama.motor.service.MotorQuickTileService { *; }
+-keep class com.sarama.motor.widget.MotorWidgetProvider { *; }
+-keep class com.sarama.motor.widget.MotorWidgetActionReceiver { *; }
 
 # Keep Firebase/ML Kit ComponentRegistrar constructors & methods for R8 Full Mode (AGP 8+/9+)
 # (firebase-components 16.1.0 ships a legacy -keep rule without <init>() which R8 Full Mode strips)

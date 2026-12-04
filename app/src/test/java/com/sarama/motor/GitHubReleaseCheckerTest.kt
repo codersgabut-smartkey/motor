@@ -1,0 +1,66 @@
+package com.sarama.motor
+
+import com.sarama.motor.network.GitHubReleaseChecker
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubReleaseCheckerTest {
+
+    @Test
+    fun normalizeVersion_stripsPrefixAndSuffix() {
+        assertEquals("3.3.12", GitHubReleaseChecker.normalizeVersion("v3.3.12-release"))
+        assertEquals("3.3.12", GitHubReleaseChecker.normalizeVersion("V3.3.12"))
+        assertEquals("3.4.0", GitHubReleaseChecker.normalizeVersion("3.4.0+build12"))
+    }
+
+    @Test
+    fun isNewerVersion_comparesNumericSegmentsCorrectly() {
+        assertTrue(GitHubReleaseChecker.isNewerVersion("v3.3.13-release", "3.3.12"))
+        assertTrue(GitHubReleaseChecker.isNewerVersion("v3.10.0", "3.3.12"))
+        assertTrue(GitHubReleaseChecker.isNewerVersion("v4.0.0-release", "3.9.99"))
+        assertFalse(GitHubReleaseChecker.isNewerVersion("v3.3.12-release", "3.3.12"))
+        assertFalse(GitHubReleaseChecker.isNewerVersion("v3.3.11-release", "3.3.12"))
+    }
+
+    @Test
+    fun parseLatestReleaseJson_extractsReleaseAndAssets() {
+        val sampleJson = """
+            {
+              "tag_name": "v3.3.13-release",
+              "name": "Bikora v3.3.13-release",
+              "html_url": "https://github.com/codersgabut/Motor/releases/tag/v3.3.13-release",
+              "published_at": "2026-12-04T10:00:00Z",
+              "assets": [
+                {
+                  "name": "Bikora-v3.3.13-release.apk",
+                  "browser_download_url": "https://github.com/codersgabut/Motor/releases/download/v3.3.13-release/Bikora-v3.3.13-release.apk"
+                },
+                {
+                  "name": "Sarama_SmartKey-v3.3.13-release-ota.bin",
+                  "browser_download_url": "https://github.com/codersgabut/Motor/releases/download/v3.3.13-release/Sarama_SmartKey-v3.3.13-release-ota.bin"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val info = GitHubReleaseChecker.parseLatestReleaseJson(sampleJson)
+        assertNotNull(info)
+        info!!
+        assertEquals("v3.3.13-release", info.tagName)
+        assertEquals("3.3.13", info.normalizedVersion)
+        assertEquals("Bikora v3.3.13-release", info.title)
+        assertEquals("https://github.com/codersgabut/Motor/releases/tag/v3.3.13-release", info.releaseUrl)
+        assertEquals("Bikora-v3.3.13-release.apk", info.apkAssetName)
+        assertEquals("Sarama_SmartKey-v3.3.13-release-ota.bin", info.firmwareAssetName)
+    }
+
+    @Test
+    fun parseLatestReleaseJson_returnsNullOnBlankOrInvalidJson() {
+        assertNull(GitHubReleaseChecker.parseLatestReleaseJson(""))
+        assertNull(GitHubReleaseChecker.parseLatestReleaseJson("{}"))
+    }
+}
