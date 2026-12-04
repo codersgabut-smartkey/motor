@@ -647,6 +647,16 @@ class FloatingControlService : Service() {
         successDetail: String
     ) {
         if (isDismissing) return
+        if (currentSettings.fingerprintMotorControlEnabled && action == MotorAction.DIRECT_START) {
+            updateFeedbackBar(
+                tag = "SIDIK JARI",
+                detail = "Nyalakan motor lewat Sidik Jari di aplikasi",
+                kind = FeedbackKind.FAILURE,
+                isProcessing = false,
+                autoReturnToReady = true
+            )
+            return
+        }
         val appLockEnforced = currentSettings.requireAppPin && currentSettings.hasAnyAppLockCredential
         if (appLockEnforced && action != MotorAction.IGNITION_OFF) {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager

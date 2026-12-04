@@ -404,6 +404,7 @@ internal fun OtaFirmwareDialog(
     val scope = rememberCoroutineScope()
     var pickedFileName by remember { mutableStateOf<String?>(null) }
     var pickedBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var validatedInfo by remember { mutableStateOf<com.sarama.motor.network.OtaFirmwareValidationResult.Valid?>(null) }
     var localReadError by remember { mutableStateOf<String?>(null) }
 
     val binPickerLauncher = rememberLauncherForActivityResult(
@@ -411,6 +412,7 @@ internal fun OtaFirmwareDialog(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         localReadError = null
+        validatedInfo = null
         scope.launch {
             val maxAllowedBytes = 1_048_576
             val loaded = withContext(Dispatchers.IO) {
@@ -473,15 +475,27 @@ internal fun OtaFirmwareDialog(
                         pickedBytes = null
                     }
                     else -> {
-                        pickedFileName = name
-                        pickedBytes = bytes
+                        when (val check = com.sarama.motor.network.OtaFirmwareValidator.validate(bytes)) {
+                            is com.sarama.motor.network.OtaFirmwareValidationResult.Valid -> {
+                                pickedFileName = name
+                                pickedBytes = bytes
+                                validatedInfo = check
+                                localReadError = null
+                            }
+                            is com.sarama.motor.network.OtaFirmwareValidationResult.Invalid -> {
+                                pickedFileName = name
+                                pickedBytes = null
+                                validatedInfo = null
+                                localReadError = check.reason
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    val safeToUpload = isModuleConnected && !ignitionOn && !lockModeAman && pickedBytes != null && !otaState.isUploading
+    val safeToUpload = isModuleConnected && !ignitionOn && !lockModeAman && pickedBytes != null && validatedInfo != null && !otaState.isUploading
 
     AlertDialog(
         onDismissRequest = {
@@ -574,6 +588,52 @@ internal fun OtaFirmwareDialog(
                             if (kb > 0) "$it ($kb KB)" else it
                         } ?: "Pilih File Pembaruan Resmi"
                     )
+                }
+
+                validatedInfo?.let { info ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = onlineTint.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, onlineTint.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_ota_verified_info")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = onlineTint,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "File Resmi Bikora Terverifikasi",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = onlineTint
+                                )
+                            }
+                            if (!info.detectedVersion.isNullOrBlank()) {
+                                Text(
+                                    text = "Versi: ${info.detectedVersion}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = "MD5: ${info.md5Hex.take(12)}… (${info.sizeBytes / 1024} KB)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
 
                 if (otaState.isUploading) {

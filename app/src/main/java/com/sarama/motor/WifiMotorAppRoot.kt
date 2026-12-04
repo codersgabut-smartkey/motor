@@ -1057,6 +1057,7 @@ internal fun WifiMotorAppRoot(
                                 onToggleRequirePin = viewModel::toggleRequireAppPin,
                                 onToggleBiometricUnlock = viewModel::toggleBiometricUnlock,
                                 onToggleFingerprintUnlock = viewModel::toggleFingerprintUnlock,
+                                onToggleFingerprintMotorControl = viewModel::toggleFingerprintMotorControl,
                                 onToggleFaceUnlock = viewModel::toggleFaceUnlock,
                                 onSaveEnrolledFace = viewModel::saveEnrolledFaceTemplate,
                                 onClearEnrolledFace = viewModel::clearEnrolledFaceTemplate,

@@ -466,6 +466,11 @@ class WifiMotorRepository(
         settingsStore.updateFingerprintUnlock(enabled)
     }
 
+    suspend fun updateFingerprintMotorControlEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(fingerprintMotorControlEnabled = enabled)
+        settingsStore.updateFingerprintMotorControlEnabled(enabled)
+    }
+
     suspend fun updateFaceUnlock(enabled: Boolean) {
         val fp = cachedSettings?.fingerprintUnlockEnabled ?: false
         val effectiveFace = enabled && (cachedSettings?.hasEnrolledFace == true)

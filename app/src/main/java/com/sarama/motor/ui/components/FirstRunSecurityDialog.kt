@@ -496,7 +496,7 @@ fun FirstRunSecuritySetupDialog(
                                                         fontWeight = FontWeight.Medium
                                                     )
                                                     Text(
-                                                        text = "Tahan 1 detik untuk mematikan Kontak dan membuka Jok",
+                                                        text = "Tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )

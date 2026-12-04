@@ -155,11 +155,35 @@ void handleDiag() {
 }
 
 // --- Endpoint Update Firmware OTA ---
+static const char BIKORA_OTA_SIGNATURE_STAMP[] PROGMEM __attribute__((used)) =
+  BIKORA_OTA_MAGIC_MARKER "|" FIRMWARE_VERSION ";";
+
+void scanOtaMagicMarkerChunk(const uint8_t* data, size_t len) {
+  if (otaMagicMarkerMatched || data == nullptr || len == 0) return;
+  static const char MARKER[] = BIKORA_OTA_MAGIC_MARKER;
+  const size_t markerLen = sizeof(MARKER) - 1;
+  for (size_t i = 0; i < len; i++) {
+    char ch = (char)data[i];
+    if (ch == MARKER[otaMarkerMatchPos]) {
+      otaMarkerMatchPos++;
+      if (otaMarkerMatchPos >= markerLen) {
+        otaMagicMarkerMatched = true;
+        return;
+      }
+    } else {
+      otaMarkerMatchPos = (ch == MARKER[0]) ? 1 : 0;
+    }
+  }
+}
+
 void handleOtaInfo() {
   if (!checkHttpAuthAllowed()) return;
   lastConnectedActivityMs = millis();
+  // Referensikan stamp agar linker selalu mempertahankan penanda identitas resmi di biner .bin
+  char stampFirst = pgm_read_byte(BIKORA_OTA_SIGNATURE_STAMP);
+  (void)stampFirst;
   server.sendHeader(F("Connection"), F("close"));
-  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Supported\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"" FIRMWARE_VERSION "\"}"));
+  server.send(200, F("application/json"), F("{\"ok\":true,\"ota\":true,\"md5Required\":true,\"md5Supported\":true,\"signatureGuard\":true,\"board\":\"Wemos D1 Mini\",\"firmware\":\"" FIRMWARE_VERSION "\"}"));
 }
 
 void handleOtaUploadChunk() {
@@ -169,6 +193,8 @@ void handleOtaUploadChunk() {
     otaUploadSeen = true;
     otaUpdateAuthorized = false;
     otaUpdateSucceeded = false;
+    otaMagicMarkerMatched = false;
+    otaMarkerMatchPos = 0;
     otaErrorMessage = "";
 
     if (isAuthLocked(millis())) {
@@ -195,8 +221,8 @@ void handleOtaUploadChunk() {
       : (server.hasArg("md5") ? server.arg("md5") : "");
     expectedMd5.trim();
     expectedMd5.toLowerCase();
-    if (expectedMd5.length() > 0 && !isValidMd5Hex32(expectedMd5)) {
-      otaErrorMessage = "Format checksum MD5 firmware tidak valid.";
+    if (expectedMd5.length() != 32 || !isValidMd5Hex32(expectedMd5)) {
+      otaErrorMessage = "Checksum MD5 firmware wajib disertakan dan valid (32 hex) untuk keamanan OTA.";
       return;
     }
 
@@ -212,32 +238,34 @@ void handleOtaUploadChunk() {
       otaErrorMessage = "Memori flash tidak mencukupi (err=" + String(Update.getError()) + ").";
       return;
     }
-    if (expectedMd5.length() == 32) {
-      Update.setMD5(expectedMd5.c_str());
-    }
+    Update.setMD5(expectedMd5.c_str());
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (otaUpdateAuthorized && !Update.hasError()) {
       ESP.wdtFeed();
       if (upload.totalSize == 0) {
-        bool validMagic = upload.currentSize >= 2 &&
-                          ((upload.buf[0] == 0xE9) || (upload.buf[0] == 0x1F && upload.buf[1] == 0x8B));
+        // Hanya terima biner ESP8266 murni (0xE9); tolak gzip agar penanda identitas tidak bisa dilewati
+        bool validMagic = upload.currentSize >= 1 && (upload.buf[0] == 0xE9);
         if (!validMagic) {
           Update.end(false);
           otaUpdateAuthorized = false;
           rfSwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RECEIVER));
-          otaErrorMessage = "File firmware bukan biner ESP8266/gzip yang valid.";
+          otaErrorMessage = "File firmware bukan biner ESP8266 (.bin) yang valid.";
           return;
         }
       }
+      scanOtaMagicMarkerChunk(upload.buf, upload.currentSize);
       if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
         otaErrorMessage = "Gagal menulis firmware ke flash (err=" + String(Update.getError()) + ", bytes=" + String(upload.totalSize) + ").";
       }
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (otaUpdateAuthorized) {
-      if (otaErrorMessage.length() == 0 && upload.totalSize < 4096) {
+      if (otaErrorMessage.length() == 0 && upload.totalSize < 65536UL) {
         Update.end(false);
-        otaErrorMessage = "Data firmware tidak lengkap atau terlalu kecil.";
+        otaErrorMessage = "Data firmware tidak lengkap atau terlalu kecil (minimal 64 KB).";
+      } else if (otaErrorMessage.length() == 0 && !otaMagicMarkerMatched) {
+        Update.end(false);
+        otaErrorMessage = "File firmware ditolak: bukan biner resmi Bikora SmartKey.";
       } else if (otaErrorMessage.length() == 0) {
         if (Update.end(true)) {
           otaUpdateSucceeded = true;
@@ -255,6 +283,8 @@ void handleOtaUploadChunk() {
     if (otaUpdateAuthorized) {
       Update.end(false);
       otaUpdateAuthorized = false;
+      otaMagicMarkerMatched = false;
+      otaMarkerMatchPos = 0;
       rfSwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RECEIVER));
       otaErrorMessage = "Upload firmware dibatalkan sebelum selesai.";
     }
@@ -272,6 +302,8 @@ void handleOtaFinished() {
   otaUploadSeen = false;
   otaUpdateSucceeded = false;
   otaUpdateAuthorized = false;
+  otaMagicMarkerMatched = false;
+  otaMarkerMatchPos = 0;
   otaErrorMessage = "";
 
   if (authLockedNow) {

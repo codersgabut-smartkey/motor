@@ -179,6 +179,7 @@ data class AppSettings(
     val requireAppPin: Boolean = false,
     val biometricUnlockEnabled: Boolean = false,
     val fingerprintUnlockEnabled: Boolean = false,
+    val fingerprintMotorControlEnabled: Boolean = false,
     val faceUnlockEnabled: Boolean = false,
     val faceTemplateData: String = "",
     val hideFaceCameraPreview: Boolean = false,
@@ -280,6 +281,7 @@ class SettingsDataStore(private val context: Context) {
         val FACE_REQUIRE_EYES_OPEN = booleanPreferencesKey("face_require_eyes_open")
         val AUTO_LOCK_DELAY = stringPreferencesKey("auto_lock_delay")
         val SAFE_HOLD_BUTTONS = booleanPreferencesKey("safe_hold_buttons")
+        val FINGERPRINT_MOTOR_CONTROL_ENABLED = booleanPreferencesKey("fingerprint_motor_control_enabled")
         val ALARM_NOTIFICATION = booleanPreferencesKey("alarm_notification")
         val WALK_AWAY_ALERT = booleanPreferencesKey("walk_away_alert")
         val FIRST_RUN_SETUP_COMPLETED = booleanPreferencesKey("first_run_setup_completed")
@@ -362,6 +364,7 @@ class SettingsDataStore(private val context: Context) {
             requireAppPin = prefs[Keys.REQUIRE_APP_PIN] ?: false,
             biometricUnlockEnabled = fingerprintEnabled || faceEnabled,
             fingerprintUnlockEnabled = fingerprintEnabled,
+            fingerprintMotorControlEnabled = prefs[Keys.FINGERPRINT_MOTOR_CONTROL_ENABLED] ?: false,
             faceUnlockEnabled = faceEnabled,
             faceTemplateData = storedFaceTemplate,
             hideFaceCameraPreview = prefs[Keys.HIDE_FACE_CAMERA_PREVIEW] ?: false,
@@ -573,6 +576,12 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateAlarmNotificationEnabled(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.ALARM_NOTIFICATION] = enabled
+        }
+    }
+
+    suspend fun updateFingerprintMotorControlEnabled(enabled: Boolean) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.FINGERPRINT_MOTOR_CONTROL_ENABLED] = enabled
         }
     }
 

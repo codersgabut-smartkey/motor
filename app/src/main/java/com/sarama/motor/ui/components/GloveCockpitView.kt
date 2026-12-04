@@ -1,5 +1,6 @@
 package com.sarama.motor.ui.components
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -35,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -619,259 +622,374 @@ private fun GloveActionTilesSection(
                     }
                 }
 
-                // 2. STARTER (Press & Hold)
-                val latestStarterLocked by rememberUpdatedState(isStarterLocked)
-                val latestStarterPressDown by rememberUpdatedState(onStarterPressDown)
-                val latestStarterRelease by rememberUpdatedState(onStarterRelease)
-                val starterSurfaceBg by animateColorAsState(
-                    targetValue = when {
-                        isStarterLocked -> MaterialTheme.colorScheme.surfaceContainerLow
-                        uiState.isStarterPressed -> MaterialTheme.colorScheme.secondaryContainer
-                        ignitionOn -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    animationSpec = tween(220),
-                    label = "glove_starter_surface_bg"
-                )
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = starterSurfaceBg,
-                    shadowElevation = when {
-                        uiState.isStarterPressed -> 8.dp
-                        ignitionOn && !isStarterLocked -> 4.dp
-                        else -> 0.dp
-                    },
-                    border = if (highContrastSunMode) {
-                        BorderStroke(0.5.dp, starterAccent.copy(alpha = 0.45f))
-                    } else null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .alpha(if (isStarterLocked) 0.56f else 1f)
-                        .scale(starterScale)
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = {
-                                    if (latestStarterLocked) {
+                // 2. STARTER (Press & Hold) - disembunyikan jika kontrol via Sidik Jari aktif
+                if (!uiState.settings.fingerprintMotorControlEnabled) {
+                    val latestStarterLocked by rememberUpdatedState(isStarterLocked)
+                    val latestStarterPressDown by rememberUpdatedState(onStarterPressDown)
+                    val latestStarterRelease by rememberUpdatedState(onStarterRelease)
+                    val starterSurfaceBg by animateColorAsState(
+                        targetValue = when {
+                            isStarterLocked -> MaterialTheme.colorScheme.surfaceContainerLow
+                            uiState.isStarterPressed -> MaterialTheme.colorScheme.secondaryContainer
+                            ignitionOn -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        animationSpec = tween(220),
+                        label = "glove_starter_surface_bg"
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = starterSurfaceBg,
+                        shadowElevation = when {
+                            uiState.isStarterPressed -> 8.dp
+                            ignitionOn && !isStarterLocked -> 4.dp
+                            else -> 0.dp
+                        },
+                        border = if (highContrastSunMode) {
+                            BorderStroke(0.5.dp, starterAccent.copy(alpha = 0.45f))
+                        } else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .alpha(if (isStarterLocked) 0.56f else 1f)
+                            .scale(starterScale)
+                            .clip(MaterialTheme.shapes.extraLarge)
+                            .pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        if (latestStarterLocked) {
+                                            latestStarterPressDown()
+                                            return@detectTapGestures
+                                        }
                                         latestStarterPressDown()
-                                        return@detectTapGestures
-                                    }
-                                    latestStarterPressDown()
-                                    try {
-                                        tryAwaitRelease()
-                                    } finally {
-                                        latestStarterRelease()
-                                    }
-                                }
-                            )
-                        }
-                        .testTag("glove_btn_starter")
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        GloveStarterOrbCanvas(
-                            isStarterLocked = isStarterLocked,
-                            isStarterPressed = uiState.isStarterPressed,
-                            ignitionOn = ignitionOn,
-                            starterAccent = starterAccent,
-                            smartClickCount = uiState.smartClickCount,
-                            isSmartProcessing = uiState.isSmartProcessing
-                        )
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(tileInnerPadding)
-                        ) {
-                            if (isSmartActive) {
-                                SmartKeyClickProgressIndicator(
-                                    clickCount = uiState.smartClickCount,
-                                    isProcessing = uiState.isSmartProcessing,
-                                    accentColor = smartAccentColor
-                                )
-                            } else {
-                                val starterChipBg = when {
-                                    !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                    isStarterLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-                                    uiState.isStarterPressed -> MaterialTheme.colorScheme.secondary
-                                    ignitionOn -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                }
-                                GloveStateChip(
-                                    label = when {
-                                        !isModuleConnected -> "TERPUTUS"
-                                        isStarterLocked -> "TERKUNCI"
-                                        uiState.isStarterPressed -> "AKTIF"
-                                        ignitionOn -> "SIAP"
-                                        else -> "SIAGA"
-                                    },
-                                    containerColor = starterChipBg,
-                                    contentColor = if (isModuleConnected && (isStarterLocked || uiState.isStarterPressed || ignitionOn)) {
-                                        null
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            latestStarterRelease()
+                                        }
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 8.dp))
-                            Icon(
-                                imageVector = if (isStarterLocked) Icons.Filled.Lock else Icons.Filled.Bolt,
-                                contentDescription = when {
-                                    !isModuleConnected -> "Perangkat terputus"
-                                    uiState.isSmartProcessing -> "Pola 3x cepat sedang diproses"
-                                    uiState.smartClickCount > 0 -> "Pola 3x cepat: Klik ${uiState.smartClickCount}/3"
-                                    isStarterLocked -> "Starter terkunci Mode Aman"
-                                    else -> "Starter Tekan dan Tahan"
-                                },
-                                tint = starterAccent,
-                                modifier = Modifier.size(tileIconSize)
+                            .testTag("glove_btn_starter")
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            GloveStarterOrbCanvas(
+                                isStarterLocked = isStarterLocked,
+                                isStarterPressed = uiState.isStarterPressed,
+                                ignitionOn = ignitionOn,
+                                starterAccent = starterAccent,
+                                smartClickCount = uiState.smartClickCount,
+                                isSmartProcessing = uiState.isSmartProcessing
                             )
-                            Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
-                            Text(
-                                text = when {
-                                    !isModuleConnected -> "STARTER"
-                                    uiState.isSmartProcessing -> "MEMPROSES..."
-                                    uiState.smartClickCount > 0 -> "KLIK ${uiState.smartClickCount}/3"
-                                    isStarterLocked -> "TERKUNCI"
-                                    uiState.isStarterPressed -> "STARTER..."
-                                    else -> "STARTER"
-                                },
-                                style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isModuleConnected && isSmartActive) smartAccentColor else MaterialTheme.colorScheme.onSurface
-                            )
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(tileInnerPadding)
+                            ) {
+                                if (isSmartActive) {
+                                    SmartKeyClickProgressIndicator(
+                                        clickCount = uiState.smartClickCount,
+                                        isProcessing = uiState.isSmartProcessing,
+                                        accentColor = smartAccentColor
+                                    )
+                                } else {
+                                    val starterChipBg = when {
+                                        !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                        isStarterLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                                        uiState.isStarterPressed -> MaterialTheme.colorScheme.secondary
+                                        ignitionOn -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                    GloveStateChip(
+                                        label = when {
+                                            !isModuleConnected -> "TERPUTUS"
+                                            isStarterLocked -> "TERKUNCI"
+                                            uiState.isStarterPressed -> "AKTIF"
+                                            ignitionOn -> "SIAP"
+                                            else -> "SIAGA"
+                                        },
+                                        containerColor = starterChipBg,
+                                        contentColor = if (isModuleConnected && (isStarterLocked || uiState.isStarterPressed || ignitionOn)) {
+                                            null
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 8.dp))
+                                Icon(
+                                    imageVector = if (isStarterLocked) Icons.Filled.Lock else Icons.Filled.Bolt,
+                                    contentDescription = when {
+                                        !isModuleConnected -> "Perangkat terputus"
+                                        uiState.isSmartProcessing -> "Pola 3x cepat sedang diproses"
+                                        uiState.smartClickCount > 0 -> "Pola 3x cepat: Klik ${uiState.smartClickCount}/3"
+                                        isStarterLocked -> "Starter terkunci Mode Aman"
+                                        else -> "Starter Tekan dan Tahan"
+                                    },
+                                    tint = starterAccent,
+                                    modifier = Modifier.size(tileIconSize)
+                                )
+                                Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
+                                Text(
+                                    text = when {
+                                        !isModuleConnected -> "STARTER"
+                                        uiState.isSmartProcessing -> "MEMPROSES..."
+                                        uiState.smartClickCount > 0 -> "KLIK ${uiState.smartClickCount}/3"
+                                        isStarterLocked -> "TERKUNCI"
+                                        uiState.isStarterPressed -> "STARTER..."
+                                        else -> "STARTER"
+                                    },
+                                    style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isModuleConnected && isSmartActive) smartAccentColor else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Bottom Row: LANGSUNG HIDUP + BUKA JOK (or MODE AMAN/NORMAL)
+            // Bottom Row: LANGSUNG HIDUP (atau SIDIK JARI jika aktif) + BUKA JOK (or MODE AMAN/NORMAL)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                var directStartFlashing by remember { mutableStateOf(false) }
-                LaunchedEffect(uiState.lastTriggeredActionNonce) {
-                    if (uiState.lastTriggeredActionId == "direct_start" && uiState.lastTriggeredActionNonce > 0L) {
-                        directStartFlashing = true
-                        delay(850L)
-                        directStartFlashing = false
-                    }
-                }
-                val directInteraction = remember { MutableInteractionSource() }
-                val directPressed by directInteraction.collectIsPressedAsState()
-                val directScale by animateFloatAsState(
-                    targetValue = if (isModuleConnected && directPressed) 0.96f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessHigh
-                    ),
-                    label = "glove_direct_scale"
-                )
-                val directLocked = uiState.isModuleConnected && uiState.lockModeAman
-                val directAlreadyRunning = isModuleConnected && ignitionOn && uiState.engineStartedInCycle && !uiState.lockModeAman
-                val directActive = isModuleConnected && (directStartFlashing || ignitionOn)
-                val directBg by animateColorAsState(
-                    targetValue = when {
-                        !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerLow
-                        directStartFlashing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                        directActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-                        else -> MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    animationSpec = tween(220),
-                    label = "glove_direct_bg"
-                )
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = directBg,
-                    shadowElevation = if (directActive) 5.dp else 0.dp,
-                    border = if (highContrastSunMode) {
-                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                    } else null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .alpha(if (directLocked && !directStartFlashing) 0.72f else 1f)
-                        .scale(directScale)
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .clickable(
-                            interactionSource = directInteraction,
-                            indication = if (isModuleConnected) ripple() else null,
-                            onClick = { onExecuteAction(MotorAction.DIRECT_START) }
-                        )
-                        .testTag("glove_btn_direct_start")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(tileInnerPadding),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val directChipBg = when {
-                            !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerHighest
-                            directStartFlashing || ignitionOn -> MaterialTheme.colorScheme.primary
-                            directLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.80f)
-                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                if (!uiState.settings.fingerprintMotorControlEnabled) {
+                    var directStartFlashing by remember { mutableStateOf(false) }
+                    LaunchedEffect(uiState.lastTriggeredActionNonce) {
+                        if (uiState.lastTriggeredActionId == "direct_start" && uiState.lastTriggeredActionNonce > 0L) {
+                            directStartFlashing = true
+                            delay(850L)
+                            directStartFlashing = false
                         }
-                        GloveStateChip(
-                            label = when {
-                                !isModuleConnected -> "TERPUTUS"
-                                directStartFlashing -> "TERKIRIM"
-                                directLocked -> "KUNCI"
-                                directAlreadyRunning -> "HIDUP"
-                                ignitionOn -> "KONTAK ON"
-                                else -> "SIAP"
-                            },
-                            containerColor = directChipBg,
-                            contentColor = if (isModuleConnected && (directStartFlashing || ignitionOn || directLocked)) {
-                                null
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val directInteraction = remember { MutableInteractionSource() }
+                    val directPressed by directInteraction.collectIsPressedAsState()
+                    val directScale by animateFloatAsState(
+                        targetValue = if (isModuleConnected && directPressed) 0.96f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessHigh
+                        ),
+                        label = "glove_direct_scale"
+                    )
+                    val directLocked = uiState.isModuleConnected && uiState.lockModeAman
+                    val directAlreadyRunning = isModuleConnected && ignitionOn && uiState.engineStartedInCycle && !uiState.lockModeAman
+                    val directActive = isModuleConnected && (directStartFlashing || ignitionOn)
+                    val directBg by animateColorAsState(
+                        targetValue = when {
+                            !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerLow
+                            directStartFlashing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                            directActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        animationSpec = tween(220),
+                        label = "glove_direct_bg"
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = directBg,
+                        shadowElevation = if (directActive) 5.dp else 0.dp,
+                        border = if (highContrastSunMode) {
+                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        } else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .alpha(if (directLocked && !directStartFlashing) 0.72f else 1f)
+                            .scale(directScale)
+                            .clip(MaterialTheme.shapes.extraLarge)
+                            .clickable(
+                                interactionSource = directInteraction,
+                                indication = if (isModuleConnected) ripple() else null,
+                                onClick = { onExecuteAction(MotorAction.DIRECT_START) }
+                            )
+                            .testTag("glove_btn_direct_start")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(tileInnerPadding),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val directChipBg = when {
+                                !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                directStartFlashing || ignitionOn -> MaterialTheme.colorScheme.primary
+                                directLocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.80f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             }
-                        )
-                        Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
-                        Icon(
-                            imageVector = if (directAlreadyRunning) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
-                            contentDescription = if (directAlreadyRunning) "Mesin sudah hidup" else "Langsung Hidup",
-                            tint = if (directActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(if (isCompactTiles) 36.dp else 50.dp)
-                        )
-                        Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
-                        Text(
-                            text = if (directAlreadyRunning) "MESIN\nHIDUP" else "LANGSUNG\nHIDUP",
-                            style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (directActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(if (isCompactTiles) 2.dp else 4.dp))
-                        Text(
-                            text = when {
-                                directStartFlashing -> "Perintah terkirim"
-                                directAlreadyRunning -> "Sudah menyala"
-                                else -> "Kontak + Starter"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (directActive) {
-                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            textAlign = TextAlign.Center
-                        )
+                            GloveStateChip(
+                                label = when {
+                                    !isModuleConnected -> "TERPUTUS"
+                                    directStartFlashing -> "TERKIRIM"
+                                    directLocked -> "KUNCI"
+                                    directAlreadyRunning -> "HIDUP"
+                                    ignitionOn -> "KONTAK ON"
+                                    else -> "SIAP"
+                                },
+                                containerColor = directChipBg,
+                                contentColor = if (isModuleConnected && (directStartFlashing || ignitionOn || directLocked)) {
+                                    null
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
+                            Icon(
+                                imageVector = if (directAlreadyRunning) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow,
+                                contentDescription = if (directAlreadyRunning) "Mesin sudah hidup" else "Langsung Hidup",
+                                tint = if (directActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(if (isCompactTiles) 36.dp else 50.dp)
+                            )
+                            Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
+                            Text(
+                                text = if (directAlreadyRunning) "MESIN\nHIDUP" else "LANGSUNG\nHIDUP",
+                                style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (directActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(if (isCompactTiles) 2.dp else 4.dp))
+                            Text(
+                                text = when {
+                                    directStartFlashing -> "Perintah terkirim"
+                                    directAlreadyRunning -> "Sudah menyala"
+                                    else -> "Kontak + Starter"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (directActive) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    val gloveContext = LocalContext.current
+                    val fpInteraction = remember { MutableInteractionSource() }
+                    val fpPressed by fpInteraction.collectIsPressedAsState()
+                    val fpScale by animateFloatAsState(
+                        targetValue = if (isModuleConnected && fpPressed) 0.96f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessHigh
+                        ),
+                        label = "glove_fp_scale"
+                    )
+                    val fpActive = isModuleConnected && ignitionOn
+                    val fpBg by animateColorAsState(
+                        targetValue = when {
+                            !isModuleConnected -> MaterialTheme.colorScheme.surfaceContainerLow
+                            fpActive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        animationSpec = tween(220),
+                        label = "glove_fp_bg"
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = fpBg,
+                        shadowElevation = if (fpActive) 5.dp else 0.dp,
+                        border = if (highContrastSunMode) {
+                            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        } else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .scale(fpScale)
+                            .clip(MaterialTheme.shapes.extraLarge)
+                            .clickable(
+                                interactionSource = fpInteraction,
+                                indication = if (isModuleConnected) ripple() else null,
+                                onClick = {
+                                    if (!isModuleConnected) return@clickable
+                                    val motorCurrentlyOn = ignitionOn
+                                    com.sarama.motor.network.BiometricAuthHelper.authenticate(
+                                        context = gloveContext,
+                                        title = if (motorCurrentlyOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
+                                        subtitle = if (motorCurrentlyOn) {
+                                            "Tempelkan sidik jari untuk mematikan kontak dan mesin"
+                                        } else {
+                                            "Tempelkan sidik jari untuk langsung menghidupkan mesin"
+                                        },
+                                        mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
+                                        negativeButtonText = "Batal",
+                                        onNegativeButton = {},
+                                        onSuccess = {
+                                            if (motorCurrentlyOn) {
+                                                onExecuteAction(MotorAction.IGNITION_OFF)
+                                            } else {
+                                                onExecuteAction(MotorAction.DIRECT_START)
+                                            }
+                                        },
+                                        onError = { errMsg ->
+                                            if (errMsg.isNotBlank()) {
+                                                Toast.makeText(gloveContext, errMsg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            )
+                            .testTag("glove_btn_fingerprint_start")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(tileInnerPadding),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            GloveStateChip(
+                                label = when {
+                                    !isModuleConnected -> "TERPUTUS"
+                                    ignitionOn -> "MATIKAN"
+                                    else -> "SIAP"
+                                },
+                                containerColor = if (fpActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = if (fpActive) null else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Fingerprint,
+                                contentDescription = if (ignitionOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
+                                tint = if (fpActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(if (isCompactTiles) 36.dp else 50.dp)
+                            )
+                            Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 6.dp))
+                            Text(
+                                text = "SIDIK\nJARI",
+                                style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (fpActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(if (isCompactTiles) 2.dp else 4.dp))
+                            Text(
+                                text = if (ignitionOn) "Sentuh untuk matikan" else "Sentuh untuk hidupkan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (fpActive) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
                 val hasSeatActuator = uiState.selectedMotor?.hasSeatActuator ?: true
                 if (hasSeatActuator) {
                     var seatFlashing by remember { mutableStateOf(false) }
-                    var showSeatHoldTip by remember { mutableStateOf(false) }
                     LaunchedEffect(uiState.lastTriggeredActionNonce) {
                         if (uiState.lastTriggeredActionId == "seat" && uiState.lastTriggeredActionNonce > 0L) {
                             seatFlashing = true
@@ -879,15 +997,8 @@ private fun GloveActionTilesSection(
                             seatFlashing = false
                         }
                     }
-                    LaunchedEffect(showSeatHoldTip) {
-                        if (showSeatHoldTip) {
-                            delay(1600L)
-                            showSeatHoldTip = false
-                        }
-                    }
                     val seatContainerColor by animateColorAsState(
                         targetValue = when {
-                            showSeatHoldTip -> MaterialTheme.colorScheme.error
                             seatFlashing -> MaterialTheme.colorScheme.secondaryContainer
                             else -> MaterialTheme.colorScheme.surfaceContainerLow
                         },
@@ -896,7 +1007,6 @@ private fun GloveActionTilesSection(
                     )
                     val seatBorderColor by animateColorAsState(
                         targetValue = when {
-                            showSeatHoldTip -> Color.White.copy(alpha = 0.75f)
                             seatFlashing -> MaterialTheme.colorScheme.secondary
                             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (highContrastSunMode) 0.95f else 0.65f)
                         },
@@ -904,13 +1014,12 @@ private fun GloveActionTilesSection(
                         label = "glove_seat_border"
                     )
                     HoldToConfirmCard(
-                        requireHold = isModuleConnected && safeHold,
+                        requireHold = false,
                         onConfirm = { onExecuteAction(MotorAction.SEAT) },
-                        onShortTapHint = { showSeatHoldTip = true },
                         containerColor = seatContainerColor,
                         borderColor = seatBorderColor,
-                        borderWidth = (if (seatFlashing || showSeatHoldTip) 2.4.dp else 1.2.dp) + sunStrokeBoost,
-                        shadowElevation = if (seatFlashing || showSeatHoldTip) 5.dp else 0.dp,
+                        borderWidth = (if (seatFlashing) 2.4.dp else 1.2.dp) + sunStrokeBoost,
+                        shadowElevation = if (seatFlashing) 5.dp else 0.dp,
                         progressColor = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier
                             .weight(1f)
@@ -918,7 +1027,6 @@ private fun GloveActionTilesSection(
                             .testTag("glove_btn_seat")
                     ) { isHolding, _ ->
                         val seatHighlighted = isHolding || seatFlashing
-                        val errorInk = if (MaterialTheme.colorScheme.error.luminance() > 0.44f) Color(0xFF1A0608) else Color.White
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -927,7 +1035,6 @@ private fun GloveActionTilesSection(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             val seatChipBg = when {
-                                showSeatHoldTip -> errorInk.copy(alpha = 0.16f)
                                 seatHighlighted -> MaterialTheme.colorScheme.secondary
                                 else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             }
@@ -935,60 +1042,39 @@ private fun GloveActionTilesSection(
                                 label = when {
                                     !isModuleConnected -> "TERPUTUS"
                                     isHolding -> "BUKA..."
-                                    showSeatHoldTip -> "PENGAMAN"
                                     seatFlashing -> "TERKIRIM"
-                                    safeHold -> "TAHAN 1 DTK"
                                     else -> "SIAP"
                                 },
                                 containerColor = seatChipBg,
-                                contentColor = when {
-                                    showSeatHoldTip -> errorInk
-                                    seatHighlighted -> null
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                contentColor = if (seatHighlighted) null else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 8.dp))
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_motor_seat),
                                 contentDescription = "Buka Jok",
-                                tint = when {
-                                    showSeatHoldTip -> errorInk
-                                    seatHighlighted -> MaterialTheme.colorScheme.secondary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                tint = if (seatHighlighted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(tileIconSize)
                             )
                             Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 8.dp))
                             Text(
                                 text = when {
                                     isHolding -> "MEMBUKA..."
-                                    showSeatHoldTip -> "TAHAN 1 DTK!"
                                     seatFlashing -> "JOK DIBUKA"
                                     else -> "BUKA JOK"
                                 },
                                 style = if (isCompactTiles) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = when {
-                                    showSeatHoldTip -> errorInk
-                                    seatFlashing -> MaterialTheme.colorScheme.secondary
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
+                                color = if (seatFlashing) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(if (isCompactTiles) 2.dp else 4.dp))
                             Text(
                                 text = when {
-                                    showSeatHoldTip -> "Pengaman tombol aktif"
                                     seatFlashing -> "Perintah terkirim"
-                                    safeHold -> "Tahan 1 dtk • Bagasi"
                                     else -> "Pembuka bagasi"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (showSeatHoldTip) {
-                                    errorInk.copy(alpha = 0.88f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                         }
