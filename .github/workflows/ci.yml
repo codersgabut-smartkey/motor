@@ -27,16 +27,37 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Validate Tag Matches App versionName
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          APP_VERSION=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          TAG_VERSION="${TAG_VERSION%-release}"
+          echo "Tag: ${GITHUB_REF_NAME} -> parsed version: ${TAG_VERSION}"
+          echo "app/build.gradle.kts versionName: ${APP_VERSION}"
+          if [ -z "$APP_VERSION" ] || [ "$APP_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} (parsed: ${TAG_VERSION}) tidak cocok dengan versionName (${APP_VERSION}) di app/build.gradle.kts"
+            exit 1
+          fi
+
       - name: Prepare Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          IS_RELEASE_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::STORE_PASSWORD dan KEY_PASSWORD harus diset saat KEYSTORE_BASE64 digunakan"
+              exit 1
+            fi
             echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
             echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          elif [ "$IS_RELEASE_TAG" = "true" ]; then
+            echo "::error::Secret KEYSTORE_BASE64 wajib diset untuk build tag release (${GITHUB_REF_NAME})"
+            exit 1
           else
             keytool -genkeypair -v -keystore my-upload-key.jks -storepass bikora2026 \
               -alias upload -keypass bikora2026 -keyalg RSA -sigalg SHA256withRSA -keysize 2048 \
@@ -48,6 +69,9 @@ jobs:
 
       - name: Run Debug Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Run Android Lint (Debug)
+        run: ./gradlew lintDebug --no-daemon
 
       - name: Build Release APK
         run: ./gradlew assembleRelease --no-daemon
@@ -80,26 +104,51 @@ jobs:
   firmware-esp8266-compile:
     name: ESP8266 Firmware Compile & Export BIN
     runs-on: ubuntu-latest
+    outputs:
+      firmware_version: ${{ steps.fw_meta.outputs.firmware_version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract Firmware Version
+        id: fw_meta
+        run: |
+          FW_VER=$(sed -n 's/^#define[[:space:]]\+FIRMWARE_VERSION[[:space:]]\+"\([^"]*\)".*/\1/p' firmware/Sarama_SmartKey/config.h | head -n 1)
+          echo "Detected FIRMWARE_VERSION=${FW_VER:-unknown}"
+          echo "firmware_version=${FW_VER:-unknown}" >> "$GITHUB_OUTPUT"
+
       - name: Install arduino-cli
         uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache Arduino ESP8266 Core & Libraries
+        id: arduino_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-esp8266-3.1.2-ws-2.7.2-rc-2.6.4
 
       - name: Install ESP8266 core and libraries
         run: |
           arduino-cli config init --overwrite
           arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
-          arduino-cli core update-index
-          for attempt in 1 2 3; do
-            if arduino-cli core install esp8266:esp8266; then
-              break
-            fi
-            echo "Retry $attempt installing esp8266 core..."
-            sleep 5
-          done
-          arduino-cli lib install "WebSockets" "rc-switch"
+          if ! arduino-cli core list | grep -q "esp8266:esp8266[[:space:]]\+3\.1\.2"; then
+            arduino-cli core update-index
+            for attempt in 1 2 3; do
+              if arduino-cli core install esp8266:esp8266@3.1.2; then
+                break
+              fi
+              echo "Retry $attempt installing esp8266 core..."
+              sleep 5
+            done
+          fi
+          if ! arduino-cli lib list | grep -q "WebSockets[[:space:]]\+2\.7\.2"; then
+            arduino-cli lib install "WebSockets@2.7.2"
+          fi
+          if ! arduino-cli lib list | grep -q "rc-switch[[:space:]]\+2\.6\.4"; then
+            arduino-cli lib install "rc-switch@2.6.4"
+          fi
 
       - name: Compile Sarama_SmartKey (Wemos D1 Mini)
         run: arduino-cli compile --fqbn esp8266:esp8266:d1_mini --output-dir build_firmware firmware/Sarama_SmartKey
@@ -132,12 +181,36 @@ jobs:
       - name: Rename and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FIRMWARE_VERSION: ${{ needs.firmware-esp8266-compile.outputs.firmware_version }}
         run: |
-          mv release-assets/Bikora-release.apk release-assets/Bikora-${GITHUB_REF_NAME}.apk
-          mv release-assets/Sarama_SmartKey.ino.bin release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin
+          APK_FILE="release-assets/Bikora-${GITHUB_REF_NAME}.apk"
+          BIN_FILE="release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin"
+          mv release-assets/Bikora-release.apk "$APK_FILE"
+          mv release-assets/Sarama_SmartKey.ino.bin "$BIN_FILE"
+
+          APK_SHA256=$(sha256sum "$APK_FILE" | awk '{print $1}')
+          BIN_SHA256=$(sha256sum "$BIN_FILE" | awk '{print $1}')
+          BIN_MD5=$(md5sum "$BIN_FILE" | awk '{print $1}')
+
+          RELEASE_NOTES=$(cat <<EOF
+          Release APK (non-debug, R8-optimized, signed v1+v2+v3 SHA256withRSA) & firmware ESP8266 OTA otomatis dibangun oleh GitHub Actions.
+
+          ### Info Build
+          - **Versi Firmware Internal:** \`${FIRMWARE_VERSION}\`
+
+          ### Checksums
+          - \`Bikora-${GITHUB_REF_NAME}.apk\`
+            - SHA-256: \`${APK_SHA256}\`
+          - \`Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin\`
+            - SHA-256: \`${BIN_SHA256}\`
+            - MD5 (OTA): \`${BIN_MD5}\`
+          EOF
+          )
+
           gh release create "${GITHUB_REF_NAME}" \
-            release-assets/Bikora-${GITHUB_REF_NAME}.apk \
-            release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin \
+            "$APK_FILE" \
+            "$BIN_FILE" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Bikora ${GITHUB_REF_NAME}" \
-            --notes "Release APK (non-debug, R8-optimized, signed v1+v2+v3 SHA256withRSA) & firmware ESP8266 OTA otomatis dibangun oleh GitHub Actions."
+            --notes "$RELEASE_NOTES" \
+            --generate-notes

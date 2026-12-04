@@ -12,9 +12,11 @@
  *  5. relay_storage.h     -> Driver relay, EEPROM debounce, buzzer & sleep hemat aki
  *  6. motor_actions.h     -> Aksi motor (Kontak, Starter, Langsung Hidup, Mode Aman, Jok)
  *  7. ws_protocol.h       -> Status 5-bit, Challenge-Response HMAC WebSocket & Handshake
- *  8. web_ota_routes.h    -> Endpoint HTTP REST, WiFi OTA (MD5) & Web Pairing Remote RF
- *  9. wifi_manager.h      -> WiFi Stealth STA, Setup AP timeout, mDNS, Failsafe & Auto-Start RSSI
- * 10. inputs_rf_serial.h  -> Receiver RF 433MHz, input fisik D2/A0, timer & Serial Monitor
+ *  8. web_portal_html.h   -> Template HTML PROGMEM portal Pairing Remote RF & Setup WiFi
+ *  9. web_ota_routes.h    -> Endpoint HTTP REST, WiFi OTA (MD5) & Web Pairing Remote RF
+ * 10. wifi_manager.h      -> WiFi Stealth STA, Setup AP timeout, mDNS, Failsafe & Auto-Start RSSI
+ * 11. inputs_rf_serial.h  -> Receiver RF 433MHz, input fisik D2/A0 & timer pengaman
+ * 12. serial_cli.h        -> Serial Monitor CLI produksi (pairing RF, kalibrasi, WiFi & SN)
  *
  *  LIBRARY WAJIB (Arduino IDE -> Manage Libraries):
  *  1. "WebSockets" oleh Markus Sattler (Links2004)
@@ -43,9 +45,11 @@
 #include "relay_storage.h"
 #include "motor_actions.h"
 #include "ws_protocol.h"
+#include "web_portal_html.h"
 #include "web_ota_routes.h"
 #include "wifi_manager.h"
 #include "inputs_rf_serial.h"
+#include "serial_cli.h"
 
 void setup() {
   // Amankan seluruh pin output sebelum delay agar tidak ada relay berkedip saat boot

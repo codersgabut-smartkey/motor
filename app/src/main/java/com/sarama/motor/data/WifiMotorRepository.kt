@@ -1,0 +1,1177 @@
+package com.sarama.motor.data
+
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import com.sarama.motor.network.DiscoveredHost
+import com.sarama.motor.network.DynamicFeatureItem
+import com.sarama.motor.network.EspHandshakeConfig
+import com.sarama.motor.network.EspHandshakeFetchResult
+import com.sarama.motor.network.HapticHelper
+import com.sarama.motor.network.IpScanProgress
+import com.sarama.motor.network.LocalIpScanner
+import com.sarama.motor.network.LocalNetworkSnapshot
+import com.sarama.motor.network.MdnsDiscoveryHelper
+import com.sarama.motor.network.MotorAlertNotifier
+import com.sarama.motor.network.MotorCommandResult
+import com.sarama.motor.network.MotorHttpClient
+import com.sarama.motor.network.MotorWebSocketClient
+import com.sarama.motor.network.OtaUploadResult
+import com.sarama.motor.network.ParkingCaptureResult
+import com.sarama.motor.network.ParkingLocationHelper
+import com.sarama.motor.network.ProvisionResult
+import com.sarama.motor.network.ProvisioningApInfo
+import com.sarama.motor.network.RfRemoteStateSnapshot
+import com.sarama.motor.network.UdpDiscoveryHelper
+import com.sarama.motor.network.WsModuleEvent
+import com.sarama.motor.widget.MotorWidgetProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+
+class WifiMotorRepository(
+    private val context: Context,
+    private val dao: WifiMotorDao,
+    private val settingsStore: SettingsDataStore,
+    private val httpClient: MotorHttpClient,
+    private val ipScanner: LocalIpScanner,
+    private val webSocketClient: MotorWebSocketClient = MotorWebSocketClient(),
+    private val mdnsDiscovery: MdnsDiscoveryHelper = MdnsDiscoveryHelper(context),
+    private val mdnsDiscoverOverride: (suspend (Long) -> DiscoveredHost?)? = null,
+    private val udpDiscovery: UdpDiscoveryHelper = UdpDiscoveryHelper(context),
+    private val udpDiscoverOverride: (suspend (LocalNetworkSnapshot, Long) -> List<DiscoveredHost>)? = null
+) {
+    private val bookkeepingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val motorsFlow: Flow<List<MotorEntity>> = dao.observeMotors().map { list ->
+        list.map { it.withDecryptedSerial() }
+    }
+    val selectedMotorFlow: Flow<MotorEntity?> = dao.observeSelectedMotor().map { it?.withDecryptedSerial() }
+    val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
+    val wsEvents: Flow<WsModuleEvent> = webSocketClient.events
+
+    private val _commandEvents = MutableSharedFlow<MotorCommandEvent>(extraBufferCapacity = 32)
+    val commandEvents: SharedFlow<MotorCommandEvent> = _commandEvents.asSharedFlow()
+
+    private val _liveSnapshot = MutableStateFlow(LiveMotorButtonSnapshot())
+    val liveSnapshot: StateFlow<LiveMotorButtonSnapshot> = _liveSnapshot.asStateFlow()
+
+    @Volatile
+    private var cachedSilenceMode: Boolean = false
+
+    @Volatile
+    private var cachedHapticEnabled: Boolean = true
+
+    @Volatile
+    private var cachedSettings: AppSettings? = null
+
+    @Volatile
+    private var cachedSelectedMotor: MotorEntity? = null
+
+    @Volatile
+    private var hasCachedSelectedMotor: Boolean = false
+
+    private val commandRunner = WifiMotorCommandRunner(
+        httpClient = httpClient,
+        ipScanner = ipScanner,
+        webSocketClient = webSocketClient,
+        settingsStore = settingsStore,
+        bookkeepingScope = bookkeepingScope,
+        liveSnapshot = _liveSnapshot,
+        commandEvents = _commandEvents,
+        resolveTarget = ::resolveTarget,
+        triggerInstantActionFeedback = ::triggerInstantActionFeedback,
+        triggerSoftHaptic = {
+            if (cachedHapticEnabled) {
+                HapticHelper.vibrateTick(context, strong = false)
+            }
+        },
+        discoverUdpModule = { timeout -> discoverUdpModule(snapshot = null, timeoutMs = timeout) },
+        discoverMdnsModule = ::discoverMdnsModule,
+        updateActiveIpAndPort = ::updateActiveIpAndPort,
+        triggerVibrationAlertNotification = ::triggerVibrationAlertNotification,
+        persistDetectedHandshake = ::persistDetectedHandshake
+    )
+
+    fun isCommandPipelineBusy(): Boolean = commandRunner.isCommandPipelineBusy()
+
+    init {
+        bookkeepingScope.launch {
+            settingsFlow.collect { latest ->
+                cachedSettings = latest
+                cachedSilenceMode = latest.silenceMode
+                cachedHapticEnabled = latest.hapticEnabled
+                HapticHelper.isHapticEnabled = latest.hapticEnabled
+            }
+        }
+        bookkeepingScope.launch {
+            selectedMotorFlow.collect { latestMotor ->
+                cachedSelectedMotor = latestMotor
+                hasCachedSelectedMotor = true
+            }
+        }
+        // Real-time repository-level WebSocket status collector: keeps liveSnapshot & Home Screen widget
+        // synced instantaneously when RF Remote / physical key / vibration sensor changes state even in background.
+        bookkeepingScope.launch {
+            webSocketClient.events.collect { event ->
+                if (event is WsModuleEvent.StatusPush && event.parsedStatus != null) {
+                    val parsed = event.parsedStatus
+                    val prev = _liveSnapshot.value
+                    val nextIgnition = if (parsed.triggerAlertVibration) false else parsed.ignitionOn
+                    val nextLockAman = if (parsed.triggerAlertVibration) true else parsed.lockModeAman
+                    val nextEngine = when {
+                        !nextIgnition -> false
+                        event.engineOn != null -> event.engineOn
+                        else -> prev.engineStartedInCycle
+                    }
+                    publishLiveSnapshot(
+                        ignitionOn = nextIgnition,
+                        lockModeAman = nextLockAman,
+                        remoteFisikOn = if (parsed.hasExtendedRemote) parsed.remoteOn else prev.remoteFisikOn,
+                        engineStartedInCycle = nextEngine
+                    )
+                    if (event.starterCrankMs != null || event.fuelPumpDelayMs != null) {
+                        val current = cachedSettings
+                        val nextCrank = (event.starterCrankMs ?: current?.starterCrankMs ?: AppSettings.DEFAULT_STARTER_CRANK_MS)
+                            .coerceIn(AppSettings.MIN_STARTER_CRANK_MS, AppSettings.MAX_STARTER_CRANK_MS)
+                        val nextPump = (event.fuelPumpDelayMs ?: current?.fuelPumpDelayMs ?: AppSettings.DEFAULT_FUEL_PUMP_DELAY_MS)
+                            .coerceIn(AppSettings.MIN_FUEL_PUMP_DELAY_MS, AppSettings.MAX_FUEL_PUMP_DELAY_MS)
+                        if (current == null || current.starterCrankMs != nextCrank || current.fuelPumpDelayMs != nextPump) {
+                            cachedSettings = (current ?: runCatching { getSettingsOnce() }.getOrNull())?.copy(
+                                starterCrankMs = nextCrank,
+                                fuelPumpDelayMs = nextPump
+                            )
+                            runCatching { settingsStore.updateStarterCalibration(nextCrank, nextPump) }
+                        }
+                    }
+                    if (parsed.triggerAlertVibration) {
+                        val settings = cachedSettings ?: runCatching { getSettingsOnce() }.getOrNull()
+                        val motorName = cachedSelectedMotor?.name
+                            ?: runCatching { getSelectedMotorOnce()?.name }.getOrNull()
+                            ?: context.getString(com.sarama.motor.R.string.widget_title)
+                        if (settings != null) {
+                            triggerVibrationAlertNotification(settings, motorName, event.ip)
+                        }
+                        refreshWidgets(
+                            overrideStatusText = "ALARM!",
+                            overrideStatusColor = android.graphics.Color.parseColor("#FF6B6B")
+                        )
+                    }
+                }
+            }
+        }
+        // Observe every _liveSnapshot update (from WS push, HTTP command, or ViewModel) and push directly to widgets.
+        bookkeepingScope.launch {
+            var lastWidgetKey: String? = null
+            _liveSnapshot.collect { snap ->
+                val key = "${snap.updatedAtMs > 0L}:${snap.ignitionOn}:${snap.lockModeAman}:${snap.engineStartedInCycle}"
+                if (snap.updatedAtMs > 0L && key != lastWidgetKey) {
+                    lastWidgetKey = key
+                    refreshWidgets()
+                }
+            }
+        }
+    }
+
+    /**
+     * Synchronous 0ms short light tactile vibration on tap
+     * BEFORE any DataStore, Room, or network suspension.
+     * Audio beep is focused exclusively on the ESP8266 motorcycle module.
+     */
+    fun triggerInstantActionFeedback(action: MotorAction) {
+        if (action == MotorAction.STATUS || action == MotorAction.STARTER_RELEASE) return
+        if (cachedHapticEnabled) {
+            HapticHelper.vibrateTick(context, strong = false)
+        }
+    }
+
+    fun triggerLightHaptic() {
+        if (cachedHapticEnabled) {
+            HapticHelper.vibrateTick(context, strong = false)
+        }
+    }
+
+    fun publishLiveSnapshot(
+        ignitionOn: Boolean,
+        lockModeAman: Boolean,
+        remoteFisikOn: Boolean,
+        engineStartedInCycle: Boolean = _liveSnapshot.value.engineStartedInCycle,
+        lastAction: MotorAction? = _liveSnapshot.value.lastAction
+    ) {
+        val normalizedEngine = if (ignitionOn) engineStartedInCycle else false
+        val prev = _liveSnapshot.value
+        if (prev.updatedAtMs > 0L &&
+            prev.ignitionOn == ignitionOn &&
+            prev.lockModeAman == lockModeAman &&
+            prev.remoteFisikOn == remoteFisikOn &&
+            prev.engineStartedInCycle == normalizedEngine &&
+            prev.lastAction == lastAction
+        ) {
+            return
+        }
+        _liveSnapshot.value = LiveMotorButtonSnapshot(
+            ignitionOn = ignitionOn,
+            lockModeAman = lockModeAman,
+            remoteFisikOn = remoteFisikOn,
+            engineStartedInCycle = normalizedEngine,
+            lastAction = lastAction,
+            updatedAtMs = System.currentTimeMillis()
+        )
+    }
+
+    suspend fun ensureDefaultMotorsSeeded() {
+        val removedPlaceholders = dao.deleteLegacySeededPlaceholders()
+        val count = dao.getMotorCount()
+        if (count == 0) {
+            cachedSelectedMotor = null
+            hasCachedSelectedMotor = true
+            if (removedPlaceholders > 0) {
+                refreshWidgets()
+            }
+        } else if (dao.getSelectedMotorOnce() == null) {
+            dao.getFirstMotorOnce()?.let { first ->
+                dao.selectMotor(first.id)
+                cachedSelectedMotor = first.withDecryptedSerial().copy(isSelected = true)
+                hasCachedSelectedMotor = true
+                refreshWidgets()
+            }
+        }
+    }
+
+    suspend fun selectMotor(motor: MotorEntity) {
+        val cleanIp = motor.ipAddress.trim()
+        val cleanSerial = motor.serialNumber.trim()
+        dao.selectMotor(motor.id)
+        cachedSelectedMotor = motor.copy(isSelected = true, ipAddress = cleanIp, serialNumber = cleanSerial)
+        hasCachedSelectedMotor = true
+        settingsStore.updateMotorConnectionSettings(
+            ip = cleanIp,
+            port = motor.port,
+            serial = cleanSerial
+        )
+        cachedSettings = cachedSettings?.copy(
+            activeIp = cleanIp,
+            activePort = motor.port,
+            deviceSerial = cleanSerial
+        )
+        webSocketClient.updateSerial(cleanSerial)
+        webSocketClient.disconnect("Motor switched", clearTarget = false)
+        _liveSnapshot.value = LiveMotorButtonSnapshot()
+        refreshWidgets()
+    }
+
+    suspend fun saveMotor(motor: MotorEntity, makeActive: Boolean = false): Boolean {
+        val cleanMotor = motor.copy(
+            ipAddress = motor.ipAddress.trim(),
+            serialNumber = motor.serialNumber.trim()
+        )
+        val previousActive = getSelectedMotorOnce()
+        val encryptedForDb = cleanMotor.withEncryptedSerial()
+        val savedId = if (cleanMotor.id == 0L) {
+            dao.insertMotor(encryptedForDb)
+        } else {
+            dao.updateMotor(encryptedForDb)
+            cleanMotor.id
+        }
+        var connectionChanged = false
+        if (makeActive || cleanMotor.isSelected) {
+            val switchedMotor = previousActive == null || previousActive.id != savedId
+            val connectionFieldsChanged = switchedMotor ||
+                previousActive.ipAddress.trim() != cleanMotor.ipAddress ||
+                previousActive.port != cleanMotor.port ||
+                previousActive.serialNumber.trim() != cleanMotor.serialNumber
+
+            dao.selectMotor(savedId)
+            cachedSelectedMotor = cleanMotor.copy(id = savedId, isSelected = true)
+            hasCachedSelectedMotor = true
+            if (connectionFieldsChanged) {
+                connectionChanged = true
+                settingsStore.updateMotorConnectionSettings(
+                    ip = cleanMotor.ipAddress,
+                    port = cleanMotor.port,
+                    serial = cleanMotor.serialNumber
+                )
+                cachedSettings = cachedSettings?.copy(
+                    activeIp = cleanMotor.ipAddress,
+                    activePort = cleanMotor.port,
+                    deviceSerial = cleanMotor.serialNumber
+                )
+                webSocketClient.updateSerial(cleanMotor.serialNumber)
+                webSocketClient.disconnect("Motor serial updated", clearTarget = false)
+            }
+        }
+        refreshWidgets()
+        return connectionChanged
+    }
+
+    suspend fun deleteMotor(motorId: Long, photoPath: String = "") {
+        LocalPhotoHelper.deletePhotoFile(photoPath)
+        dao.deleteMotorById(motorId)
+        val remaining = dao.getSelectedMotorOnce()?.withDecryptedSerial()
+        if (remaining == null) {
+            if (dao.getMotorCount() > 0) {
+                dao.getFirstMotorOnce()?.let { fallback ->
+                    dao.selectMotor(fallback.id)
+                }
+            }
+            val activeAfterDelete = dao.getSelectedMotorOnce()?.withDecryptedSerial()
+            cachedSelectedMotor = activeAfterDelete
+            hasCachedSelectedMotor = true
+            if (activeAfterDelete != null) {
+                val cleanIp = activeAfterDelete.ipAddress.trim()
+                val cleanSerial = activeAfterDelete.serialNumber.trim()
+                settingsStore.updateMotorConnectionSettings(
+                    ip = cleanIp,
+                    port = activeAfterDelete.port,
+                    serial = cleanSerial
+                )
+                cachedSettings = cachedSettings?.copy(
+                    activeIp = cleanIp,
+                    activePort = activeAfterDelete.port,
+                    deviceSerial = cleanSerial
+                )
+                webSocketClient.updateSerial(cleanSerial)
+                webSocketClient.disconnect("Motor deleted", clearTarget = false)
+                _liveSnapshot.value = LiveMotorButtonSnapshot()
+            } else {
+                settingsStore.updateDeviceSerial("")
+                cachedSettings = cachedSettings?.copy(deviceSerial = "")
+                webSocketClient.updateSerial("")
+                webSocketClient.disconnect("All motors deleted", clearTarget = true)
+                _liveSnapshot.value = LiveMotorButtonSnapshot()
+            }
+        } else {
+            cachedSelectedMotor = remaining
+            hasCachedSelectedMotor = true
+        }
+        refreshWidgets()
+    }
+
+    suspend fun updateActiveIpAndPort(ip: String, port: Int) {
+        val cleanIp = ip.trim()
+        settingsStore.updateIpAndPort(cleanIp, port)
+        cachedSettings = cachedSettings?.copy(activeIp = cleanIp, activePort = port)
+        val current = getSelectedMotorOnce()
+        if (current != null && (current.ipAddress != cleanIp || current.port != port)) {
+            val updated = current.copy(ipAddress = cleanIp, port = port)
+            dao.updateMotor(updated.withEncryptedSerial())
+            cachedSelectedMotor = updated
+            hasCachedSelectedMotor = true
+        }
+        refreshWidgets()
+    }
+
+    suspend fun updateAutoIpMode(enabled: Boolean) {
+        if (cachedSettings?.autoIpMode == enabled) return
+        cachedSettings = cachedSettings?.copy(autoIpMode = enabled)
+        settingsStore.updateAutoIpMode(enabled)
+    }
+
+    suspend fun updateDeviceSerial(serial: String) {
+        val clean = serial.trim()
+        settingsStore.updateDeviceSerial(clean)
+        cachedSettings = cachedSettings?.copy(deviceSerial = clean)
+        val current = getSelectedMotorOnce()
+        if (current != null && current.serialNumber != clean) {
+            val updated = current.copy(serialNumber = clean)
+            dao.updateMotor(updated.withEncryptedSerial())
+            cachedSelectedMotor = updated
+            hasCachedSelectedMotor = true
+        }
+        webSocketClient.updateSerial(clean)
+        webSocketClient.disconnect("Serial changed", clearTarget = false)
+    }
+
+    suspend fun updateAppPin(pin: String, requireOnLaunch: Boolean) {
+        val storedPin = LocalCryptoHelper.hashPinIfNeeded(pin)
+        val hasPin = LocalCryptoHelper.isValidStoredPin(storedPin)
+        val hasPattern = cachedSettings?.hasAppPattern == true
+        val effectiveRequire = if (!hasPin) {
+            if (hasPattern) (cachedSettings?.requireAppPin ?: false) else false
+        } else {
+            requireOnLaunch
+        }
+        val nextPreferred = when {
+            !hasPin && hasPattern -> AppLockMethod.PATTERN
+            hasPin && !hasPattern -> AppLockMethod.PIN
+            else -> cachedSettings?.preferredLockMethod ?: AppLockMethod.PIN
+        }
+        cachedSettings = cachedSettings?.copy(
+            appPin = storedPin,
+            requireAppPin = effectiveRequire,
+            preferredLockMethod = nextPreferred
+        )
+        settingsStore.updateAppPin(storedPin, requireOnLaunch)
+    }
+
+    suspend fun updateAppPattern(pattern: String, requireOnLaunch: Boolean) {
+        val storedPattern = LocalCryptoHelper.hashPatternIfNeeded(pattern)
+        val validPattern = LocalCryptoHelper.isValidStoredPattern(storedPattern)
+        val hasPin = cachedSettings?.hasAppPin == true
+        val effectiveRequire = if (!validPattern) {
+            if (hasPin) (cachedSettings?.requireAppPin ?: false) else false
+        } else {
+            requireOnLaunch
+        }
+        val nextPreferred = when {
+            validPattern -> AppLockMethod.PATTERN
+            hasPin -> AppLockMethod.PIN
+            else -> AppLockMethod.PIN
+        }
+        cachedSettings = cachedSettings?.copy(
+            appPattern = storedPattern,
+            requireAppPin = effectiveRequire,
+            preferredLockMethod = nextPreferred
+        )
+        settingsStore.updateAppPattern(storedPattern, requireOnLaunch)
+    }
+
+    suspend fun updatePreferredLockMethod(method: AppLockMethod) {
+        cachedSettings = cachedSettings?.copy(preferredLockMethod = method)
+        settingsStore.updatePreferredLockMethod(method)
+    }
+
+    suspend fun updateRequireAppPin(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(requireAppPin = enabled)
+        settingsStore.updateRequireAppPin(enabled)
+    }
+
+    suspend fun updateBiometricUnlock(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(
+            biometricUnlockEnabled = enabled,
+            fingerprintUnlockEnabled = enabled,
+            faceUnlockEnabled = enabled
+        )
+        settingsStore.updateBiometricUnlock(enabled)
+    }
+
+    suspend fun updateFingerprintUnlock(enabled: Boolean) {
+        val face = (cachedSettings?.faceUnlockEnabled == true) && (cachedSettings?.hasEnrolledFace == true)
+        cachedSettings = cachedSettings?.copy(
+            fingerprintUnlockEnabled = enabled,
+            biometricUnlockEnabled = enabled || face
+        )
+        settingsStore.updateFingerprintUnlock(enabled)
+    }
+
+    suspend fun updateFaceUnlock(enabled: Boolean) {
+        val fp = cachedSettings?.fingerprintUnlockEnabled ?: false
+        val effectiveFace = enabled && (cachedSettings?.hasEnrolledFace == true)
+        cachedSettings = cachedSettings?.copy(
+            faceUnlockEnabled = effectiveFace,
+            biometricUnlockEnabled = fp || effectiveFace
+        )
+        settingsStore.updateFaceUnlock(enabled)
+    }
+
+    suspend fun updateFaceTemplate(templateData: String, enableFaceUnlock: Boolean) {
+        val clean = templateData.trim()
+        val effectiveFace = enableFaceUnlock && clean.isNotBlank()
+        val fp = cachedSettings?.fingerprintUnlockEnabled ?: false
+        cachedSettings = cachedSettings?.copy(
+            faceTemplateData = clean,
+            faceUnlockEnabled = effectiveFace,
+            biometricUnlockEnabled = fp || effectiveFace
+        )
+        settingsStore.updateFaceTemplate(clean, enableFaceUnlock)
+    }
+
+    suspend fun updateHideFaceCameraPreview(hidden: Boolean) {
+        cachedSettings = cachedSettings?.copy(hideFaceCameraPreview = hidden)
+        settingsStore.updateHideFaceCameraPreview(hidden)
+    }
+
+    suspend fun updateFaceRequireEyesOpen(required: Boolean) {
+        cachedSettings = cachedSettings?.copy(faceRequireEyesOpen = required)
+        settingsStore.updateFaceRequireEyesOpen(required)
+    }
+
+    suspend fun updateAutoLockDelay(delay: AutoLockDelay) {
+        cachedSettings = cachedSettings?.copy(autoLockDelay = delay)
+        settingsStore.updateAutoLockDelay(delay)
+    }
+
+    suspend fun updateSafeHoldButtons(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(safeHoldButtonsEnabled = enabled)
+        settingsStore.updateSafeHoldButtons(enabled)
+    }
+
+    suspend fun updateAlarmNotificationEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(alarmNotificationEnabled = enabled)
+        settingsStore.updateAlarmNotificationEnabled(enabled)
+    }
+
+    suspend fun updateWalkAwayAlertEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(walkAwayAlertEnabled = enabled)
+        settingsStore.updateWalkAwayAlertEnabled(enabled)
+    }
+
+    suspend fun updateFirstRunSetupCompleted(completed: Boolean) {
+        cachedSettings = cachedSettings?.copy(firstRunSetupCompleted = completed)
+        settingsStore.updateFirstRunSetupCompleted(completed)
+    }
+
+    suspend fun updateVoiceSettings(
+        startCmd: String,
+        stopCmd: String,
+        startReply: String,
+        stopReply: String
+    ) {
+        val normalizedStartCmd = startCmd.trim().ifEmpty { "hidupkan motor" }
+        val normalizedStopCmd = stopCmd.trim().ifEmpty { "matikan motor" }
+        val normalizedStartReply = startReply.trim().ifEmpty { "ok, motor akan dihidupkan" }
+        val normalizedStopReply = stopReply.trim().ifEmpty { "motor dimatikan" }
+        cachedSettings = cachedSettings?.copy(
+            voiceStartCommand = normalizedStartCmd,
+            voiceStopCommand = normalizedStopCmd,
+            voiceStartReply = normalizedStartReply,
+            voiceStopReply = normalizedStopReply
+        )
+        settingsStore.updateVoiceSettings(startCmd, stopCmd, startReply, stopReply)
+    }
+
+    suspend fun updateSmartOfflineVoiceEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(smartOfflineVoiceEnabled = enabled)
+        settingsStore.updateSmartOfflineVoiceEnabled(enabled)
+    }
+
+    suspend fun updateVolumeVoiceShortcutEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(volumeVoiceShortcutEnabled = enabled)
+        settingsStore.updateVolumeVoiceShortcutEnabled(enabled)
+    }
+
+    suspend fun updateVoiceShutdownConfirmEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(voiceShutdownConfirmEnabled = enabled)
+        settingsStore.updateVoiceShutdownConfirmEnabled(enabled)
+    }
+
+    suspend fun updateAutoStart(enabled: Boolean) {
+        if (cachedSettings?.autoStartEnabled == enabled) return
+        cachedSettings = cachedSettings?.copy(autoStartEnabled = enabled)
+        settingsStore.updateAutoStart(enabled)
+    }
+
+    suspend fun updateSilenceMode(enabled: Boolean) {
+        cachedSilenceMode = enabled
+        if (cachedSettings?.silenceMode == enabled) return
+        cachedSettings = cachedSettings?.copy(silenceMode = enabled)
+        settingsStore.updateSilenceMode(enabled)
+    }
+
+    suspend fun updateVibrationSensorEnabled(enabled: Boolean) {
+        if (cachedSettings?.vibrationSensorEnabled == enabled) return
+        cachedSettings = cachedSettings?.copy(vibrationSensorEnabled = enabled)
+        settingsStore.updateVibrationSensorEnabled(enabled)
+    }
+
+    suspend fun updateHaptic(enabled: Boolean) {
+        cachedHapticEnabled = enabled
+        HapticHelper.isHapticEnabled = enabled
+        if (enabled) {
+            HapticHelper.vibrateTick(context, strong = false, force = true)
+        }
+        if (cachedSettings?.hapticEnabled == enabled) return
+        cachedSettings = cachedSettings?.copy(hapticEnabled = enabled)
+        settingsStore.updateHaptic(enabled)
+    }
+
+    fun isSystemDarkMode(): Boolean {
+        return (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
+    suspend fun updateDarkTheme(enabled: Boolean) {
+        val mode = if (enabled) AppThemeMode.DARK else AppThemeMode.LIGHT
+        cachedSettings = cachedSettings?.copy(darkTheme = enabled, themeMode = mode)
+        settingsStore.updateDarkTheme(enabled)
+    }
+
+    suspend fun updateThemeMode(mode: AppThemeMode) {
+        cachedSettings = cachedSettings?.copy(
+            themeMode = mode,
+            darkTheme = when (mode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> isSystemDarkMode()
+            }
+        )
+        settingsStore.updateThemeMode(mode)
+    }
+
+    suspend fun updateNavMenuPosition(position: NavMenuPosition) {
+        cachedSettings = cachedSettings?.copy(navMenuPosition = position)
+        settingsStore.updateNavMenuPosition(position)
+    }
+
+    suspend fun updateMenuLayoutStyle(style: MenuLayoutStyle) {
+        cachedSettings = cachedSettings?.copy(menuLayoutStyle = style)
+        settingsStore.updateMenuLayoutStyle(style)
+    }
+
+    suspend fun updateAccentTheme(accent: AccentTheme) {
+        cachedSettings = cachedSettings?.copy(accentTheme = accent)
+        settingsStore.updateAccentTheme(accent)
+    }
+
+    suspend fun updateKeepScreenOn(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(keepScreenOn = enabled)
+        settingsStore.updateKeepScreenOn(enabled)
+    }
+
+    suspend fun updateAutoReconnect(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(autoReconnectEnabled = enabled)
+        settingsStore.updateAutoReconnect(enabled)
+    }
+
+    suspend fun updateBackgroundDiscoveryEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(backgroundDiscoveryEnabled = enabled)
+        settingsStore.updateBackgroundDiscoveryEnabled(enabled)
+    }
+
+    suspend fun updateShakeToControlEnabled(enabled: Boolean) {
+        if (cachedSettings?.shakeToControlEnabled == enabled) return
+        cachedSettings = cachedSettings?.copy(shakeToControlEnabled = enabled)
+        settingsStore.updateShakeToControlEnabled(enabled)
+    }
+
+    suspend fun updateShakeSensitivity(sensitivity: ShakeSensitivity) {
+        if (cachedSettings?.shakeSensitivity == sensitivity) return
+        cachedSettings = cachedSettings?.copy(shakeSensitivity = sensitivity)
+        settingsStore.updateShakeSensitivity(sensitivity)
+    }
+
+    suspend fun updateFloatingRunning(running: Boolean) {
+        cachedSettings = cachedSettings?.copy(floatingServiceRunning = running)
+        settingsStore.updateFloatingServiceRunning(running)
+    }
+
+    suspend fun updateCustomBackgroundPath(newPath: String) {
+        val prev = settingsStore.getSettingsOnce().customBackgroundPath
+        cachedSettings = cachedSettings?.copy(customBackgroundPath = newPath)
+        settingsStore.updateCustomBackgroundPath(newPath)
+        if (prev.isNotBlank() && prev != newPath) {
+            LocalPhotoHelper.deletePhotoFile(prev)
+        }
+    }
+
+    suspend fun resetCustomBackground() {
+        val prev = settingsStore.getSettingsOnce().customBackgroundPath
+        cachedSettings = cachedSettings?.copy(customBackgroundPath = "")
+        settingsStore.updateCustomBackgroundPath("")
+        if (prev.isNotBlank()) {
+            LocalPhotoHelper.deletePhotoFile(prev)
+        }
+    }
+
+    suspend fun updateBackgroundDimLevel(level: Float) {
+        val clamped = level.coerceIn(0.15f, 0.85f)
+        cachedSettings = cachedSettings?.copy(backgroundDimLevel = clamped)
+        settingsStore.updateBackgroundDimLevel(clamped)
+    }
+
+    fun hasLocationPermission(): Boolean = ParkingLocationHelper.hasLocationPermission(context)
+
+    suspend fun captureAndSaveParkingSpot(
+        note: String = "",
+        onAccuracyUpdate: (Float) -> Unit = {}
+    ): ParkingCaptureResult {
+        val result = ParkingLocationHelper.captureAccurateLocation(
+            context = context,
+            maxAccuracyMeters = ParkingLocationHelper.TARGET_ACCURACY_METERS,
+            onAccuracyUpdate = onAccuracyUpdate
+        )
+        if (result is ParkingCaptureResult.Locked) {
+            val captured = result.location
+            val motorName = dao.getSelectedMotorOnce()?.name ?: "Bikora SmartKey"
+            val existingNote = settingsStore.getSettingsOnce().lastParkingSpot?.note.orEmpty()
+            val spot = ParkingSpot(
+                latitude = captured.latitude,
+                longitude = captured.longitude,
+                accuracyMeters = captured.accuracyMeters,
+                savedAtMs = System.currentTimeMillis(),
+                motorName = motorName,
+                note = note.ifBlank { existingNote }
+            )
+            settingsStore.saveParkingSpot(spot)
+        }
+        return result
+    }
+
+    suspend fun updateParkingNote(note: String) = settingsStore.updateParkingNote(note)
+
+    suspend fun clearParkingSpot() = settingsStore.clearParkingSpot()
+
+    fun inspectLocalNetwork(): LocalNetworkSnapshot = ipScanner.inspectLocalNetwork()
+
+    suspend fun probeSingleHost(
+        ip: String,
+        port: Int,
+        timeoutMs: Int = 450,
+        isLastConnected: Boolean = false
+    ): DiscoveredHost? = ipScanner.probeSingleHost(
+        ip = ip,
+        port = port,
+        timeoutMs = timeoutMs,
+        isLastConnected = isLastConnected
+    )
+
+    fun observeMdnsModules(): Flow<DiscoveredHost> = mdnsDiscovery.observeModules()
+
+    /**
+     * Verifies whether a candidate local IP hosts a live Sarama/ESP8266 module using the active 6-digit serial.
+     */
+    suspend fun verifyModuleStatus(
+        ip: String,
+        port: Int,
+        timeoutMs: Int = 1100,
+        isBackgroundPoll: Boolean = true
+    ): MotorCommandResult {
+        return executeAction(
+            action = MotorAction.STATUS,
+            triggerHaptic = false,
+            overrideIp = ip,
+            overridePort = port,
+            overrideTimeoutMs = timeoutMs,
+            allowMdnsFallback = false,
+            isBackgroundPoll = isBackgroundPoll
+        )
+    }
+
+    fun scanSubnet(
+        subnetPrefix: String,
+        port: Int,
+        excludeIps: Set<String> = emptySet(),
+        priorityIps: List<String> = emptyList(),
+        lastConnectedIp: String = ""
+    ): Flow<IpScanProgress> = ipScanner.scanSubnet(
+        subnetPrefix = subnetPrefix,
+        port = port,
+        excludeIps = excludeIps,
+        priorityIps = priorityIps,
+        lastConnectedIp = lastConnectedIp
+    )
+
+    private suspend fun resolveTarget(
+        overrideIp: String? = null,
+        overridePort: Int? = null
+    ): ResolvedModuleTarget {
+        val settings = getSettingsOnce()
+        val motor = getSelectedMotorOnce()
+        val targetIp = overrideIp ?: if (settings.autoIpMode) {
+            settings.activeIp
+        } else {
+            motor?.ipAddress ?: settings.activeIp
+        }
+        val targetPort = overridePort ?: motor?.port ?: settings.activePort
+        val targetSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
+        val motorName = motor?.name ?: "Bikora SmartKey"
+        return ResolvedModuleTarget(
+            settings = settings,
+            ip = targetIp,
+            port = targetPort,
+            serial = targetSerial,
+            motorName = motorName
+        )
+    }
+
+    suspend fun executeAction(
+        action: MotorAction,
+        triggerHaptic: Boolean = true,
+        overrideIp: String? = null,
+        overridePort: Int? = null,
+        overrideTimeoutMs: Int? = null,
+        allowMdnsFallback: Boolean = true,
+        overrideSerial: String? = null,
+        isBackgroundPoll: Boolean = false
+    ): MotorCommandResult = commandRunner.executeAction(
+        action = action,
+        triggerHaptic = triggerHaptic,
+        overrideIp = overrideIp,
+        overridePort = overridePort,
+        overrideTimeoutMs = overrideTimeoutMs,
+        allowMdnsFallback = allowMdnsFallback,
+        overrideSerial = overrideSerial,
+        isBackgroundPoll = isBackgroundPoll
+    )
+
+    fun connectWebSocket(
+        ip: String,
+        wsPort: Int = MotorWebSocketClient.DEFAULT_WS_PORT,
+        serialNumber: String
+    ) {
+        webSocketClient.connect(ip = ip, wsPort = wsPort, serialNumber = serialNumber)
+    }
+
+    fun disconnectWebSocket(reason: String = "Session closed", clearTarget: Boolean = true) {
+        webSocketClient.disconnect(reason = reason, clearTarget = clearTarget)
+    }
+
+    fun suspendWebSocketForNetworkLoss(reason: String = "WiFi/Hotspot terputus") {
+        webSocketClient.suspendForNetworkLoss(reason = reason)
+    }
+
+    fun retryWebSocketNow(resetBackoff: Boolean = true): Boolean {
+        return webSocketClient.retryNow(resetBackoff = resetBackoff)
+    }
+
+    fun setWebSocketAutoReconnect(enabled: Boolean) {
+        webSocketClient.setAutoReconnectEnabled(enabled)
+    }
+
+    fun pauseWebSocketAutoReconnect() {
+        webSocketClient.pauseAutoReconnect()
+    }
+
+    fun resumeWebSocketAutoReconnect(retryImmediately: Boolean = true): Boolean {
+        return webSocketClient.resumeAutoReconnect(retryImmediately)
+    }
+
+    suspend fun discoverUdpModules(
+        snapshot: LocalNetworkSnapshot? = null,
+        timeoutMs: Long = UdpDiscoveryHelper.DEFAULT_TIMEOUT_MS,
+        stopOnFirst: Boolean = false
+    ): List<DiscoveredHost> {
+        val net = snapshot ?: ipScanner.inspectLocalNetwork()
+        udpDiscoverOverride?.let { return it(net, timeoutMs) }
+        val lastIp = cachedSettings?.lastConnectedIp.orEmpty()
+        return udpDiscovery.discoverModules(
+            snapshot = net,
+            timeoutMs = timeoutMs,
+            lastConnectedIp = lastIp,
+            stopOnFirst = stopOnFirst
+        )
+    }
+
+    suspend fun discoverUdpModule(
+        snapshot: LocalNetworkSnapshot? = null,
+        timeoutMs: Long = UdpDiscoveryHelper.DEFAULT_TIMEOUT_MS
+    ): DiscoveredHost? {
+        return discoverUdpModules(
+            snapshot = snapshot,
+            timeoutMs = timeoutMs,
+            stopOnFirst = true
+        ).firstOrNull()
+    }
+
+    suspend fun discoverMdnsModule(timeoutMs: Long = 750L): DiscoveredHost? {
+        mdnsDiscoverOverride?.let { return it(timeoutMs) }
+        val discovered = mdnsDiscovery.discoverFirstModule(timeoutMs = timeoutMs) ?: return null
+        return ipScanner.probeSingleHost(
+            ip = discovered.ip,
+            port = discovered.port,
+            timeoutMs = 450,
+            isLastConnected = false
+        ) ?: discovered
+    }
+
+    fun isWebSocketConnectedTo(ip: String, wsPort: Int = MotorWebSocketClient.DEFAULT_WS_PORT): Boolean {
+        return webSocketClient.isConnectedTo(ip, wsPort)
+    }
+
+    private val lastHapticAlertMs = AtomicLong(0L)
+
+    fun triggerVibrationAlertNotification(
+        settings: AppSettings,
+        motorName: String,
+        ipAddress: String
+    ) {
+        if (settings.alarmNotificationEnabled) {
+            MotorAlertNotifier.notifyVibrationAlert(
+                context = context,
+                motorName = motorName,
+                ipAddress = ipAddress
+            )
+        } else {
+            val now = System.currentTimeMillis()
+            val prev = lastHapticAlertMs.get()
+            if (prev == 0L || (now - prev) >= 5000L) {
+                if (lastHapticAlertMs.compareAndSet(prev, now)) {
+                    HapticHelper.vibrateAlertPattern(context)
+                }
+            }
+        }
+    }
+
+    suspend fun performEspHandshake(): EspHandshakeFetchResult {
+        val target = resolveTarget()
+        val result = httpClient.fetchEspHandshake(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial
+        )
+        if (result is EspHandshakeFetchResult.Detected) {
+            persistDetectedHandshake(result.config)
+        }
+        return result
+    }
+
+    suspend fun uploadOtaFirmware(
+        firmwareBytes: ByteArray,
+        fileName: String,
+        onProgress: (Float) -> Unit
+    ): OtaUploadResult {
+        val target = resolveTarget()
+        return httpClient.uploadOtaFirmware(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial,
+            firmwareBytes = firmwareBytes,
+            fileName = fileName,
+            onProgress = onProgress
+        )
+    }
+
+    suspend fun fetchRfRemoteState(): Result<RfRemoteStateSnapshot> {
+        val target = resolveTarget()
+        return httpClient.fetchRfRemoteState(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial
+        )
+    }
+
+    suspend fun startRfLearnSlot(slot: Int): Result<Unit> {
+        val target = resolveTarget()
+        return httpClient.sendRfPairingAction(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial,
+            subCommand = "rflearn",
+            slot = slot
+        )
+    }
+
+    suspend fun cancelRfLearn(): Result<Unit> {
+        val target = resolveTarget()
+        return httpClient.sendRfPairingAction(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial,
+            subCommand = "rfcancel"
+        )
+    }
+
+    suspend fun clearRfRemoteCodes(): Result<Unit> {
+        val target = resolveTarget()
+        return httpClient.sendRfPairingAction(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial,
+            subCommand = "rfclear"
+        )
+    }
+
+    suspend fun saveStarterCalibrationToModule(
+        crankMs: Int,
+        pumpDelayMs: Int
+    ): Result<Pair<Int, Int>> {
+        val safeCrank = crankMs.coerceIn(AppSettings.MIN_STARTER_CRANK_MS, AppSettings.MAX_STARTER_CRANK_MS)
+        val safePump = pumpDelayMs.coerceIn(AppSettings.MIN_FUEL_PUMP_DELAY_MS, AppSettings.MAX_FUEL_PUMP_DELAY_MS)
+        val target = resolveTarget()
+        val result = httpClient.saveStarterCalibration(
+            ip = target.ip,
+            port = target.port,
+            serialNumber = target.serial,
+            crankMs = safeCrank,
+            pumpDelayMs = safePump
+        )
+        result.onSuccess { (confirmedCrank, confirmedPump) ->
+            cachedSettings = (cachedSettings ?: getSettingsOnce()).copy(
+                starterCrankMs = confirmedCrank,
+                fuelPumpDelayMs = confirmedPump
+            )
+            settingsStore.updateStarterCalibration(confirmedCrank, confirmedPump)
+        }
+        return result
+    }
+
+    suspend fun fetchSetupApInfo(
+        ip: String = DEFAULT_SETUP_AP_IP,
+        port: Int = 80,
+        timeoutMs: Int = 1800
+    ): Result<ProvisioningApInfo> {
+        return httpClient.fetchProvisioningInfo(ip = ip, port = port, timeoutMs = timeoutMs)
+    }
+
+    /**
+     * Strictly verifies whether a discovered local LAN host is an authentic Bikora/Sarama
+     * SmartKey motorcycle module rather than a generic router, printer, CCTV, or smart TV on port 80.
+     *
+     * Security: Only probes the secret-free `/setup/info` endpoint (served in both Setup AP and STA modes)
+     * and NEVER transmits the motorcycle's secret Device Serial to an unverified host.
+     */
+    suspend fun isGenuineSmartKeyModule(
+        ip: String,
+        port: Int = 80,
+        timeoutMs: Int = 750
+    ): Boolean {
+        return httpClient.fetchProvisioningInfo(ip = ip, port = port, timeoutMs = timeoutMs).isSuccess
+    }
+
+    suspend fun provisionModuleWifi(
+        ip: String = DEFAULT_SETUP_AP_IP,
+        port: Int = 80,
+        serialNumber: String,
+        ssid: String,
+        password: String,
+        authSerial: String = serialNumber
+    ): ProvisionResult {
+        return httpClient.provisionModuleWifi(
+            ip = ip,
+            port = port,
+            serialNumber = serialNumber,
+            ssid = ssid,
+            password = password,
+            authSerial = authSerial
+        )
+    }
+
+    suspend fun persistDetectedHandshake(config: EspHandshakeConfig) {
+        val current = getSelectedMotorOnce()
+        if (current != null) {
+            val updated = current.copy(
+                hasSeatActuator = config.capabilities.seat,
+                hasAlarmModule = false,
+                hasAutoStartModule = config.capabilities.autoStart,
+                lastHandshakeJson = config.rawJson
+            )
+            if (updated != current) {
+                dao.updateMotor(updated.withEncryptedSerial())
+                cachedSelectedMotor = updated
+                hasCachedSelectedMotor = true
+            }
+        }
+    }
+
+    suspend fun clearSelectedMotorHandshakeCache() {
+        val current = getSelectedMotorOnce()
+        if (current != null && current.lastHandshakeJson.isNotEmpty()) {
+            val updated = current.copy(lastHandshakeJson = "")
+            dao.updateMotor(updated.withEncryptedSerial())
+            cachedSelectedMotor = updated
+            hasCachedSelectedMotor = true
+        }
+    }
+
+    suspend fun executeDynamicSwitch(
+        item: DynamicFeatureItem,
+        targetState: Boolean
+    ): MotorCommandResult = commandRunner.executeDynamicSwitch(item, targetState)
+
+    suspend fun executeDynamicSlider(
+        item: DynamicFeatureItem,
+        newValue: Float
+    ): MotorCommandResult = commandRunner.executeDynamicSlider(item, newValue)
+
+    suspend fun getSelectedMotorOnce(): MotorEntity? {
+        if (hasCachedSelectedMotor) return cachedSelectedMotor
+        return dao.getSelectedMotorOnce()?.withDecryptedSerial().also {
+            cachedSelectedMotor = it
+            hasCachedSelectedMotor = true
+        }
+    }
+
+    private fun MotorEntity.withEncryptedSerial(): MotorEntity =
+        if (serialNumber.isBlank()) this else copy(serialNumber = LocalCryptoHelper.encryptAtRest(serialNumber.trim()))
+
+    private fun MotorEntity.withDecryptedSerial(): MotorEntity =
+        if (serialNumber.isBlank()) this else copy(serialNumber = LocalCryptoHelper.decryptAtRest(serialNumber))
+
+    suspend fun getSettingsOnce(): AppSettings {
+        cachedSettings?.let { return it }
+        return settingsStore.getSettingsOnce().also {
+            cachedSettings = it
+            cachedSilenceMode = it.silenceMode
+            cachedHapticEnabled = it.hapticEnabled
+            HapticHelper.isHapticEnabled = it.hapticEnabled
+        }
+    }
+
+    fun notifyWarmUpFinished(motorName: String, shutdownSucceeded: Boolean) {
+        MotorAlertNotifier.notifyWarmUpFinished(context, motorName, shutdownSucceeded)
+    }
+
+    fun notifyWalkAwayAlert(motorName: String, reason: String) {
+        MotorAlertNotifier.notifyWalkAwayAlert(context, motorName, reason)
+    }
+
+    fun notifyAutoStartEvent(motorName: String, turnedOn: Boolean) {
+        MotorAlertNotifier.notifyAutoStartEvent(context, motorName, turnedOn)
+    }
+
+    suspend fun updateAppLockoutState(failedAttempts: Int, lockoutUntilWallMs: Long) {
+        cachedSettings = cachedSettings?.copy(
+            lockFailedAttempts = failedAttempts.coerceAtLeast(0),
+            lockoutUntilWallMs = lockoutUntilWallMs.coerceAtLeast(0L)
+        )
+        settingsStore.updateAppLockoutState(failedAttempts, lockoutUntilWallMs)
+    }
+
+    fun notifyLowBatterySafeguard(motorName: String, batteryPct: Int, isIgnitionOn: Boolean, hasSeat: Boolean) {
+        val lockActive = cachedSettings?.let { it.requireAppPin && it.hasAnyAppLockCredential } ?: false
+        MotorAlertNotifier.notifyLowBatterySafeguard(
+            context = context,
+            motorName = motorName,
+            batteryPct = batteryPct,
+            isIgnitionOn = isIgnitionOn,
+            hasSeatActuator = hasSeat,
+            requireAppLock = lockActive
+        )
+    }
+
+    fun getBatteryStatus(): Pair<Int, Boolean> {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val pct = if (level >= 0 && scale > 0) {
+            (level * 100) / scale
+        } else {
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        }
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        return pct to isCharging
+    }
+
+    fun hasActiveHomeWidgets(): Boolean = MotorWidgetProvider.hasActiveWidgets(context)
+
+    fun refreshWidgets(
+        overrideStatusText: String? = null,
+        overrideStatusColor: Int? = null
+    ) {
+        if (!MotorWidgetProvider.hasActiveWidgets(context)) return
+        val motor = cachedSelectedMotor
+        val settings = cachedSettings
+        val title = motor?.name ?: context.getString(com.sarama.motor.R.string.widget_title)
+        val ipLabel = motor?.ipAddress?.takeIf { it.isNotBlank() }
+            ?: settings?.activeIp
+            ?: DEFAULT_SETUP_AP_IP
+        val showSeat = motor?.hasSeatActuator ?: true
+        MotorWidgetProvider.updateAllWidgetsNow(
+            context = context,
+            title = title,
+            ipLabel = ipLabel,
+            showSeatButton = showSeat,
+            snapshot = _liveSnapshot.value,
+            overrideStatusText = overrideStatusText,
+            overrideStatusColor = overrideStatusColor
+        )
+    }
+
+    companion object {
+        const val DEFAULT_SETUP_AP_IP = "192.168.4.1"
+    }
+}

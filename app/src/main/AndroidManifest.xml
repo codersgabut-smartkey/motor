@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
         android:name="android.hardware.camera.front"
         android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -26,7 +29,7 @@
     </queries>
 
     <application
-        android:name="com.example.WifiMotorApp"
+        android:name="com.sarama.motor.WifiMotorApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -42,7 +45,7 @@
             android:value="face" />
 
         <activity
-            android:name="com.example.MainActivity"
+            android:name="com.sarama.motor.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.WiFiMotor">
@@ -53,7 +56,7 @@
         </activity>
 
         <service
-            android:name="com.example.service.FloatingControlService"
+            android:name="com.sarama.motor.service.FloatingControlService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -63,7 +66,7 @@
         </service>
 
         <service
-            android:name="com.example.service.MotorDiscoveryService"
+            android:name="com.sarama.motor.service.MotorDiscoveryService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -73,7 +76,7 @@
         </service>
 
         <receiver
-            android:name="com.example.widget.MotorWidgetProvider"
+            android:name="com.sarama.motor.widget.MotorWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -84,11 +87,11 @@
         </receiver>
 
         <receiver
-            android:name="com.example.widget.MotorWidgetActionReceiver"
+            android:name="com.sarama.motor.widget.MotorWidgetActionReceiver"
             android:exported="false" />
 
         <service
-            android:name="com.example.service.MotorQuickTileService"
+            android:name="com.sarama.motor.service.MotorQuickTileService"
             android:exported="true"
             android:icon="@drawable/ic_motor_notif"
             android:label="@string/app_name"
