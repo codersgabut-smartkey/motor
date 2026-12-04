@@ -913,7 +913,14 @@ private fun GloveActionTilesSection(
                                 interactionSource = fpInteraction,
                                 indication = if (isModuleConnected) ripple() else null,
                                 onClick = {
-                                    if (!isModuleConnected) return@clickable
+                                    if (!isModuleConnected) {
+                                        Toast.makeText(
+                                            gloveContext,
+                                            "Perangkat belum terhubung — ketuk Sambungkan di atas.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        return@clickable
+                                    }
                                     val motorCurrentlyOn = ignitionOn
                                     com.sarama.motor.network.BiometricAuthHelper.authenticate(
                                         context = gloveContext,

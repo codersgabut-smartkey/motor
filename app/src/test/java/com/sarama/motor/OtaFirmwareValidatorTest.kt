@@ -12,7 +12,7 @@ class OtaFirmwareValidatorTest {
     private fun buildSampleFirmware(
         magic: Byte = 0xE9.toByte(),
         size: Int = 80_000,
-        embeddedMarker: String = "BIKORA_SMARTKEY_ESP8266_V2|5.5.4-sarama-ota;"
+        embeddedMarker: String = "BIKORA_SMARTKEY_ESP8266_V2|3.0.0-sarama-ota;"
     ): ByteArray {
         val buf = ByteArray(size) { 0x55 }
         if (buf.isNotEmpty()) buf[0] = magic
@@ -29,7 +29,7 @@ class OtaFirmwareValidatorTest {
         val result = OtaFirmwareValidator.validate(bin)
         assertTrue(result is OtaFirmwareValidationResult.Valid)
         val valid = result as OtaFirmwareValidationResult.Valid
-        assertEquals("5.5.4-sarama-ota", valid.detectedVersion)
+        assertEquals("3.0.0-sarama-ota", valid.detectedVersion)
         assertEquals(32, valid.md5Hex.length)
         assertTrue(valid.hasSignedMarker)
     }

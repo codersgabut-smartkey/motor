@@ -1126,14 +1126,17 @@ fun SettingsHubScreen(
                                 val canUseFingerprintForMotor = BiometricAuthHelper.isStrongFingerprintAvailable(context)
                                 SettingsSwitchRow(
                                     title = "Nyalakan Kendaraan via Sidik Jari",
-                                    subtitle = if (canUseFingerprintForMotor) {
-                                        "Hidupkan & matikan kendaraan dengan sidik jari • tombol Kontak ON, Starter, Langsung Hidup, & Pemanas Mesin otomatis disembunyikan saat mesin mati"
-                                    } else {
-                                        "Sensor sidik jari belum aktif di pengaturan keamanan HP Anda"
+                                    subtitle = when {
+                                        canUseFingerprintForMotor ->
+                                            "Hidupkan & matikan kendaraan dengan sidik jari • tombol Kontak ON, Starter, Langsung Hidup, & Pemanas Mesin otomatis disembunyikan saat mesin mati"
+                                        settings.fingerprintMotorControlEnabled ->
+                                            "Sensor sidik jari HP nonaktif — matikan saklar ini atau daftarkan ulang sidik jari di Pengaturan HP"
+                                        else ->
+                                            "Sensor sidik jari belum aktif di pengaturan keamanan HP Anda"
                                     },
                                     icon = Icons.Filled.Fingerprint,
                                     iconTint = securityTint,
-                                    checked = settings.fingerprintMotorControlEnabled && canUseFingerprintForMotor,
+                                    checked = settings.fingerprintMotorControlEnabled,
                                     testTag = "switch_fingerprint_motor_control",
                                     onCheckedChange = { enable ->
                                         if (enable) {
