@@ -264,6 +264,21 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
         nonSleepActions.filterNot { it == MotorAction.IGNITION_OFF || it == MotorAction.MODE_AMAN }
     } else nonSleepActions
 
+    val blocksVoiceStartForFingerprint = uiState.value.settings.fingerprintMotorControlEnabled && (
+        decision.warmUpMinutes != null ||
+            immediateActions.any {
+                it == MotorAction.DIRECT_START ||
+                    it == MotorAction.ENGINE_START ||
+                    it == MotorAction.IGNITION_ON
+            }
+        )
+    if (blocksVoiceStartForFingerprint) {
+        val blockedMsg = "Mode sidik jari aktif. Nyalakan kendaraan lewat tombol Sidik Jari."
+        transientState.update { it.copy(pendingTtsAnnouncement = blockedMsg) }
+        emitCommandFeedback(message = blockedMsg, isError = false)
+        return
+    }
+
     val pendingShutdownConfirmation = if (shutdownActions.isNotEmpty()) {
         PendingVoiceShutdownConfirmation(
             spokenText = cleaned,

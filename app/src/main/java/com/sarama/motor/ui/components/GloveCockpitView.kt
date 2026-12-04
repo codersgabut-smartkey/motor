@@ -528,7 +528,8 @@ private fun GloveActionTilesSection(
                 .alpha(if (isModuleConnected) 1f else 0.48f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top Row: KONTAK + STARTER
+            // Top Row: KONTAK + STARTER (saat mode Sidik Jari aktif & mesin mati, sembunyikan; muncul otomatis saat kontak ON untuk matikan darurat)
+            if (!uiState.settings.fingerprintMotorControlEnabled || ignitionOn) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -751,6 +752,7 @@ private fun GloveActionTilesSection(
                         }
                     }
                 }
+            }
             }
 
             // Bottom Row: LANGSUNG HIDUP (atau SIDIK JARI jika aktif) + BUKA JOK (or MODE AMAN/NORMAL)

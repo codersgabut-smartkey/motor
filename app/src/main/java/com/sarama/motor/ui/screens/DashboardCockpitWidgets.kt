@@ -125,6 +125,7 @@ internal fun SmartCockpitConsoleSurface(
     safeHoldEnabled: Boolean,
     connectionState: ConnectionBannerState,
     showStarter: Boolean,
+    showFingerprintStart: Boolean = false,
     showIgnition: Boolean,
     showModeAman: Boolean,
     smartClickCount: Int = 0,
@@ -138,6 +139,7 @@ internal fun SmartCockpitConsoleSurface(
     onAutoScan: () -> Unit = {},
     onStarterPressDown: () -> Unit,
     onStarterRelease: () -> Unit,
+    onFingerprintStartClick: () -> Unit = {},
     onToggleIgnition: () -> Unit,
     onModeAman: () -> Unit,
     onModeNormal: () -> Unit
@@ -494,8 +496,10 @@ internal fun SmartCockpitConsoleSurface(
                 onModeAman = onModeAman,
                 onModeNormal = onModeNormal,
                 showStarter = showStarter,
+                showFingerprintStart = showFingerprintStart,
                 showIgnition = showIgnition,
                 showModeAman = showModeAman,
+                onFingerprintStartClick = onFingerprintStartClick,
                 smartClickCount = smartClickCount,
                 isSmartProcessing = isSmartProcessing,
                 modifier = Modifier.padding(10.dp)
