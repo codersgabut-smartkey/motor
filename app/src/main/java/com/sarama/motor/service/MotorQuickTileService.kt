@@ -173,14 +173,17 @@ class MotorQuickTileService : TileService() {
                 }
 
                 if (actionToSend == MotorAction.DIRECT_START &&
-                    settings.requireAppPin &&
-                    settings.hasAnyAppLockCredential
+                    (settings.fingerprintMotorControlEnabled || (settings.requireAppPin && settings.hasAnyAppLockCredential))
                 ) {
                     withContext(Dispatchers.Main) {
                         val tile = qsTile ?: return@withContext
                         tile.state = previousState
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            tile.subtitle = "Buka Kunci di Aplikasi"
+                            tile.subtitle = if (settings.fingerprintMotorControlEnabled) {
+                                "Gunakan Sidik Jari di App"
+                            } else {
+                                "Buka Kunci di Aplikasi"
+                            }
                         }
                         tile.updateTile()
                     }

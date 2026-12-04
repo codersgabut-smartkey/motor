@@ -24,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.BatterySaver
-import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
@@ -140,7 +140,6 @@ fun DashboardScreen(
     val context = LocalContext.current
     val activeMotor = uiState.selectedMotor
     var showSleepDialog by remember { mutableStateOf(false) }
-    var showFaceControlDialog by remember { mutableStateOf(false) }
 
     if (uiState.gloveModeActive) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -290,7 +289,7 @@ fun DashboardScreen(
                     engineStartedInCycle = uiState.engineStartedInCycle,
                     safeHoldEnabled = uiState.settings.safeHoldButtonsEnabled,
                     connectionState = uiState.connectionState,
-                    showStarter = showStarter,
+                    showStarter = showStarter && !uiState.settings.fingerprintMotorControlEnabled,
                     showIgnition = showIgnition,
                     showModeAman = showModeAman,
                     smartClickCount = uiState.smartClickCount,
@@ -445,7 +444,6 @@ fun DashboardScreen(
                     atMaxRange,
                     atMinRange,
                     hardwareReady,
-                    uiState.settings.safeHoldButtonsEnabled,
                     uiState.settings.autoStartEnabled,
                     uiState.settings.silenceMode,
                     uiState.settings.vibrationSensorEnabled,
@@ -475,7 +473,7 @@ fun DashboardScreen(
                                     iconRes = R.drawable.ic_motor_seat,
                                     isActive = false,
                                     isToggle = false,
-                                    requireHold = uiState.settings.safeHoldButtonsEnabled,
+                                    requireHold = false,
                                     isHardwareReady = hardwareReady,
                                     pulseNonce = if (uiState.lastTriggeredActionId == "seat") uiState.lastTriggeredActionNonce else 0L,
                                     accentColor = secondaryAccent,
@@ -636,7 +634,7 @@ fun DashboardScreen(
                     floatingRunning,
                     hasSavedParking,
                     uiState.ignitionOn,
-                    uiState.settings.hasEnrolledFace,
+                    uiState.settings.fingerprintMotorControlEnabled,
                     primaryAccent,
                     skyAccent,
                     emeraldAccent,
@@ -687,26 +685,59 @@ fun DashboardScreen(
                                 if (!acceptDockUiTap()) return@CompactDockIconItem
                                 onToggleFloating()
                             }
-                        ),
-                        CompactDockIconItem(
-                            id = "face_motor_control",
-                            label = "Wajah",
-                            contentDescription = "Hidupkan atau Matikan Motor dengan Wajah",
-                            icon = Icons.Filled.Face,
-                            isActive = uiState.settings.hasEnrolledFace && uiState.ignitionOn,
-                            isHardwareReady = hardwareReady,
-                            accentColor = emeraldAccent,
-                            testTag = "btn_face_motor_control",
-                            onClick = {
-                                if (!hardwareReady) {
-                                    onPromptOffline()
-                                    return@CompactDockIconItem
-                                }
-                                if (!acceptDockUiTap()) return@CompactDockIconItem
-                                showFaceControlDialog = true
-                            }
                         )
-                    )
+                    ) + if (uiState.settings.fingerprintMotorControlEnabled) {
+                        listOf(
+                            CompactDockIconItem(
+                                id = "fingerprint_motor_control",
+                                label = "Sidik Jari",
+                                contentDescription = if (uiState.ignitionOn) {
+                                    "Matikan Motor dengan Sidik Jari"
+                                } else {
+                                    "Hidupkan Motor dengan Sidik Jari"
+                                },
+                                icon = Icons.Filled.Fingerprint,
+                                isActive = uiState.ignitionOn,
+                                isHardwareReady = hardwareReady,
+                                accentColor = emeraldAccent,
+                                testTag = "btn_fingerprint_motor_control",
+                                onClick = {
+                                    if (!hardwareReady) {
+                                        onPromptOffline()
+                                        return@CompactDockIconItem
+                                    }
+                                    if (!acceptDockUiTap()) return@CompactDockIconItem
+                                    val motorCurrentlyOn = uiState.ignitionOn
+                                    com.sarama.motor.network.BiometricAuthHelper.authenticate(
+                                        context = context,
+                                        title = if (motorCurrentlyOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
+                                        subtitle = if (motorCurrentlyOn) {
+                                            "Tempelkan sidik jari untuk mematikan kontak dan mesin"
+                                        } else {
+                                            "Tempelkan sidik jari untuk langsung menghidupkan mesin"
+                                        },
+                                        mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
+                                        negativeButtonText = "Batal",
+                                        onNegativeButton = {},
+                                        onSuccess = {
+                                            if (motorCurrentlyOn) {
+                                                onExecuteAction(MotorAction.IGNITION_OFF)
+                                            } else {
+                                                onExecuteAction(MotorAction.DIRECT_START)
+                                            }
+                                        },
+                                        onError = { errMsg ->
+                                            if (errMsg.isNotBlank()) {
+                                                Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            )
+                        )
+                    } else {
+                        emptyList()
+                    }
                 }
 
                 when (uiState.settings.menuLayoutStyle) {
@@ -961,24 +992,6 @@ fun DashboardScreen(
             }
         )
     }
-
-    if (showFaceControlDialog) {
-        val enrolledFaceTemplates = remember(uiState.settings.faceTemplateData) {
-            com.sarama.motor.network.FaceRecognitionEngine.deserializeTemplates(uiState.settings.faceTemplateData)
-        }
-        com.sarama.motor.ui.components.FaceMotorControlDialog(
-            isMotorOn = uiState.ignitionOn,
-            enrolledTemplates = enrolledFaceTemplates,
-            requireEyesOpen = uiState.settings.faceRequireEyesOpen,
-            onMatchedAction = {
-                if (uiState.ignitionOn) {
-                    onExecuteAction(MotorAction.IGNITION_OFF)
-                } else {
-                    onExecuteAction(MotorAction.DIRECT_START)
-                }
-            },
-            onDismiss = { showFaceControlDialog = false }
-        )
-    }
 }
+
 

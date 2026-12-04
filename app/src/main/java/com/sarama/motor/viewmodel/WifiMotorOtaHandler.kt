@@ -48,17 +48,20 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
         }
         return
     }
-    if (firmwareBytes.size < 1024 || firmwareBytes.size > 2 * 1024 * 1024) {
-        transientState.update {
-            it.copy(
-                otaState = OtaUpdateUiState(
-                    selectedFileName = fileName,
-                    statusMessage = "Ukuran file pembaruan tidak valid (harus antara 1 KB hingga 2 MB).",
-                    isError = true
+    when (val validation = com.sarama.motor.network.OtaFirmwareValidator.validate(firmwareBytes)) {
+        is com.sarama.motor.network.OtaFirmwareValidationResult.Invalid -> {
+            transientState.update {
+                it.copy(
+                    otaState = OtaUpdateUiState(
+                        selectedFileName = fileName,
+                        statusMessage = validation.reason,
+                        isError = true
+                    )
                 )
-            )
+            }
+            return
         }
-        return
+        is com.sarama.motor.network.OtaFirmwareValidationResult.Valid -> Unit
     }
 
     transientState.update {

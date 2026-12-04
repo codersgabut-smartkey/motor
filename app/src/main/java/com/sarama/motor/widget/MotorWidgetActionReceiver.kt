@@ -84,6 +84,10 @@ class MotorWidgetActionReceiver : BroadcastReceiver() {
                     pushWidgetStatus("Kunci Aplikasi Aktif", ContextCompat.getColor(context, R.color.widget_warning))
                     return@launch
                 }
+                if (settings.fingerprintMotorControlEnabled && isStarterCrank) {
+                    pushWidgetStatus("Wajib Sidik Jari", ContextCompat.getColor(context, R.color.widget_warning))
+                    return@launch
+                }
 
                 val netSnap = repo.inspectLocalNetwork()
                 val activePort = motor?.port ?: settings.activePort

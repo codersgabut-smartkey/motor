@@ -756,6 +756,11 @@ class WifiMotorViewModel(
                 isError = false
             )
             executeAction(MotorAction.IGNITION_OFF)
+        } else if (uiState.value.settings.fingerprintMotorControlEnabled) {
+            emitCommandFeedback(
+                message = "Gunakan tombol Sidik Jari untuk menyalakan kendaraan.",
+                isError = false
+            )
         } else {
             emitCommandFeedback(
                 message = "Goyang HP terdeteksi: Menghidupkan kendaraan...",
@@ -1281,6 +1286,13 @@ class WifiMotorViewModel(
             if (shouldActivateLock) {
                 repository.updateRequireAppPin(true)
             }
+        }
+    }
+
+    fun toggleFingerprintMotorControl(enabled: Boolean) {
+        if (uiState.value.settings.fingerprintMotorControlEnabled == enabled) return
+        viewModelScope.launch {
+            repository.updateFingerprintMotorControlEnabled(enabled)
         }
     }
 

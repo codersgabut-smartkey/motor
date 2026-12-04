@@ -114,6 +114,17 @@ object BiometricAuthHelper {
             status == BiometricAvailability.DEVICE_CREDENTIAL_ONLY
     }
 
+    fun isStrongFingerprintAvailable(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val manager = context.getSystemService(BiometricManager::class.java) ?: return false
+            return manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                BiometricManager.BIOMETRIC_SUCCESS
+        }
+        return checkAvailability(context) == BiometricAvailability.READY
+    }
+
     fun openBiometricEnrollSettings(context: Context) {
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
@@ -159,24 +170,31 @@ object BiometricAuthHelper {
         }
 
         val resolvedSubtitle = subtitle ?: defaultSubtitleForMode(mode)
-        val availability = checkAvailability(context)
-        if (availability == BiometricAvailability.DEVICE_CREDENTIAL_ONLY) {
-            return authenticateWithDeviceCredential(
-                context = context,
-                title = title,
-                subtitle = "Gunakan kunci layar HP (sidik jari, wajah, atau pola)",
-                onSuccess = onSuccess,
-                onAttemptFailed = onAttemptFailed,
-                onError = onError
-            )
-        }
-        if (availability == BiometricAvailability.NOT_ENROLLED) {
-            onError("Sidik jari atau wajah belum didaftarkan di Pengaturan HP.")
-            return null
-        }
-        if (availability != BiometricAvailability.READY) {
-            onError("Biometrik tidak tersedia di perangkat ini.")
-            return null
+        if (mode == BiometricPromptMode.FINGERPRINT) {
+            if (!isStrongFingerprintAvailable(context)) {
+                onError("Sensor sidik jari belum aktif atau belum didaftarkan di Pengaturan HP.")
+                return null
+            }
+        } else {
+            val availability = checkAvailability(context)
+            if (availability == BiometricAvailability.DEVICE_CREDENTIAL_ONLY) {
+                return authenticateWithDeviceCredential(
+                    context = context,
+                    title = title,
+                    subtitle = "Gunakan kunci layar HP (sidik jari, wajah, atau pola)",
+                    onSuccess = onSuccess,
+                    onAttemptFailed = onAttemptFailed,
+                    onError = onError
+                )
+            }
+            if (availability == BiometricAvailability.NOT_ENROLLED) {
+                onError("Sidik jari atau wajah belum didaftarkan di Pengaturan HP.")
+                return null
+            }
+            if (availability != BiometricAvailability.READY) {
+                onError("Biometrik tidak tersedia di perangkat ini.")
+                return null
+            }
         }
 
         val hostContext = resolveActivityContext(context)
@@ -191,10 +209,13 @@ object BiometricAuthHelper {
             }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            builder.setAllowedAuthenticators(
+            val allowedAuthenticators = if (mode == BiometricPromptMode.FINGERPRINT) {
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+            } else {
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.BIOMETRIC_WEAK
-            )
+            }
+            builder.setAllowedAuthenticators(allowedAuthenticators)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setConfirmationRequired(false)

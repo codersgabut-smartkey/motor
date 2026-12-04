@@ -170,6 +170,7 @@ fun SettingsHubScreen(
     onToggleRequirePin: (Boolean) -> Unit,
     onToggleBiometricUnlock: (Boolean) -> Unit,
     onToggleFingerprintUnlock: (Boolean) -> Unit = {},
+    onToggleFingerprintMotorControl: (Boolean) -> Unit = {},
     onToggleFaceUnlock: (Boolean) -> Unit = {},
     onSaveEnrolledFace: (String) -> Unit = {},
     onClearEnrolledFace: () -> Unit = {},
@@ -1122,9 +1123,34 @@ fun SettingsHubScreen(
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                             GroupedSettingsPanel {
+                                val canUseFingerprintForMotor = BiometricAuthHelper.isStrongFingerprintAvailable(context)
+                                SettingsSwitchRow(
+                                    title = "Nyalakan Kendaraan via Sidik Jari",
+                                    subtitle = if (canUseFingerprintForMotor) {
+                                        "Hidupkan & matikan kendaraan dengan sidik jari • tombol Starter & Langsung Hidup di menu otomatis disembunyikan saat aktif"
+                                    } else {
+                                        "Sensor sidik jari belum aktif di pengaturan keamanan HP Anda"
+                                    },
+                                    icon = Icons.Filled.Fingerprint,
+                                    iconTint = securityTint,
+                                    checked = settings.fingerprintMotorControlEnabled && canUseFingerprintForMotor,
+                                    testTag = "switch_fingerprint_motor_control",
+                                    onCheckedChange = { enable ->
+                                        if (enable && !canUseFingerprintForMotor) {
+                                            Toast.makeText(
+                                                context,
+                                                "Aktifkan sidik jari terlebih dahulu di pengaturan keamanan HP Anda.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            onToggleFingerprintMotorControl(enable)
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 SettingsSwitchRow(
                                     title = "Pengaman Tahan Tombol",
-                                    subtitle = "Tahan 1 detik untuk mematikan Kontak & membuka Jok",
+                                    subtitle = "Tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
                                     icon = Icons.Filled.Shield,
                                     iconTint = securityTint,
                                     checked = settings.safeHoldButtonsEnabled,
