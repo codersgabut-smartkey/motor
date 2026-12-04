@@ -1,7 +1,5 @@
 package com.sarama.motor.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.Key
@@ -584,44 +581,6 @@ fun GuideAndAboutScreen(
                                                 }
                                             }
                                         }
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    OutlinedButton(
-                                        onClick = {
-                                            val fw = uiState?.espHandshakeConfig
-                                                ?.takeIf { it.rawJson.isNotBlank() && it.firmwareVersion != "2.2.2-dev" }
-                                                ?.firmwareVersion
-                                                ?.takeIf { it.isNotBlank() } ?: "-"
-                                            val motorCat = uiState?.selectedMotor?.category ?: "-"
-                                            val connStatus = if (uiState?.isModuleConnected == true) "Terhubung" else "Terputus"
-                                            val snStatus = if (uiState?.settings?.isSerialConfigured == true) "Terpasang" else "Belum"
-                                            val summary = buildString {
-                                                appendLine("Info Bantuan Bikora SmartKey")
-                                                appendLine("Aplikasi: v${BuildConfig.VERSION_NAME}")
-                                                appendLine("Versi Perangkat: $fw ($connStatus)")
-                                                appendLine("Tipe Motor: $motorCat | Kode Perangkat: $snStatus")
-                                            }.trim()
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("Info Bantuan Bikora SmartKey", summary))
-                                            Toast.makeText(
-                                                context,
-                                                "Info perangkat disalin untuk bantuan admin.",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("btn_copy_diagnostic_info")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.ContentCopy,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Salin Info untuk Bantuan Admin", style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             }
