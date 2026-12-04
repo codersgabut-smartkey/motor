@@ -51,6 +51,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -84,6 +85,8 @@ import androidx.compose.ui.unit.sp
 import com.sarama.motor.BuildConfig
 import com.sarama.motor.R
 import com.sarama.motor.data.rememberBundledDrawableBitmap
+import com.sarama.motor.network.ApkInstallLaunchResult
+import com.sarama.motor.network.ApkUpdateInstaller
 import com.sarama.motor.network.GitHubReleaseChecker
 import com.sarama.motor.network.ReleaseCheckResult
 import com.sarama.motor.ui.components.SaramaPageHeader
@@ -95,6 +98,7 @@ import com.sarama.motor.ui.theme.StatusOnlineLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
 import com.sarama.motor.viewmodel.WifiMotorUiState
 import kotlinx.coroutines.launch
+import java.io.File
 
 private val GuideHeroShape = RoundedCornerShape(24.dp)
 private val GuideStepShape = RoundedCornerShape(20.dp)
@@ -195,6 +199,11 @@ fun GuideAndAboutScreen(
     var expandedStepId by remember { mutableStateOf("hotspot") }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var releaseCheckResult by remember { mutableStateOf<ReleaseCheckResult?>(null) }
+    var isDownloadingApk by remember { mutableStateOf(false) }
+    var apkDownloadProgress by remember { mutableIntStateOf(0) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var needsInstallPermission by remember { mutableStateOf(false) }
+    var apkDownloadError by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
     BackHandler(enabled = selectedTab != 0) {
@@ -458,9 +467,13 @@ fun GuideAndAboutScreen(
                                     )
                                     FilledTonalButton(
                                         onClick = {
-                                            if (!isCheckingUpdate) {
+                                            if (!isCheckingUpdate && !isDownloadingApk) {
                                                 isCheckingUpdate = true
                                                 releaseCheckResult = null
+                                                downloadedApkFile = null
+                                                needsInstallPermission = false
+                                                apkDownloadError = null
+                                                apkDownloadProgress = 0
                                                 coroutineScope.launch {
                                                     releaseCheckResult = GitHubReleaseChecker.checkLatestRelease(
                                                         BuildConfig.VERSION_NAME
@@ -469,7 +482,7 @@ fun GuideAndAboutScreen(
                                                 }
                                             }
                                         },
-                                        enabled = !isCheckingUpdate,
+                                        enabled = !isCheckingUpdate && !isDownloadingApk,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -501,6 +514,11 @@ fun GuideAndAboutScreen(
                                     releaseCheckResult?.let { result ->
                                         val okAccent = if (isDark) StatusOnline else StatusOnlineLight
                                         val infoAccent = if (isDark) StatusInfo else StatusInfoLight
+                                        val updateApkUrl = (result as? ReleaseCheckResult.UpdateAvailable)
+                                            ?.release?.apkDownloadUrl
+                                            ?.takeIf { ApkUpdateInstaller.isTrustedApkDownloadUrl(it) }
+                                        val updateApkName = (result as? ReleaseCheckResult.UpdateAvailable)
+                                            ?.release?.apkAssetName
                                         val display = when (result) {
                                             is ReleaseCheckResult.UpdateAvailable -> {
                                                 val fwHint = result.release.firmwareAssetName?.let {
@@ -543,7 +561,7 @@ fun GuideAndAboutScreen(
                                                 .background(display.boxBg)
                                                 .padding(12.dp)
                                                 .testTag("card_github_update_result"),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
                                                 text = display.statusTitle,
@@ -556,6 +574,121 @@ fun GuideAndAboutScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
+                                            if (isDownloadingApk) {
+                                                LinearProgressIndicator(
+                                                    progress = { (apkDownloadProgress / 100f).coerceIn(0f, 1f) },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                )
+                                                Text(
+                                                    text = "Mengunduh pembaruan... $apkDownloadProgress%",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            apkDownloadError?.let { errMsg ->
+                                                Text(
+                                                    text = errMsg,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                            if (needsInstallPermission) {
+                                                Text(
+                                                    text = "Aktifkan izin \"Izinkan dari sumber ini\" untuk Bikora, lalu kembali dan ketuk Pasang Sekarang.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (!ApkUpdateInstaller.openUnknownSourcesSettings(context)) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "Buka Setelan HP → Aplikasi → Bikora → Pasang aplikasi tidak dikenal.",
+                                                                Toast.LENGTH_LONG
+                                                            ).show()
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("btn_open_install_permission")
+                                                ) {
+                                                    Text("Buka Izin Pemasangan", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            if (updateApkUrl != null) {
+                                                val cachedReady = downloadedApkFile?.takeIf { it.exists() && it.length() > 0L }
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        if (cachedReady != null) {
+                                                            when (val launch = ApkUpdateInstaller.launchApkInstaller(context, cachedReady)) {
+                                                                is ApkInstallLaunchResult.Launched -> {
+                                                                    needsInstallPermission = false
+                                                                    apkDownloadError = null
+                                                                }
+                                                                is ApkInstallLaunchResult.NeedsInstallPermission -> {
+                                                                    needsInstallPermission = true
+                                                                    apkDownloadError = null
+                                                                }
+                                                                is ApkInstallLaunchResult.Error -> {
+                                                                    apkDownloadError = launch.message
+                                                                }
+                                                            }
+                                                        } else if (!isDownloadingApk) {
+                                                            isDownloadingApk = true
+                                                            apkDownloadProgress = 0
+                                                            apkDownloadError = null
+                                                            needsInstallPermission = false
+                                                            coroutineScope.launch {
+                                                                val dlResult = ApkUpdateInstaller.downloadApk(
+                                                                    context = context,
+                                                                    downloadUrl = updateApkUrl,
+                                                                    fileName = updateApkName,
+                                                                    userAgentVersion = BuildConfig.VERSION_NAME,
+                                                                    onProgress = { pct -> apkDownloadProgress = pct }
+                                                                )
+                                                                isDownloadingApk = false
+                                                                dlResult.onSuccess { file ->
+                                                                    downloadedApkFile = file
+                                                                    when (val launch = ApkUpdateInstaller.launchApkInstaller(context, file)) {
+                                                                        is ApkInstallLaunchResult.Launched -> {
+                                                                            needsInstallPermission = false
+                                                                        }
+                                                                        is ApkInstallLaunchResult.NeedsInstallPermission -> {
+                                                                            needsInstallPermission = true
+                                                                        }
+                                                                        is ApkInstallLaunchResult.Error -> {
+                                                                            apkDownloadError = launch.message
+                                                                        }
+                                                                    }
+                                                                }.onFailure { err ->
+                                                                    apkDownloadError = err.message
+                                                                        ?: "Gagal mengunduh pembaruan. Pastikan koneksi internet aktif."
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    enabled = !isDownloadingApk,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("btn_download_install_apk")
+                                                ) {
+                                                    Text(
+                                                        text = when {
+                                                            isDownloadingApk -> "Mengunduh... $apkDownloadProgress%"
+                                                            cachedReady != null -> "Pasang Sekarang"
+                                                            else -> "Unduh & Pasang Pembaruan"
+                                                        },
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
+                                                }
+                                            }
                                             if (display.openUrl != null) {
                                                 OutlinedButton(
                                                     onClick = {
