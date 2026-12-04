@@ -32,16 +32,16 @@ class GitHubReleaseCheckerTest {
             {
               "tag_name": "v3.3.13-release",
               "name": "Bikora v3.3.13-release",
-              "html_url": "https://github.com/codersgabut/Motor/releases/tag/v3.3.13-release",
+              "html_url": "https://github.com/codersgabut/Bikora-Releases/releases/tag/v3.3.13-release",
               "published_at": "2026-12-04T10:00:00Z",
               "assets": [
                 {
                   "name": "Bikora-v3.3.13-release.apk",
-                  "browser_download_url": "https://github.com/codersgabut/Motor/releases/download/v3.3.13-release/Bikora-v3.3.13-release.apk"
+                  "browser_download_url": "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.13-release/Bikora-v3.3.13-release.apk"
                 },
                 {
                   "name": "Sarama_SmartKey-v3.3.13-release-ota.bin",
-                  "browser_download_url": "https://github.com/codersgabut/Motor/releases/download/v3.3.13-release/Sarama_SmartKey-v3.3.13-release-ota.bin"
+                  "browser_download_url": "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.13-release/Sarama_SmartKey-v3.3.13-release-ota.bin"
                 }
               ]
             }
@@ -53,7 +53,7 @@ class GitHubReleaseCheckerTest {
         assertEquals("v3.3.13-release", info.tagName)
         assertEquals("3.3.13", info.normalizedVersion)
         assertEquals("Bikora v3.3.13-release", info.title)
-        assertEquals("https://github.com/codersgabut/Motor/releases/tag/v3.3.13-release", info.releaseUrl)
+        assertEquals("https://github.com/codersgabut/Bikora-Releases/releases/tag/v3.3.13-release", info.releaseUrl)
         assertEquals("Bikora-v3.3.13-release.apk", info.apkAssetName)
         assertEquals("Sarama_SmartKey-v3.3.13-release-ota.bin", info.firmwareAssetName)
     }
