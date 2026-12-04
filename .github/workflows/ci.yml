@@ -181,6 +181,7 @@ jobs:
       - name: Rename and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLIC_RELEASE_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           FIRMWARE_VERSION: ${{ needs.firmware-esp8266-compile.outputs.firmware_version }}
         run: |
           APK_FILE="release-assets/Bikora-${GITHUB_REF_NAME}.apk"
@@ -214,3 +215,14 @@ jobs:
             --title "Bikora ${GITHUB_REF_NAME}" \
             --notes "$RELEASE_NOTES" \
             --generate-notes
+
+          if [ -n "$PUBLIC_RELEASE_TOKEN" ]; then
+            GH_TOKEN="$PUBLIC_RELEASE_TOKEN" gh release create "${GITHUB_REF_NAME}" \
+              "$APK_FILE" \
+              "$BIN_FILE" \
+              --repo "codersgabut/Bikora-Releases" \
+              --title "Bikora ${GITHUB_REF_NAME}" \
+              --notes "$RELEASE_NOTES"
+          else
+            echo "::warning::Secret PUBLIC_RELEASE_TOKEN belum diset; mirror rilis publik ke codersgabut/Bikora-Releases dilewati."
+          fi

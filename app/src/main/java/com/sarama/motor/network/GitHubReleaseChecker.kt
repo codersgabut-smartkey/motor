@@ -25,8 +25,8 @@ sealed interface ReleaseCheckResult {
 }
 
 object GitHubReleaseChecker {
-    const val RELEASES_PAGE_URL = "https://github.com/codersgabut/Motor/releases/latest"
-    private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/codersgabut/Motor/releases/latest"
+    const val RELEASES_PAGE_URL = "https://github.com/codersgabut/Bikora-Releases/releases/latest"
+    private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/codersgabut/Bikora-Releases/releases/latest"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -46,6 +46,11 @@ object GitHubReleaseChecker {
                 .build()
 
             client.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    return@withContext ReleaseCheckResult.Error(
+                        "Belum ada rilis publik tersedia di Bikora-Releases."
+                    )
+                }
                 if (!response.isSuccessful) {
                     return@withContext ReleaseCheckResult.Error(
                         "Server GitHub merespons HTTP ${response.code}. Coba lagi nanti."
