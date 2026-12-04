@@ -232,27 +232,27 @@ class SaramaCoreProtocolTest {
                 lastTriggerAtMs = 0L
             )
         )
-        // Firm 1x shake (>= 13.5 m/s2) triggers immediately
+        // Firm 1x shake (>= 19.0 m/s2) triggers immediately
         assertTrue(
             com.sarama.motor.network.ShakeControlDetector.isSingleShakeImpulse(
-                linearAccelerationMps2 = 15.0f,
+                linearAccelerationMps2 = 20.5f,
                 nowMs = t0,
                 lastTriggerAtMs = 0L
             )
         )
-        // Rebound within 2200ms cooldown is blocked
+        // Rebound within 2500ms cooldown is blocked
         assertFalse(
             com.sarama.motor.network.ShakeControlDetector.isSingleShakeImpulse(
-                linearAccelerationMps2 = 18.0f,
+                linearAccelerationMps2 = 22.0f,
                 nowMs = t0 + 900L,
                 lastTriggerAtMs = t0
             )
         )
-        // Next shake after 2200ms cooldown is accepted to toggle vehicle state
+        // Next shake after 2500ms cooldown is accepted to toggle vehicle state
         assertTrue(
             com.sarama.motor.network.ShakeControlDetector.isSingleShakeImpulse(
-                linearAccelerationMps2 = 14.8f,
-                nowMs = t0 + 2300L,
+                linearAccelerationMps2 = 20.0f,
+                nowMs = t0 + 2600L,
                 lastTriggerAtMs = t0
             )
         )
@@ -261,8 +261,8 @@ class SaramaCoreProtocolTest {
     @Test
     fun `ShakeSensitivity levels enforce distinct acceleration thresholds for bumpy roads`() {
         val t0 = 20_000L
-        val roadBumpAccel = 14.5f
-        // LOW sensitivity (18.0 m/s2) ignores moderate road bumps
+        val roadBumpAccel = 20.5f
+        // LOW sensitivity (26.0 m/s2) ignores moderate road bumps & pocket movements
         assertFalse(
             com.sarama.motor.network.ShakeControlDetector.isSingleShakeImpulse(
                 linearAccelerationMps2 = roadBumpAccel,
@@ -271,7 +271,7 @@ class SaramaCoreProtocolTest {
                 thresholdMps2 = com.sarama.motor.data.ShakeSensitivity.LOW.thresholdMps2
             )
         )
-        // MEDIUM sensitivity (13.5 m/s2) triggers on firm deliberate shake
+        // MEDIUM sensitivity (19.0 m/s2) triggers on firm deliberate shake
         assertTrue(
             com.sarama.motor.network.ShakeControlDetector.isSingleShakeImpulse(
                 linearAccelerationMps2 = roadBumpAccel,
@@ -280,10 +280,10 @@ class SaramaCoreProtocolTest {
                 thresholdMps2 = com.sarama.motor.data.ShakeSensitivity.MEDIUM.thresholdMps2
             )
         )
-        // HIGH sensitivity (10.2 m/s2) triggers on lighter hand shake
+        // HIGH sensitivity (13.5 m/s2) triggers on lighter hand shake
         assertTrue(
             com.sarama.motor.network.ShakeControlDetector.isSingleShakeImpulse(
-                linearAccelerationMps2 = 11.0f,
+                linearAccelerationMps2 = 14.5f,
                 nowMs = t0,
                 lastTriggerAtMs = 0L,
                 thresholdMps2 = com.sarama.motor.data.ShakeSensitivity.HIGH.thresholdMps2
@@ -293,6 +293,13 @@ class SaramaCoreProtocolTest {
             com.sarama.motor.data.ShakeSensitivity.MEDIUM,
             com.sarama.motor.data.ShakeSensitivity.fromStored("UNKNOWN")
         )
+
+        // Same-direction prolonged bump without reversal or valley must NOT trigger
+        val vecTracker = com.sarama.motor.network.ShakeControlDetector.DoubleShakeGestureTracker()
+        assertFalse(vecTracker.observeVector(27f, 0f, 0f, nowMs = 1_000L, thresholdMps2 = 26.0f))
+        assertFalse(vecTracker.observeVector(27f, 0f, 0f, nowMs = 1_160L, thresholdMps2 = 26.0f))
+        // Opposite-direction return shake MUST trigger
+        assertTrue(vecTracker.observeVector(-27f, 0f, 0f, nowMs = 1_220L, thresholdMps2 = 26.0f))
     }
 
     @Test
