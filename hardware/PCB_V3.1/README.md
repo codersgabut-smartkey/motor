@@ -1,6 +1,6 @@
 # PCB Sarama Smart Key Controller — V3.1-X3-SMD (Box Hitam X3 Edition)
 
-Desain PCB produksi **V3.1-X3-SMD** yang dirancang khusus agar **pas masuk ke dalam Box Plastik Hitam X3 (`100 × 75 × 35 mm` / `100 × 76 × 33 mm`)** untuk proyek **Bikora / Sarama Smart Key Controller**, siap **JLCPCB SMT Assembly (PCBA)** maupun solder tangan (`0805`), serta **100% kompatibel dengan firmware `v5.5.4-sarama-ota`** (`firmware/Sarama_SmartKey/config.h` tanpa perubahan pin).
+Desain PCB produksi **V3.1-X3-SMD** yang dirancang khusus agar **pas masuk ke dalam Box Plastik Hitam X3 (`100 × 75 × 35 mm` / `100 × 76 × 33 mm`)** untuk proyek **Bikora / Sarama Smart Key Controller**, siap **JLCPCB SMT Assembly (PCBA)** maupun solder tangan (`0805`), serta **100% kompatibel dengan firmware `v3.0.0-sarama-ota`** (`firmware/Sarama_SmartKey/config.h` tanpa perubahan pin).
 
 ---
 
@@ -117,5 +117,5 @@ Urutan pad tertera jelas di silkscreen tepi PCB (`NO`, `C`, `NC`; pad kotak = Pi
 1. **Tes modul `MP1584 Fixed 5V` sebelum disolder ke PCB:** Beri 12 V ke `IN+`/`IN-` modul `MP1584` di meja dan pastikan multimeter membaca **5,00 V ± 0,1 V** (jangan sampai salah beli versi 3,3 V atau 9 V!).
 2. **Tes PCB tanpa WeMos:** Beri suplai DC 12 V ke `J1.1 (+12V)` dan `J1.2 (GND)`. Pastikan LED hijau `D3` menyala, arus diam rendah, dan tegangan di soket WeMos pin `5V` ≈ **4,65–4,75 V** (normal karena jatuh tegangan Schottky `D7`).
 3. **Tes polaritas terbalik (opsional):** Balik suplai 12 V sejenak → LED padam, arus 0 mA, sekring SMD `F1` **tidak putus**.
-4. **Tes *boot-safe* & `SW1` RESET:** Pasang WeMos (`v5.5.4-sarama-ota`), tekan tombol samping `SW1` → pastikan WeMos reboot normal dan **tidak ada** relay yang klik saat *boot* (`K5` JOK dan `K6` BEEP tetap diam).
+4. **Tes *boot-safe* & `SW1` RESET:** Pasang WeMos (`v3.0.0-sarama-ota`), tekan tombol samping `SW1` → pastikan WeMos reboot normal dan **tidak ada** relay yang klik saat *boot* (`K5` JOK dan `K6` BEEP tetap diam).
 5. **Sekring beban utama motor:** Jalur beban motor yang masuk ke kontak `C`/`NO` pada `J2` (KONTAK), `J3` (STARTER), dan `J6` (JOK) tetap harus memakai sekring kabel otomotif tersendiri (misal 15 A).

@@ -121,6 +121,11 @@ void setup() {
   pinMode(PIN_RF_RECEIVER, INPUT);
   rfSwitch.setReceiveTolerance(RF_TOLERANCE_NORMAL);
   rfSwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RECEIVER));
+
+  // Tanda 1x beep pendek bahwa modul berhasil mendapat suplai daya & siap bekerja
+  if (!keyOnAtBoot && !alarmTriggered) {
+    forceBeepCount(1);
+  }
 }
 
 void loop() {

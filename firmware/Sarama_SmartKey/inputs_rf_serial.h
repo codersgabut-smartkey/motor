@@ -282,7 +282,7 @@ void updateTimersAndSafety(unsigned long now) {
       setRelay(PIN_RELAY_STARTER, true);
       broadcastWsStatus();
     } else {
-      setRelay(PIN_RELAY_REM, false);
+      stopStarterOutputKeepKontak();
     }
   }
 
@@ -364,6 +364,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
           // Jeda >=1,5 dtk dari kontakTurnedOnAtMs memastikan bukan feedback relay D6 sesaat.
           physicalKeyOwnsKontak = true;
           smartKeyStarterActive = false;
+          setRelay(PIN_RELAY_STANDAR, false); // Kembalikan fungsi switch standar samping asli pabrik & hemat arus koil relay
           if (hotspotCountdownWarnActive) {
             hotspotCountdownWarnActive = false;
             hotspotWarnPulse = false;
