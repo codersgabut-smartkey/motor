@@ -1083,7 +1083,7 @@ class WifiMotorViewModel(
         val parsedPort = portText.trim().toIntOrNull()
         if (!NetworkValidator.isValidIpv4(cleanIp)) {
             emitCommandFeedback(
-                message = "Format alamat IP tidak valid (contoh: 192.168.43.10).",
+                message = "Alamat koneksi tidak valid (contoh: 192.168.43.10).",
                 isError = true
             )
             return

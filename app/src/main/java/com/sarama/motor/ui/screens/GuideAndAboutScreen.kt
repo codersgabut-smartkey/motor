@@ -491,9 +491,9 @@ fun GuideAndAboutScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = if (isCheckingUpdate) {
-                                                "Memeriksa Rilis GitHub..."
+                                                "Memeriksa Pembaruan..."
                                             } else {
-                                                "Cek Pembaruan (APK & Firmware)"
+                                                "Cek Pembaruan"
                                             },
                                             style = MaterialTheme.typography.labelLarge
                                         )
@@ -504,25 +504,25 @@ fun GuideAndAboutScreen(
                                         val display = when (result) {
                                             is ReleaseCheckResult.UpdateAvailable -> {
                                                 val fwHint = result.release.firmwareAssetName?.let {
-                                                    "\nFirmware OTA tersedia: $it"
+                                                    "\nPembaruan perangkat juga tersedia."
                                                 }.orEmpty()
                                                 ReleaseCheckDisplay(
                                                     boxBg = infoAccent.copy(alpha = 0.12f),
                                                     statusColor = infoAccent,
-                                                    statusTitle = "Pembaruan Tersedia: ${result.release.tagName}",
+                                                    statusTitle = "Pembaruan Tersedia (v${result.release.normalizedVersion})",
                                                     statusDetail = "Versi baru v${result.release.normalizedVersion} siap diunduh (saat ini v${BuildConfig.VERSION_NAME}).$fwHint",
                                                     openUrl = result.release.releaseUrl
                                                 )
                                             }
                                             is ReleaseCheckResult.UpToDate -> {
                                                 val fwHint = result.release.firmwareAssetName?.let {
-                                                    "\nAset firmware OTA terbaru: $it"
+                                                    "\nPembaruan perangkat tersedia di halaman unduhan."
                                                 }.orEmpty()
                                                 ReleaseCheckDisplay(
                                                     boxBg = okAccent.copy(alpha = 0.12f),
                                                     statusColor = okAccent,
                                                     statusTitle = "Aplikasi Sudah Versi Terbaru",
-                                                    statusDetail = "Rilis terbaru di GitHub: ${result.release.tagName}.$fwHint",
+                                                    statusDetail = "Anda sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME}).$fwHint",
                                                     openUrl = result.release.releaseUrl
                                                 )
                                             }
@@ -562,7 +562,7 @@ fun GuideAndAboutScreen(
                                                         openExternalSupportUrl(
                                                             context = context,
                                                             url = display.openUrl,
-                                                            channelName = "GitHub Releases"
+                                                            channelName = "Halaman Unduhan"
                                                         )
                                                     },
                                                     shape = RoundedCornerShape(10.dp),
@@ -577,7 +577,7 @@ fun GuideAndAboutScreen(
                                                         modifier = Modifier.size(15.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("Buka Halaman Rilis GitHub", style = MaterialTheme.typography.labelMedium)
+                                                    Text("Buka Halaman Unduhan", style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
                                         }

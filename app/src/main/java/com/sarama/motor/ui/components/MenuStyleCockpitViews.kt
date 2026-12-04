@@ -1133,7 +1133,7 @@ fun SettingsQuickStatusBanner(
         ) {
             StatusChipPill(
                 icon = Icons.Filled.Radar,
-                text = if (isModuleConnected) "Online" else "Offline",
+                text = if (isModuleConnected) "Terhubung" else "Terputus",
                 tint = if (isModuleConnected) onlineColor else warnColor
             )
             StatusChipPill(
@@ -1143,7 +1143,7 @@ fun SettingsQuickStatusBanner(
             )
             StatusChipPill(
                 icon = Icons.Filled.Speed,
-                text = if (isSerialConfigured) "SN OK" else "SN Kosong",
+                text = if (isSerialConfigured) "Kode Aktif" else "Kode Kosong",
                 tint = if (isSerialConfigured) onlineColor else warnColor
             )
             Spacer(modifier = Modifier.weight(1f))

@@ -288,7 +288,7 @@ internal fun MotorEditorDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Default", style = MaterialTheme.typography.labelMedium)
+                            Text("Bawaan", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

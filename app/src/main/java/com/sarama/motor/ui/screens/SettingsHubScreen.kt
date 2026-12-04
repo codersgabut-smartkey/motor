@@ -1264,7 +1264,7 @@ fun SettingsHubScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = if (hasCustomBg) "Foto galeri perangkat" else "Default lokal Bikora SmartKey",
+                                            text = if (hasCustomBg) "Foto galeri perangkat" else "Bawaan Bikora SmartKey",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1298,7 +1298,7 @@ fun SettingsHubScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Wallpaper,
-                                                    contentDescription = "Pratinjau latar belakang default",
+                                                    contentDescription = "Pratinjau latar belakang bawaan",
                                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -1341,7 +1341,7 @@ fun SettingsHubScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Default", style = MaterialTheme.typography.labelMedium)
+                                            Text("Bawaan", style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }

@@ -48,18 +48,18 @@ object GitHubReleaseChecker {
             client.newCall(request).execute().use { response ->
                 if (response.code == 404) {
                     return@withContext ReleaseCheckResult.Error(
-                        "Belum ada rilis publik tersedia di Bikora-Releases."
+                        "Belum ada pembaruan yang tersedia saat ini."
                     )
                 }
                 if (!response.isSuccessful) {
                     return@withContext ReleaseCheckResult.Error(
-                        "Server GitHub merespons HTTP ${response.code}. Coba lagi nanti."
+                        "Server pembaruan sedang gangguan. Coba lagi nanti."
                     )
                 }
                 val body = response.body?.string().orEmpty()
                 val release = parseLatestReleaseJson(body)
                     ?: return@withContext ReleaseCheckResult.Error(
-                        "Format data rilis GitHub tidak dikenali."
+                        "Data pembaruan tidak dapat dibaca. Coba lagi nanti."
                     )
 
                 if (isNewerVersion(release.normalizedVersion, currentVersionName)) {
