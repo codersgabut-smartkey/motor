@@ -1,11 +1,15 @@
 package com.sarama.motor.ui.components
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -67,18 +71,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sarama.motor.network.FaceAnalysisOutput
 import com.sarama.motor.network.FaceFrameStatus
 import com.sarama.motor.network.FaceRecognitionEngine
 import com.sarama.motor.network.HapticHelper
+import com.sarama.motor.network.LowLightFillController
 import com.sarama.motor.ui.theme.StatusOnline
 import com.sarama.motor.ui.theme.StatusOnlineLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
@@ -91,6 +98,54 @@ fun hasCameraPermission(context: Context): Boolean {
         context,
         Manifest.permission.CAMERA
     ) == PackageManager.PERMISSION_GRANTED
+}
+
+private fun Context.findHostActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
+
+/**
+ * Temporarily boosts window screenBrightness to 100% when low light is detected during
+ * front-camera face scanning, and reliably restores the original brightness on exit.
+ */
+@Composable
+private fun AutoScreenFillLightEffect(active: Boolean) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    DisposableEffect(active, context, view) {
+        val windows = buildList<Window> {
+            (view.parent as? DialogWindowProvider)?.window?.let { add(it) }
+            context.findHostActivity()?.window?.let { hostWindow ->
+                if (none { it === hostWindow }) add(hostWindow)
+            }
+        }
+        val originalBrightness = windows.map { it to it.attributes.screenBrightness }
+        if (active) {
+            windows.forEach { win ->
+                runCatching {
+                    val lp = win.attributes
+                    lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+                    win.attributes = lp
+                }
+            }
+        }
+        onDispose {
+            if (active) {
+                originalBrightness.forEach { (win, orig) ->
+                    runCatching {
+                        val lp = win.attributes
+                        lp.screenBrightness = orig
+                        win.attributes = lp
+                    }
+                }
+            }
+        }
+    }
 }
 
 enum class FaceScanUiState {
@@ -122,6 +177,7 @@ fun FaceLiveScannerRing(
     val templates by rememberUpdatedState(enrolledTemplates)
 
     var scanState by remember { mutableStateOf(FaceScanUiState.SCANNING) }
+    var lowLightBoostActive by remember { mutableStateOf(false) }
     val matchedOnce = remember { AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val previewView = remember {
@@ -130,6 +186,8 @@ fun FaceLiveScannerRing(
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
+
+    AutoScreenFillLightEffect(active = lowLightBoostActive && scanState != FaceScanUiState.RECOGNIZED)
 
     val infiniteTransition = rememberInfiniteTransition(label = "face_ring_spin")
     val sweepAngleOffset by infiniteTransition.animateFloat(
@@ -159,6 +217,7 @@ fun FaceLiveScannerRing(
         var consecutiveMatches = 0
         var consecutiveMismatches = 0
         val livenessTracker = com.sarama.motor.network.FaceLivenessTracker()
+        val lowLightController = LowLightFillController()
         var boundProvider: ProcessCameraProvider? = null
         var boundAnalysis: ImageAnalysis? = null
         val faceDetector = runCatching { FaceRecognitionEngine.createDetector() }.getOrNull()
@@ -224,6 +283,7 @@ fun FaceLiveScannerRing(
                         lastAnalyzeMs.set(now)
 
                         val bmp = imageProxy.toBitmap()
+                        val frameLuma = FaceRecognitionEngine.estimateFrameLuminance(bmp)
                         val result = FaceRecognitionEngine.analyzeCameraBitmap(
                             source = bmp,
                             rotationDegrees = imageProxy.imageInfo.rotationDegrees,
@@ -233,6 +293,16 @@ fun FaceLiveScannerRing(
                         )
                         bmp.recycle()
                         if (isDisposed.get()) return@setAnalyzer
+
+                        val shouldBoostLight = lowLightController.observe(
+                            frameMeanLuma = frameLuma,
+                            isFaceTooDark = result.status == FaceFrameStatus.TOO_DARK
+                        )
+                        mainHandler.post {
+                            if (!isDisposed.get() && lowLightBoostActive != shouldBoostLight) {
+                                lowLightBoostActive = shouldBoostLight
+                            }
+                        }
 
                         if (requireEyesOpen) {
                             livenessTracker.observeFrame(
@@ -297,7 +367,10 @@ fun FaceLiveScannerRing(
                                 mainHandler.post {
                                     if (isDisposed.get()) return@post
                                     scanState = FaceScanUiState.SCANNING
-                                    latestOnStatus(FaceScanUiState.SCANNING, "Terlalu gelap")
+                                    latestOnStatus(
+                                        FaceScanUiState.SCANNING,
+                                        "Cahaya redup — layar dicerahkan otomatis"
+                                    )
                                 }
                             }
                             FaceFrameStatus.TOO_FAR -> {
@@ -415,6 +488,12 @@ fun FaceLiveScannerRing(
         }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = 4.dp.toPx()
+            if (lowLightBoostActive && scanState != FaceScanUiState.RECOGNIZED) {
+                drawCircle(
+                    color = Color(0xFFFFFBF0).copy(alpha = 0.85f),
+                    style = Stroke(width = 10.dp.toPx())
+                )
+            }
             drawCircle(
                 color = ringColor.copy(alpha = 0.24f),
                 style = Stroke(width = strokePx)
@@ -475,6 +554,9 @@ fun FaceEnrollmentDialog(
     var statusText by remember { mutableStateOf("Hadapkan wajah lurus ke kamera di tempat cukup terang") }
     var enrolledTemplate by remember { mutableStateOf<String?>(null) }
     var restartNonce by remember { mutableIntStateOf(0) }
+    var lowLightBoostActive by remember { mutableStateOf(false) }
+
+    AutoScreenFillLightEffect(active = cameraGranted && lowLightBoostActive && enrolledTemplate == null)
 
     val cameraPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -600,6 +682,7 @@ fun FaceEnrollmentDialog(
                                     .build()
                                 boundAnalysis = analysis
 
+                                val lowLightController = LowLightFillController()
                                 analysis.setAnalyzer(analyzerExecutor) { imageProxy ->
                                     try {
                                         if (isDisposed.get() || samples.size >= FaceRecognitionEngine.ENROLL_TARGET_SAMPLES) return@setAnalyzer
@@ -607,6 +690,7 @@ fun FaceEnrollmentDialog(
                                         if (now - lastSampleMs.get() < 300L) return@setAnalyzer
 
                                         val bmp = imageProxy.toBitmap()
+                                        val frameLuma = FaceRecognitionEngine.estimateFrameLuminance(bmp)
                                         val result: FaceAnalysisOutput = FaceRecognitionEngine.analyzeCameraBitmap(
                                             source = bmp,
                                             rotationDegrees = imageProxy.imageInfo.rotationDegrees,
@@ -616,6 +700,16 @@ fun FaceEnrollmentDialog(
                                         )
                                         bmp.recycle()
                                         if (isDisposed.get()) return@setAnalyzer
+
+                                        val shouldBoostLight = lowLightController.observe(
+                                            frameMeanLuma = frameLuma,
+                                            isFaceTooDark = result.status == FaceFrameStatus.TOO_DARK
+                                        )
+                                        mainHandler.post {
+                                            if (!isDisposed.get() && lowLightBoostActive != shouldBoostLight) {
+                                                lowLightBoostActive = shouldBoostLight
+                                            }
+                                        }
 
                                         when (result.status) {
                                             FaceFrameStatus.EXTRACTED -> {
@@ -644,7 +738,7 @@ fun FaceEnrollmentDialog(
                                             }
                                             FaceFrameStatus.TOO_DARK -> mainHandler.post {
                                                 if (isDisposed.get()) return@post
-                                                statusText = "Cahaya terlalu redup, cari tempat lebih terang"
+                                                statusText = "Cahaya redup — layar dicerahkan otomatis"
                                             }
                                             FaceFrameStatus.TOO_FAR -> mainHandler.post {
                                                 if (isDisposed.get()) return@post
@@ -719,6 +813,12 @@ fun FaceEnrollmentDialog(
                         val ringAccent = if (enrolledTemplate != null) onlineTint else MaterialTheme.colorScheme.primary
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val stroke = 5.dp.toPx()
+                            if (lowLightBoostActive && enrolledTemplate == null) {
+                                drawCircle(
+                                    color = Color(0xFFFFFBF0).copy(alpha = 0.85f),
+                                    style = Stroke(width = 12.dp.toPx())
+                                )
+                            }
                             drawCircle(
                                 color = ringAccent.copy(alpha = 0.2f),
                                 style = Stroke(width = stroke)
