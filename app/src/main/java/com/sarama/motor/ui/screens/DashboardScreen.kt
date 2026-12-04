@@ -665,7 +665,6 @@ fun DashboardScreen(
                     warmUpLabel,
                     floatingRunning,
                     hasSavedParking,
-                    uiState.ignitionOn,
                     uiState.settings.fingerprintMotorControlEnabled,
                     primaryAccent,
                     skyAccent,
