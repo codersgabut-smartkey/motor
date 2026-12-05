@@ -3,7 +3,7 @@ CMA51H-S-DC12V-C,"K2, K1, K3, K4",RELAY-TH_CMA51H-S-DCXX-C,C125689,4,Manual (Top
 ESP32-C3 SuperMini,U1,ESP32C3_SuperMini_2x8,,1,Manual (Top THT/Modul),ESP32-C3 SuperMini + 2x Female Header 1x8 2.54mm,"MCU BLE 5.0 + Wi-Fi; 5 relay di GPIO non-strapping (5,6,7,20,21), ADC aki di GPIO1"
 330uF/35V,C1,CP_Radial_D8.0mm_P3.50mm,C3022296,1,Manual (Top THT/Modul),330uF 35V 105C Low-ESR Radial 8x11.5mm,Elko bulk +12V (tinggi <=12mm < relay 13.9mm; anti brownout saat starter)
 SW-420,SW2,SW420_Vertical_D5.0mm_P2.54mm,,1,Manual (Top THT/Modul),"Kapsul Sensor Getar SW-420 (NC, D4.5x12mm)",Sensor getar on-board berdiri (tinggi 12mm < 13.9mm relay)
-RF433 (SRX882/RX500),JP1,PinHeader_1x04_P2.54mm_Vertical,C2337,1,Manual (Top THT/Modul),"Pin Header 1x4 2.54mm (1=GND, 2=DO, 3=DO, 4=+5V)",Header 4-pin modul receiver RF 433 MHz SRX882/RX500
+RF433 (MX-RM-5V / XY-MK-5V),JP1,PinHeader_1x04_P2.54mm_Vertical,C2337,1,Manual (Top THT/Modul),"Pin Header 1x4 2.54mm (Direct Plug-In MX-RM-5V: +5V, DO, DO, GND)",Slot tancap langsung tanpa kabel modul RF 433 MHz MX-RM-5V / XY-MK-5V (30x14mm berdiri)
 MERAH (B+12V),J_BAT,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (MERAH - +12V Aki via Sekring Luar 15A),"Kabel MERAH: +12V Aki via sekring luar 15A -> suplai PCB, ADC aki, & C KONTAK/JOK/BEEP"
 PUTIH (ECU),J_KON,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (PUTIH - Output Kontak ke ECU/Body),Kabel PUTIH: ke kabel output kontak arah ECU/kelistrikan body motor
 TOSKA (+SIR),J_BEEP,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (TOSKA - ke + Sirine SFM-27 12V),Kabel TOSKA: ke kutub (+) Sirine SFM-27 12V

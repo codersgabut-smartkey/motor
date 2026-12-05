@@ -117,11 +117,11 @@ part("SW2", "Switch:SW_SPST", "SW-420", FP_SW420,
      mpn="Kapsul Sensor Getar SW-420 (NC, D4.5x12mm)",
      desc="Sensor getar on-board berdiri (tinggi 12mm < 13.9mm relay)")
 
-part("JP1", "Connector_Generic:Conn_01x04", "RF433 (SRX882/RX500)", FP_HDR4,
+part("JP1", "Connector_Generic:Conn_01x04", "RF433 (MX-RM-5V / XY-MK-5V)", FP_HDR4,
      {"1": "GND", "2": "RF_OUT", "3": "RF_OUT", "4": "+5V"},
-     pcb=(3.2, 9.2, 0), sch=(91.44, 177.80), side="top", smt=False,
-     lcsc="C2337", mpn="Pin Header 1x4 2.54mm (1=GND, 2=DO, 3=DO, 4=+5V)",
-     desc="Header 4-pin modul receiver RF 433 MHz SRX882/RX500")
+     pcb=(20.31, 9.2, 270), sch=(91.44, 177.80), side="top", smt=False,
+     lcsc="C2337", mpn="Pin Header 1x4 2.54mm (Direct Plug-In MX-RM-5V: +5V, DO, DO, GND)",
+     desc="Slot tancap langsung tanpa kabel modul RF 433 MHz MX-RM-5V / XY-MK-5V (30x14mm berdiri)")
 
 # --- 15 Pad Kabel Harness Motor Zig-Zag di Sisi Kanan (IDENTIK 100% dengan PCB_V3.1_X1!) ---
 part("J_BAT", "Connector_Generic:Conn_01x01", "MERAH (B+12V)", FP_WP1,
@@ -403,48 +403,48 @@ part("C5", "Device:C", "100nF", FP_C0805,
 # --- 2f. Sensor Voltase Aki 12V Real-Time (GPIO1 ADC1_CH1: 100k / 15k + 100nF) ---
 part("R17", "Device:R", "100k", FP_R0805,
      {"1": "+12V", "2": "BATT_ADC"},
-     pcb=(23.5, 9.6, 0), sch=(165.10, 147.32), side="bot",
+     pcb=(24.2, 9.6, 0), sch=(165.10, 147.32), side="bot",
      lcsc="C149504", mpn="100k 1% 0805 (JLCPCB Basic)",
      desc="Pembagi atas sensor voltase aki 12V (15V -> 1.96V ke GPIO1)")
 
 part("R18", "Device:R", "15k", FP_R0805,
      {"1": "BATT_ADC", "2": "GND"},
-     pcb=(28.5, 9.6, 0), sch=(182.88, 154.94), side="bot",
+     pcb=(29.0, 9.6, 0), sch=(182.88, 154.94), side="bot",
      lcsc="C17471", mpn="15k 1% 0805 (JLCPCB Basic)",
      desc="Pembagi bawah sensor voltase aki 12V")
 
 part("C12", "Device:C", "100nF", FP_C0805,
      {"1": "BATT_ADC", "2": "GND"},
-     pcb=(26.0, 11.8, 0), sch=(193.04, 154.94), side="bot",
+     pcb=(26.5, 11.8, 0), sch=(193.04, 154.94), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)",
      desc="Filter low-pass ADC voltase aki GPIO1")
 
 # --- 2g. Pembagi RF433 (GPIO10) ---
 part("R5", "Device:R", "2k2", FP_R0805,
      {"1": "RF_OUT", "2": "RF_DATA"},
-     pcb=(10.5, 7.0, 90), sch=(109.22, 177.80), side="bot",
+     pcb=(6.5, 10.2, 0), sch=(109.22, 177.80), side="bot",
      lcsc="C17520", mpn="2.2k 1% 0805 (JLCPCB Basic)")
 
 part("R6", "Device:R", "3k3", FP_R0805,
      {"1": "RF_DATA", "2": "GND"},
-     pcb=(14.5, 7.0, 90), sch=(124.46, 187.96), side="bot",
+     pcb=(6.5, 13.0, 0), sch=(124.46, 187.96), side="bot",
      lcsc="C294703", mpn="3.3k 1% 0805 (UNI-ROYAL)")
 
 # --- 2h. Pengaman Starter Stang (GPIO0 ADC1_CH0) ---
 part("D5", "Device:D", "M7 (1N4007)", FP_SMA,
      {"1": "STR_BTN", "2": "A0_IN"},
-     pcb=(11.1, 24.0, 0), sch=(114.30, 144.78), side="bot",
+     pcb=(23.5, 42.2, 180), sch=(114.30, 144.78), side="bot",
      lcsc="C95872", mpn="M7 (1N4007 SMD SMA 1A 1000V, JLCPCB Basic)",
      desc="Isolasi tegangan tinggi input starter stang GPIO0")
 
 part("R4", "Device:R", "10k", FP_R0805,
      {"1": "+3V3", "2": "A0_IN"},
-     pcb=(8.6, 27.6, 0), sch=(99.06, 144.78), side="bot",
+     pcb=(29.5, 42.2, 0), sch=(99.06, 144.78), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)")
 
 part("C6", "Device:C", "100nF", FP_C0805,
      {"1": "A0_IN", "2": "GND"},
-     pcb=(13.6, 27.6, 0), sch=(127.00, 144.78), side="bot",
+     pcb=(34.5, 42.2, 0), sch=(127.00, 144.78), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)")
 
 # --- 2i. Hybrid P-MOSFET High-Side Drivers untuk JOK (AO4407A 12A) & BEEP (AO3401A 4A) ---
@@ -452,49 +452,49 @@ part("C6", "Device:C", "100nF", FP_C0805,
 part("Q1", "Sarama:AO4407A", "AO4407A (-30V 12A)", FP_SOIC8,
      {"1": "B_PLUS", "2": "B_PLUS", "3": "B_PLUS", "4": "JOK_GATE",
       "5": "JOK_NO", "6": "JOK_NO", "7": "JOK_NO", "8": "JOK_NO"},
-     pcb=(16.5, 14.5, 0), sch=(294.64, 134.62), side="bot",
+     pcb=(16.5, 14.6, 0), sch=(294.64, 134.62), side="bot",
      lcsc="C18193", mpn="AOS AO4407A (P-MOSFET -30V -12A 14mOhm SOIC-8, JLCPCB Basic)",
      desc="Sakelar P-MOSFET High-Side JOK (pengganti relay K5, 12A, langsung dr B+)")
 
 part("R21", "Device:R", "10k", FP_R0805,
      {"1": "B_PLUS", "2": "JOK_GATE"},
-     pcb=(10.8, 13.4, 0), sch=(279.40, 124.46), side="bot",
+     pcb=(10.8, 13.8, 0), sch=(279.40, 124.46), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
      desc="Pull-up & pembagi gate P-MOSFET JOK (aman Vgs < 7V @ 14.8V)")
 
 part("R22", "Device:R", "10k", FP_R0805,
      {"1": "JOK_GATE", "2": "K_JOK_L"},
-     pcb=(10.8, 15.8, 0), sch=(279.40, 139.70), side="bot",
+     pcb=(10.8, 16.4, 0), sch=(279.40, 139.70), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
      desc="Resistor drive gate JOK dari ULN2003ADR OUT4")
 
 part("D6", "Device:D", "SS34", FP_SMA,
      {"1": "JOK_NO", "2": "GND"},
-     pcb=(24.2, 15.2, 0), sch=(309.88, 144.78), side="bot",
+     pcb=(24.2, 14.9, 0), sch=(309.88, 144.78), side="bot",
      lcsc="C8678", mpn="SS34 (Schottky 3A 40V SMA, JLCPCB Basic)",
      desc="Dioda flyback pelindung P-MOSFET JOK dari tendangan induktif selenoid")
 
 part("Q2", "Device:Q_PMOS_GSD", "AO3401A (-30V 4A)", FP_SOT23,
      {"1": "BEEP_GATE", "2": "+12V", "3": "BEEP_NO"},
-     pcb=(24.5, 19.0, 0), sch=(335.28, 134.62), side="bot",
+     pcb=(24.5, 18.8, 0), sch=(335.28, 134.62), side="bot",
      lcsc="C15127", mpn="AOS AO3401A (P-MOSFET -30V -4A SOT-23, JLCPCB Basic)",
      desc="Sakelar P-MOSFET High-Side BEEP/Sirine (pengganti relay K6, 100% senyap)")
 
 part("R19", "Device:R", "10k", FP_R0805,
      {"1": "+12V", "2": "BEEP_GATE"},
-     pcb=(19.5, 18.8, 0), sch=(322.58, 124.46), side="bot",
+     pcb=(19.5, 18.7, 0), sch=(322.58, 124.46), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
      desc="Pull-up & pembagi gate P-MOSFET BEEP (Vgs aman < 7V @ 14.8V)")
 
 part("R20", "Device:R", "10k", FP_R0805,
      {"1": "BEEP_GATE", "2": "K_BEEP_L"},
-     pcb=(19.5, 21.0, 0), sch=(322.58, 139.70), side="bot",
+     pcb=(19.5, 20.8, 0), sch=(322.58, 139.70), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
      desc="Resistor drive gate BEEP dari ULN2003ADR OUT3")
 
 part("D9", "Device:D", "1N4148W", FP_SOD123,
      {"1": "BEEP_NO", "2": "GND"},
-     pcb=(29.5, 19.0, 0), sch=(347.98, 144.78), side="bot",
+     pcb=(29.5, 18.8, 0), sch=(347.98, 144.78), side="bot",
      lcsc="C81598", mpn="1N4148W (SOD-123, JLCPCB Basic)",
      desc="Dioda flyback pelindung P-MOSFET BEEP/Sirine")
 

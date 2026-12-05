@@ -459,7 +459,20 @@ def build_placed_board():
         ("K4", "STANDAR", 55.0, 28.8),
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
-    add_silk(board, "BIKORA V4.0 HYBRID\n4x RELAY + 2x MOSFET\n(JOK & BEEP SMD)", 19.5, 9.0, size=0.85, thick=0.15)
+    add_silk(board, "BIKORA V4.0 HYBRID\n4x RELAY + 2x MOSFET", 19.5, 4.2, size=0.80, thick=0.14)
+
+    # Silkscreen kotak panduan tancap langsung modul RF 433MHz MX-RM-5V / XY-MK-5V (30.3 x 7.0 mm, berdiri)
+    rf_box = [(1.35, 8.0), (31.65, 8.0), (31.65, 15.4), (1.35, 15.4)]
+    for i in range(4):
+        x1, y1 = rf_box[i]
+        x2, y2 = rf_box[(i + 1) % 4]
+        seg = pcbnew.PCB_SHAPE(board)
+        seg.SetShape(pcbnew.SHAPE_T_SEGMENT)
+        seg.SetLayer(pcbnew.F_SilkS)
+        seg.SetWidth(mm(0.14))
+        seg.SetStart(pt(x1, y1))
+        seg.SetEnd(pt(x2, y2))
+        board.Add(seg)
 
     for lbl, x, y in [
         ("B+", 65.3, 9.0), ("GND", 69.25, 10.8),
@@ -473,9 +486,10 @@ def build_placed_board():
     ]:
         add_silk(board, lbl, x, y, size=0.55, thick=0.12, rot=90, layer=pcbnew.F_SilkS)
 
-    add_silk(board, "-", 1.15, 9.2, size=0.65, thick=0.14)
-    add_silk(board, "DO", 1.15, 13.0, size=0.55, thick=0.12, rot=90)
-    add_silk(board, "+", 1.15, 16.82, size=0.65, thick=0.14)
+    add_silk(board, "+5V", 12.69, 7.15, size=0.58, thick=0.12)
+    add_silk(board, "DATA", 16.50, 7.15, size=0.58, thick=0.12)
+    add_silk(board, "GND", 20.31, 7.15, size=0.58, thick=0.12)
+    add_silk(board, "RF433 MX-RM-5V (DEPAN v)", 16.50, 13.2, size=0.68, thick=0.13)
     add_silk(board, "VIB", 10.2, 41.2, size=0.75, thick=0.14)
     add_silk(board, "ESP32-C3 BLE", 27.5, 31.5, size=0.85, thick=0.15)
     add_silk(board, "BIKORA V4.0\nESP32-C3 X1", 21.0, 17.5, size=0.80, thick=0.15, rot=0, layer=pcbnew.B_SilkS)

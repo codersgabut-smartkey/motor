@@ -29,7 +29,7 @@ Desain PCB produksi generasi baru **`V4.0-ESP32C3-X1`** berbasis **`ESP32-C3 Sup
 | **`GPIO1`** *(ADC1_CH1)* | **Sensor Voltase Aki 12V** | `R17` `100k` / `R18` `15k` + `C12` `100nF` | 12-bit calibrated (`battV` + kiprok `>14.8V`) |
 | **`GPIO3`** | **Kunci Kontak Fisik (`IGN`)** | `U4` `PC817SC` (`OK-IN`) + `R3` `10k` pull-down | OFF=`LOW`, ON=`HIGH` |
 | **`GPIO4`** | **Sensor Getar On-Board (`VIB`)** | `SW2` `SW-420` + `U6` `TLV7031DBVR` + `RV1` `100k` | Diam=`LOW`, Getar=`HIGH` *(IRQ + Wake)* |
-| **`GPIO10`** | **Receiver RF 433 MHz (`JP1`)** | Pembagi `R5` `2k2` / `R6` `3k3` (`SRX882`/`RX500`) | Hardware Interrupt |
+| **`GPIO10`** | **Receiver RF 433 MHz (`JP1` Direct-Plug)** | Slot tancap langsung **MX-RM-5V / XY-MK-5V** (`+5V, DO, DO, GND`) + pembagi `R5 2k2 / R6 3k3` | Hardware Interrupt *(tanpa kabel!)* |
 | `GPIO2, 8, 9` | *Strapping / LED / BOOT* | Dibiarkan bebas (NC) | 100% aman saat boot/flash |
 
 ---
@@ -37,6 +37,6 @@ Desain PCB produksi generasi baru **`V4.0-ESP32C3-X1`** berbasis **`ESP32-C3 Sup
 ## Cara Pesan PCBA di JLCPCB (1-Side Bottom SMT, SMD `0805`) & Perakitan
 1. Upload [`output/Sarama_V4.0_ESP32C3_X1_Gerber_JLCPCB.zip`](output/Sarama_V4.0_ESP32C3_X1_Gerber_JLCPCB.zip) (**2-Layer**, **1,6 mm**, **70 × 45 mm**).
 2. Aktifkan **PCB Assembly → Bottom Side Only**, lalu upload [`output/Sarama_V4.0_ESP32C3_X1_BOM_PCBA_SMT.csv`](output/Sarama_V4.0_ESP32C3_X1_BOM_PCBA_SMT.csv) dan [`output/Sarama_V4.0_ESP32C3_X1_CPL_PCBA_SMT.csv`](output/Sarama_V4.0_ESP32C3_X1_CPL_PCBA_SMT.csv) (**47 komponen SMD `0805` Basic Parts**, termasuk `Q1 AO4407A` & `Q2 AO3401A`!).
-3. Solder manual di sisi Top (**hanya 4 relay!**): **2×8 Female Header 2.54 mm** (jarak baris `15,24 mm` untuk `ESP32-C3 SuperMini`), **4× Relay HKE `CMA51H-S-DC12V-C`** (`K1–K4`), **Elko `C1` (`330 µF/35 V`)**, **Kapsul `SW-420` (`SW2`)**, dan **Header `JP1` (`RF433`)**.
+3. Solder manual di sisi Top (**hanya 4 relay!**): **2×8 Female Header 2.54 mm** (jarak baris `15,24 mm` untuk `ESP32-C3 SuperMini`), **4× Relay HKE `CMA51H-S-DC12V-C`** (`K1–K4`), **Elko `C1` (`330 µF/35 V`)**, **Kapsul `SW-420` (`SW2`)**, dan **tancap langsung modul RF 433 MHz `MX-RM-5V` / `XY-MK-5V`** ke slot `JP1` (**tanpa kabel**, posisi berdiri sesuai kotak silkscreen `RF433 MX-RM-5V (DEPAN v)`, kaki kiri→kanan: `+5V, DATA, DATA, GND`, tinggi `13,8 mm` < tinggi relay `15 mm`).
 4. **Kabel motor 100% drop-in** dengan `PCB_V3.1_X1` (15 pad kabel sisi kanan identik: `B+`, `GND`, `KON`, `IGN`, `+SIR`, `-SIR`, `JOK`, `STD1/2`, `STR1/2`, `REM1/2`, `BTN1/2`).
 5. Flash firmware `firmware/Sarama_SmartKey_ESP32C3/Sarama_SmartKey_ESP32C3.ino` (Board: `ESP32C3 Dev Module`, USB CDC On Boot: `Enabled`).
