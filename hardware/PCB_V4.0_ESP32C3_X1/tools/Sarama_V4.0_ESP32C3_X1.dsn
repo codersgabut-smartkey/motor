@@ -34,10 +34,10 @@
             690.278 -488.501  918.718 -317.493  1169.17 -180.736  1436.54 -81.014
             1715.37 -20.357  2000 0  68000 0  68284.6 -20.357)
     )
-    (keepout "" (polygon F.Cu 0  15600 -26500  18600 -26500  18600 -36500  15600 -36500
-            15600 -26500))
-    (keepout "" (polygon B.Cu 0  15600 -26500  18600 -26500  18600 -36500  15600 -36500
-            15600 -26500))
+    (keepout "" (polygon F.Cu 0  23500 -40200  33500 -40200  33500 -43500  23500 -43500
+            23500 -40200))
+    (keepout "" (polygon B.Cu 0  23500 -40200  33500 -40200  33500 -43500  23500 -43500
+            23500 -40200))
     (via "Via[0-1]_600:300_um" "Via[0-1]_800:400_um" "Via[0-1]_650:300_um")
     (rule
       (width 220)
@@ -48,21 +48,21 @@
   )
   (placement
     (component "Diode_SMD:D_SOD-123"
-      (place D9 29500.000000 -18800.000000 back 180.000000 (PN 1N4148W))
-      (place D4 24300.000000 -5400.000000 back 270.000000 (PN 1N4148W))
+      (place D9 29500.000000 -19300.000000 back 180.000000 (PN 1N4148W))
+      (place D4 24400.000000 -6000.000000 back 270.000000 (PN 1N4148W))
     )
     (component Resistor_SMD:R_0805_2012Metric
-      (place R20 19500.000000 -20800.000000 back 180.000000 (PN 10k))
-      (place R19 19500.000000 -18700.000000 back 180.000000 (PN 10k))
-      (place R22 10800.000000 -16399.999000 back 180.000000 (PN 10k))
-      (place R21 10800.000000 -13800.000000 back 180.000000 (PN 10k))
-      (place R4 29500.000000 -42200.000000 back 180.000000 (PN 10k))
-      (place R6 6500.000000 -13000.000000 back 180.000000 (PN 3k3))
-      (place R5 6500.000000 -10200.000000 back 180.000000 (PN 2k2))
+      (place R20 24500.000000 -22200.000000 back 180.000000 (PN 10k))
+      (place R19 19500.000000 -19200.000000 back 180.000000 (PN 10k))
+      (place R22 14500.000000 -17800.000000 back 180.000000 (PN 10k))
+      (place R21 10000.000000 -17800.000000 back 180.000000 (PN 10k))
+      (place R4 17500.000000 -26000.000000 back 270.000000 (PN 10k))
+      (place R6 7800.000000 -25000.000000 back 270.000000 (PN 3k3))
+      (place R5 7800.000000 -20500.000000 back 270.000000 (PN 2k2))
       (place R18 29000.000000 -9600.000000 back 180.000000 (PN 15k))
       (place R17 24200.000000 -9600.000000 back 180.000000 (PN 100k))
-      (place R3 27100.000000 -5400.000000 back 270.000000 (PN 10k))
-      (place R2 21500.000000 -5400.000000 back 270.000000 (PN 4k7))
+      (place R3 27000.000000 -5400.000000 back 270.000000 (PN 10k))
+      (place R2 21800.000000 -5400.000000 back 270.000000 (PN 4k7))
       (place R16 57800.000000 -35600.000000 back 180.000000 (PN 2k2))
       (place R14 10500.000000 -42000.000000 back 180.000000 (PN 100k))
       (place R1 53500.000000 -42600.000000 back 180.000000 (PN 10k))
@@ -70,21 +70,21 @@
       (place R12 40900.000000 -35500.000000 back 180.000000 (PN 100k))
     )
     (component "Package_TO_SOT_SMD:SOT-23"
-      (place Q2 24500.000000 -18800.000000 back 180.000000 (PN "AO3401A (-30V 4A)"))
+      (place Q2 24500.000000 -19300.000000 back 180.000000 (PN "AO3401A (-30V 4A)"))
     )
     (component Diode_SMD:D_SMA
-      (place D6 24200.000000 -14900.000000 back 180.000000 (PN SS34))
-      (place D5 23500.000000 -42200.000000 back 0.000000 (PN "M7 (1N4007)"))
+      (place D6 12600.000000 -21800.000000 back 180.000000 (PN SS34))
+      (place D5 28500.000000 -37500.000000 back 0.000000 (PN "M7 (1N4007)"))
       (place D7 49500.000000 -37800.000000 back 270.000000 (PN SS34))
-      (place D2 51400.000000 -9200.000000 back 180.000000 (PN SS34))
+      (place D2 51850.000000 -9200.000000 back 180.000000 (PN SS34))
     )
     (component "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
-      (place Q1 16500.000000 -14600.000000 back 180.000000 (PN "AO4407A (-30V 12A)"))
+      (place Q1 12600.000000 -28500.000000 back 270.000000 (PN "AO4407A (-30V 12A)"))
     )
     (component Capacitor_SMD:C_0805_2012Metric
-      (place C6 34500.000000 -42200.000000 back 180.000000 (PN 100nF))
-      (place C12 26500.000000 -11800.000000 back 180.000000 (PN 100nF))
-      (place C5 29800.000000 -5400.000000 back 270.000000 (PN 100nF))
+      (place C6 17500.000000 -30500.000000 back 270.000000 (PN 100nF))
+      (place C12 27200.000000 -11800.000000 back 180.000000 (PN 100nF))
+      (place C5 29600.000000 -5400.000000 back 270.000000 (PN 100nF))
       (place C11 58600.000000 -33200.000000 back 180.000000 (PN 100nF))
       (place C10 14500.000000 -42000.000000 back 180.000000 (PN 100nF))
       (place C4 44500.000000 -42500.000000 back 180.000000 (PN 100nF))
@@ -97,10 +97,10 @@
       (place C2 46200.000000 -20000.000000 back 180.000000 (PN 10uF/25V))
     )
     (component "Package_DIP:SMDIP-4_W9.53mm"
-      (place U4 38600.000000 -7100.000000 back 180.000000 (PN "PC817SC (OK-IN)"))
+      (place U4 39300.000000 -7100.000000 back 180.000000 (PN "PC817SC (OK-IN)"))
     )
     (component "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
-      (place U3 29000.000000 -31500.000000 back 180.000000 (PN ULN2003ADR))
+      (place U3 29000.000000 -30200.000000 back 180.000000 (PN ULN2003ADR))
     )
     (component LED_SMD:LED_0805_2012Metric
       (place D8 53000.000000 -36400.000000 back 180.000000 (PN "HIJAU VIB"))
@@ -110,7 +110,7 @@
       (place RV1 57800.000000 -25000.000000 back 270.000000 (PN "100k SENS"))
     )
     (component "Package_TO_SOT_SMD:SOT-23-5"
-      (place U6 55200.000000 -17500.000000 back 0.000000 (PN TLV7031DBVR))
+      (place U6 55200.000000 -18600.000000 back 0.000000 (PN TLV7031DBVR))
     )
     (component "Jumper:SolderJumper-2_P1.3mm_Bridged_Pad1.0x1.5mm"
       (place SJ1 49500.000000 -42900.000000 back 180.000000 (PN LED_EN))
@@ -125,7 +125,7 @@
       (place D1 52900.000000 -25400.000000 back 270.000000 (PN SMBJ15A))
     )
     (component Sarama:Fuse_2410_6125Metric
-      (place F1 51400.000000 -5500.000000 back 180.000000 (PN "2A 2410"))
+      (place F1 51850.000000 -5500.000000 back 180.000000 (PN "2A 2410"))
     )
     (component Sarama:WirePad_1x01_D1.6mm
       (place J_BTN2 67000.000000 -32400.000000 front 0.000000 (PN "KUNING (BTN2)"))
@@ -147,22 +147,22 @@
       (place J_BAT 63600.000000 -9000.000000 front 0.000000 (PN "MERAH (B+12V)"))
     )
     (component Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical
-      (place JP1 20310.000000 -9200.000000 front -90.000000 (PN "RF433 (MX-RM-5V / XY-MK-5V)"))
+      (place JP1 3500.000000 -19000.000000 front 0.000000 (PN "RF433 (RX500 Direct-Plug)"))
     )
     (component Sarama:SW420_Vertical_D5.0mm_P2.54mm
-      (place SW2 10200.000000 -37500.000000 front 0.000000 (PN "SW-420"))
+      (place SW2 10500.000000 -37500.000000 front 0.000000 (PN "SW-420"))
     )
     (component Capacitor_THT:CP_Radial_D8.0mm_P3.50mm
       (place C1 55000.000000 -39500.000000 front 0.000000 (PN 330uF/35V))
     )
     (component Sarama:ESP32C3_SuperMini_2x8
-      (place U1 27500.000000 -31500.000000 front 90.000000 (PN "ESP32-C3 SuperMini"))
+      (place U1 28500.000000 -31200.000000 front 180.000000 (PN "ESP32-C3 SuperMini"))
     )
     (component "Sarama:RELAY-TH_CMA51H-S-DCXX-C"
-      (place K4 55000.000000 -26600.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
-      (place K3 7080.000000 -26600.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
-      (place K1 51400.000000 -8400.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
-      (place K2 38700.000000 -8400.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
+      (place K1 51850.000000 -8400.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
+      (place K2 39200.000000 -8400.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
+      (place K3 26550.000000 -8400.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
+      (place K4 13900.000000 -8400.000000 front 90.000000 (PN "CMA51H-S-DC12V-C"))
     )
     (component MountingHole:MountingHole_3.2mm_M3
       (place H4 66500.000000 -41500.000000 front 0.000000 (PN Hole_5.0mm))
@@ -1139,7 +1139,7 @@
   )
   (network
     (net +12V
-      (pins R19-1 Q2-2 R17-1 U3-9 C2B-1 C2-1 U2-3 D1-1 D2-1 C1-1 K4-1 K3-1 K1-1 K2-1)
+      (pins R19-1 Q2-2 R17-1 U3-9 C2B-1 C2-1 U2-3 D1-1 D2-1 C1-1 K1-1 K2-1 K3-1 K4-1)
     )
     (net +12V_F
       (pins D2-2 F1-2)

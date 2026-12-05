@@ -449,20 +449,20 @@ def build_placed_board():
             elif ref == "D7":
                 fp.Reference().SetPosition(pt(53.5, 38.5))
 
-    # BLE/Wi-Fi antenna copper keepout at ESP32-C3 SuperMini antenna edge (left side of U1 at x=16.0..18.5)
-    add_keepout(board, 15.6, 26.5, 18.6, 36.5)
+    # BLE/Wi-Fi antenna copper keepout at ESP32-C3 SuperMini bottom antenna edge (next to USB-C at y=40.2..43.5)
+    add_keepout(board, 23.5, 40.2, 33.5, 43.5)
 
     for ref, lbl, x, y in [
-        ("K2", "START", 38.6, 10.6),
-        ("K1", "KONTAK", 51.4, 10.6),
-        ("K3", "REM", 7.1, 28.8),
-        ("K4", "STANDAR", 55.0, 28.8),
+        ("K4", "STANDAR", 13.9, 10.6),
+        ("K3", "REM", 26.55, 10.6),
+        ("K2", "START", 39.2, 10.6),
+        ("K1", "KONTAK", 51.85, 10.6),
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
-    add_silk(board, "BIKORA V4.0 HYBRID\n4x RELAY + 2x MOSFET", 19.5, 4.2, size=0.80, thick=0.14)
+    add_silk(board, "SARAMA SMARTKEY - BIKORA PRO V1.0 - 2026", 33.0, 18.0, size=0.74, thick=0.14)
 
-    # Silkscreen kotak panduan tancap langsung modul RF 433MHz MX-RM-5V / XY-MK-5V (30.3 x 7.0 mm, berdiri)
-    rf_box = [(1.35, 8.0), (31.65, 8.0), (31.65, 15.4), (1.35, 15.4)]
+    # Silkscreen kotak panduan tancap langsung modul RF 433MHz RX500 (23.5..30 x 9 mm, berdiri tegak)
+    rf_box = [(1.4, 8.2), (6.0, 8.2), (6.0, 37.4), (1.4, 37.4)]
     for i in range(4):
         x1, y1 = rf_box[i]
         x2, y2 = rf_box[(i + 1) % 4]
@@ -486,13 +486,13 @@ def build_placed_board():
     ]:
         add_silk(board, lbl, x, y, size=0.55, thick=0.12, rot=90, layer=pcbnew.F_SilkS)
 
-    add_silk(board, "+5V", 12.69, 7.15, size=0.58, thick=0.12)
-    add_silk(board, "DATA", 16.50, 7.15, size=0.58, thick=0.12)
-    add_silk(board, "GND", 20.31, 7.15, size=0.58, thick=0.12)
-    add_silk(board, "RF433 MX-RM-5V (DEPAN v)", 16.50, 13.2, size=0.68, thick=0.13)
-    add_silk(board, "VIB", 10.2, 41.2, size=0.75, thick=0.14)
-    add_silk(board, "ESP32-C3 BLE", 27.5, 31.5, size=0.85, thick=0.15)
-    add_silk(board, "BIKORA V4.0\nESP32-C3 X1", 21.0, 17.5, size=0.80, thick=0.15, rot=0, layer=pcbnew.B_SilkS)
+    add_silk(board, "-", 7.3, 19.0, size=0.65, thick=0.14)
+    add_silk(board, "DO", 7.3, 22.8, size=0.55, thick=0.12, rot=90)
+    add_silk(board, "+", 7.3, 26.62, size=0.65, thick=0.14)
+    add_silk(board, "RX500", 3.7, 33.0, size=0.68, thick=0.13, rot=90)
+    add_silk(board, "VIB", 10.5, 41.2, size=0.75, thick=0.14)
+    add_silk(board, "ESP32-C3\nBLE 5.0", 28.5, 29.5, size=0.80, thick=0.15)
+    add_silk(board, "SARAMA SMARTKEY\nBIKORA PRO V1.0 - 2026", 13.5, 6.8, size=0.70, thick=0.14, rot=0, layer=pcbnew.B_SilkS)
 
     overlaps = check_overlaps(board)
     board.Save(PCB_PATH)
