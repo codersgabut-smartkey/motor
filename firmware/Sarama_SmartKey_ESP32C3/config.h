@@ -42,14 +42,14 @@ const uint16_t WS_PORT            = 81;
 const uint16_t UDP_DISCOVERY_PORT = 4210;
 const char*    UDP_DISCOVERY_MAGIC = "BIKORA_DISCOVER_V1";
 
-// --- Pemetaan Pin Permanen PCB Bikora V4.0-ESP32C3-X1 (Box Hitam X1, 0805) ---
-// Seluruh 5 pin relay berada di GPIO non-strapping (100% bebas glitch boot, Active-HIGH langsung ke ULN2003ADR!)
-#define PIN_RELAY_KONTAK         5    // GPIO5  -> ULN2003 IN2/OUT2 -> K1 KONTAK (Active-HIGH)
-#define PIN_RELAY_STARTER        6    // GPIO6  -> ULN2003 IN1+IN6  -> K2 STARTER + K3 REM paralel (Active-HIGH)
-#define PIN_RELAY_STANDAR        7    // GPIO7  -> ULN2003 IN5/OUT5 -> K4 STANDAR (Active-HIGH)
+// --- Pemetaan Pin Permanen PCB Bikora V4.0-ESP32C3-X1 (Hybrid 4-Relay + 2-MOSFET, Box Hitam X1, 0805) ---
+// Seluruh 5 jalur output berada di GPIO non-strapping (100% bebas glitch boot, Active-HIGH langsung ke ULN2003ADR!)
+#define PIN_RELAY_KONTAK         5    // GPIO5  -> ULN2003 IN2/OUT2 -> K1 KONTAK (Relay HKE 15A, Active-HIGH)
+#define PIN_RELAY_STARTER        6    // GPIO6  -> ULN2003 IN1+IN6  -> K2 STARTER + K3 REM paralel (2x Relay HKE 15A, Active-HIGH)
+#define PIN_RELAY_STANDAR        7    // GPIO7  -> ULN2003 IN5/OUT5 -> K4 STANDAR (Relay HKE 15A, Active-HIGH)
 #define PIN_RELAY_REM            255  // NC (koil Relay REM paralel dgn STARTER di GPIO6)
-#define PIN_RELAY_JOK            20   // GPIO20 -> ULN2003 IN4/OUT4 -> K5 JOK (Active-HIGH, bebas boot-glitch!)
-#define PIN_RELAY_BEEP           21   // GPIO21 -> ULN2003 IN3/OUT3 -> K6 BEEP (Active-HIGH langsung, tanpa OK-BEEP!)
+#define PIN_RELAY_JOK            20   // GPIO20 -> ULN2003 IN4/OUT4 -> Q1 JOK (P-MOSFET AO4407A 12A + D6 SS34, Active-HIGH, bebas boot-glitch!)
+#define PIN_RELAY_BEEP           21   // GPIO21 -> ULN2003 IN3/OUT3 -> Q2 BEEP (P-MOSFET AO3401A 4A + D9 1N4148W, Active-HIGH, 100% senyap!)
 #define PIN_BEEP_ACTIVE_LOW      false
 
 #define PIN_RF_RECEIVER          10   // GPIO10 <- JP1 RF 433MHz DATA (SRX882/RXB6 via pembagi 2k2/3k3)

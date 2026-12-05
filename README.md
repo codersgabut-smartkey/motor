@@ -1,6 +1,6 @@
 # Bikora — Sarama SmartKey IoT Motorcycle Ecosystem
 
-Ekosistem kontrol dan diagnostik **Smart Key IoT sepeda motor** (100% lokal / offline) berbasis **Hotspot HP, WebSocket 2-arah (Port 81), HTTP REST (Port 80), dan Remote RF 433MHz**, terdiri dari aplikasi Android **Bikora** (`com.sarama.motor`) dan firmware ESP8266 **Sarama_SmartKey** (`Wemos D1 Mini`).
+Ekosistem kontrol dan diagnostik **Smart Key IoT sepeda motor** (100% lokal / offline) berbasis **BLE 5.0 Direct (tanpa Hotspot), Hotspot HP / Wi-Fi, WebSocket 2-arah (Port 81), HTTP REST (Port 80), dan Remote RF 433MHz**, terdiri dari aplikasi Android **Bikora** (`com.sarama.motor`), firmware **ESP32-C3 SuperMini V4.0** (`Sarama_SmartKey_ESP32C3`), firmware **ESP8266 WeMos D1 Mini V3.1** (`Sarama_SmartKey`), serta desain **PCB KiCad produksi JLCPCB**.
 
 ---
 
@@ -8,29 +8,25 @@ Ekosistem kontrol dan diagnostik **Smart Key IoT sepeda motor** (100% lokal / of
 
 ```text
 .
-├── app/                         # Aplikasi Android (Kotlin + Jetpack Compose + Room + DataStore)
+├── app/                              # Aplikasi Android (Kotlin + Jetpack Compose + Room + DataStore + BLE 5.0)
 │   └── src/
 │       ├── main/java/com/example/
-│       │   ├── data/            # Room DB, DataStore terenkripsi, PBKDF2 LocalCryptoHelper
-│       │   ├── network/         # WebSocket (HMAC challenge-response), HTTP/OTA MD5, mDNS/UDP/ARP scanner, Face Liveness
-│       │   ├── service/         # FloatingControlService, MotorDiscoveryService, MotorQuickTileService
-│       │   ├── ui/              # Kokpit, Mode Sarung Tangan, Profil Motor, Jaringan, Setelan
-│       │   ├── viewmodel/       # State management & action handlers
-│       │   ├── voice/           # Mesin perintah suara offline bahasa Indonesia
-│       │   └── widget/          # Widget layar utama
+│       │   ├── data/                 # Room DB, DataStore terenkripsi, PBKDF2 LocalCryptoHelper
+│       │   ├── network/              # BLE 5.0 GATT (MotorBleClient), WebSocket HMAC, HTTP/OTA MD5, mDNS/UDP/ARP, Face Liveness
+│       │   ├── service/              # FloatingControlService (Wi-Fi & BLE), MotorDiscoveryService, MotorQuickTileService
+│       │   ├── ui/                   # Kokpit, Mode Sarung Tangan, Profil Motor, Jaringan, Setelan
+│       │   ├── viewmodel/            # State management & action handlers
+│       │   ├── voice/                # Mesin perintah suara offline bahasa Indonesia
+│       │   └── widget/               # Widget layar utama
 │       └── test/java/com/example/
-├── firmware/Sarama_SmartKey/    # Firmware modular ESP8266 (Wemos D1 Mini, PCB Sarama Controller V3.0)
-│   ├── Sarama_SmartKey.ino      # Entry point setup() & loop()
-│   ├── config.h                 # Konfigurasi produksi, pinout, timing & parameter keamanan
-│   ├── state_globals.h          # Struct EEPROM (CRC16) & state runtime
-│   ├── crypto_auth.h            # BearSSL HMAC-SHA256, nonce, CRC16-CCITT & sanitasi token
-│   ├── relay_storage.h          # Driver relay, EEPROM debounce + migrasi V1..V4, buzzer, sleep hemat aki
-│   ├── motor_actions.h          # Kontak, Starter, Langsung Hidup, Mode Aman, Buka Jok, Finder
-│   ├── ws_protocol.h            # Status 5-bit, Challenge-Response HMAC-SHA256 WebSocket & rate-limit
-│   ├── web_ota_routes.h         # HTTP REST, WiFi OTA + verifikasi MD5, Web Pairing RF & Portal Setup AP
-│   ├── wifi_manager.h           # WiFi Stealth STA, Setup AP idle timeout, mDNS, UDP discovery, Failsafe 10 dtk, Auto-Start RSSI
-│   └── inputs_rf_serial.h       # Receiver RF 433MHz, input kontak fisik D2, starter A0 & Serial Monitor
-└── .github/workflows/ci.yml     # CI otomatis: unit test Android & kompilasi firmware ESP8266
+├── firmware/
+│   ├── Sarama_SmartKey_ESP32C3/      # Firmware V4.0 ESP32-C3 SuperMini (BLE 5.0 + Wi-Fi + Sensor Aki 12V + Smart Crank)
+│   └── Sarama_SmartKey/              # Firmware V3.1 ESP8266 Wemos D1 Mini (PCB V3.0 / V3.1)
+├── hardware/
+│   ├── PCB_V4.0_ESP32C3_X1/          # KiCad PCB V4.0 Hybrid (4-Relay + 2-P-MOSFET SMD 0805, Box Hitam X1, JLCPCB PCBA)
+│   ├── PCB_V3.1_X1/                  # KiCad PCB V3.1 Wemos D1 Mini (Box Hitam X1)
+│   └── PCB_V3.1/                     # KiCad PCB V3.1 Wemos D1 Mini (Standar)
+└── .github/workflows/                # CI & Release otomatis: Android APK, ESP32-C3 BIN, ESP8266 BIN
 ```
 
 ---
@@ -106,3 +102,18 @@ arduino-cli compile --fqbn esp8266:esp8266:d1_mini firmware/Sarama_SmartKey
 ```
 
 Untuk update via **WiFi OTA** dari aplikasi Android, ekspor binary (`.bin`) melalui *Sketch → Export Compiled Binary* di Arduino IDE atau `--export-binaries` di `arduino-cli`.
+
+### 3. Firmware ESP32-C3 V4.0 (`PCB_V4.0_ESP32C3_X1` Hybrid)
+Library wajib di Arduino IDE / `arduino-cli`:
+1. `WebSockets` (Markus Sattler / Links2004)
+2. `rc-switch` (sui77)
+3. `NimBLE-Arduino` (`2.2.3`)
+
+Kompilasi melalui `arduino-cli`:
+```bash
+arduino-cli core install esp32:esp32@3.1.1 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli lib install "WebSockets" "rc-switch" "NimBLE-Arduino@2.2.3"
+arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs firmware/Sarama_SmartKey_ESP32C3
+```
+
+Detail skematik, pinout Hybrid (4-Relay + 2-P-MOSFET SMD `0805`), dan file Gerber/PCBA JLCPCB tersedia di [hardware/PCB_V4.0_ESP32C3_X1/README.md](hardware/PCB_V4.0_ESP32C3_X1/README.md).

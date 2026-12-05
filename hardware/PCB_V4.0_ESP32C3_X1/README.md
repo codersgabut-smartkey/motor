@@ -7,7 +7,7 @@ Desain PCB produksi generasi baru **`V4.0-ESP32C3-X1`** berbasis **`ESP32-C3 Sup
 ## Keunggulan Utama V4.0-ESP32C3-X1 dibanding V3.1-X1 (WeMos)
 1. **BLE 5.0 + Wi-Fi:** Kontrol keyless harian lewat Bluetooth 5.0 (HP tidak perlu menyalakan Hotspot!), sangat irit aki (~1–6 mA di 12V), sementara Wi-Fi tetap tersedia untuk update OTA & fallback.
 2. **Lebih Ringkas & Lebih Sedikit Komponen (~10 SMD lebih sedikit!):**
-   - Seluruh 5 jalur relay berada pada GPIO non-strapping (`GPIO5, 6, 7, 20, 21`) → **bebas klik/glitch saat boot**, sehingga **tidak lagi membutuhkan** rangkaian *boot-safe* `Q1`/`R9`/`C7`/`D6` maupun optocoupler inverter `OK-BEEP` (`U5`)!
+   - Seluruh 5 jalur output (`GPIO5, 6, 7` untuk 4 relay + `GPIO20, 21` untuk 2 P-MOSFET SMD) berada pada GPIO non-strapping → **bebas klik/glitch saat boot**, sehingga **tidak lagi membutuhkan** rangkaian *boot-safe* `Q1`/`R9`/`C7`/`D6` maupun optocoupler inverter `OK-BEEP` (`U5`)!
    - `ESP32-C3 SuperMini` (`22,5 × 18,0 mm`) hanya setengah luas WeMos D1 Mini → area tata letak di Box X1 jauh lebih lega.
 3. **Pembacaan Voltase Aki 12V Real-Time (`GPIO1` / ADC 12-bit):**
    - Pembagi tegangan presisi `100 kΩ` (`R17`) / `15 kΩ` (`R18`) + filter `100 nF` (`C12`) langsung di `+12V` setelah `D2` (`SS34`), arus bocor hanya `~0,10 mA`.
