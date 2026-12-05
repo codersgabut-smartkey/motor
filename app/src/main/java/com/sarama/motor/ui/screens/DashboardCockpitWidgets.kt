@@ -128,6 +128,8 @@ internal fun SmartCockpitConsoleSurface(
     showFingerprintStart: Boolean = false,
     showIgnition: Boolean,
     showModeAman: Boolean,
+    moduleBatteryVolts: Float? = null,
+    isBleActive: Boolean = false,
     smartClickCount: Int = 0,
     isSmartProcessing: Boolean = false,
     onConfigureIpClick: () -> Unit,
@@ -314,8 +316,43 @@ internal fun SmartCockpitConsoleSurface(
                             .fillMaxWidth()
                             .padding(top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                     ) {
+                        if (isModuleConnected && isBleActive) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color(0xFF0EA5E9).copy(alpha = 0.22f)
+                            ) {
+                                Text(
+                                    text = "BLE 5.0",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF38BDF8),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        if (isModuleConnected && moduleBatteryVolts != null) {
+                            val battColor = when {
+                                moduleBatteryVolts >= 12.2f -> Color(0xFF10B981)
+                                moduleBatteryVolts >= 11.5f -> Color(0xFFF59E0B)
+                                else -> Color(0xFFEF4444)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = battColor.copy(alpha = 0.20f)
+                            ) {
+                                Text(
+                                    text = String.format(java.util.Locale.US, "AKI %.1fV", moduleBatteryVolts),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = battColor,
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        .testTag("badge_esp32_battery_voltage")
+                                )
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .size(6.dp)

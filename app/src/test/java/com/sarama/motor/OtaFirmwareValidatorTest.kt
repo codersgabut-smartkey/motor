@@ -35,6 +35,20 @@ class OtaFirmwareValidatorTest {
     }
 
     @Test
+    fun acceptsOfficialEsp32C3FirmwareWithSignedMarker() {
+        val bin = buildSampleFirmware(
+            size = 900_000,
+            embeddedMarker = "BIKORA_SMARTKEY_ESP32C3_V3|4.0.0-esp32c3-ble;"
+        )
+        val result = OtaFirmwareValidator.validate(bin)
+        assertTrue(result is OtaFirmwareValidationResult.Valid)
+        val valid = result as OtaFirmwareValidationResult.Valid
+        assertEquals("4.0.0-esp32c3-ble", valid.detectedVersion)
+        assertEquals(32, valid.md5Hex.length)
+        assertTrue(valid.hasSignedMarker)
+    }
+
+    @Test
     fun validate_acceptsLegacyOfficialFirmware() {
         val bin = buildSampleFirmware(
             embeddedMarker = "5.5.3-sarama-ota ... wsChallengeAuth"

@@ -292,6 +292,8 @@ fun DashboardScreen(
                     showFingerprintStart = uiState.settings.fingerprintMotorControlEnabled,
                     showIgnition = showIgnition && (!uiState.settings.fingerprintMotorControlEnabled || uiState.ignitionOn),
                     showModeAman = showModeAman,
+                    moduleBatteryVolts = uiState.moduleBatteryVolts,
+                    isBleActive = uiState.isBleActive,
                     smartClickCount = uiState.smartClickCount,
                     isSmartProcessing = uiState.isSmartProcessing,
                     onConfigureIpClick = onOpenNetworkScreen,

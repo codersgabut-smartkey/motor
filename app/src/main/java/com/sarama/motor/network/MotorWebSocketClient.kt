@@ -49,7 +49,9 @@ sealed interface WsModuleEvent {
         val smartProcessing: Boolean? = null,
         val starterCrankMs: Int? = null,
         val fuelPumpDelayMs: Int? = null,
-        val vibrationSensorOn: Boolean? = null
+        val vibrationSensorOn: Boolean? = null,
+        val batteryVolts: Float? = null,
+        val bleConnected: Boolean? = null
     ) : WsModuleEvent
 
     data class HandshakePush(
@@ -839,6 +841,8 @@ class MotorWebSocketClient(
                 val smartProcessing = jsonObj["smartProcessing"] as? Boolean
                 val starterCrankMs = (jsonObj["starterCrankMs"] as? Number)?.toInt()
                 val fuelPumpDelayMs = (jsonObj["fuelPumpDelayMs"] as? Number)?.toInt()
+                val batteryVolts = (jsonObj["battV"] as? Number)?.toFloat()?.takeIf { it > 5.0f && it < 25.0f }
+                val bleConnected = jsonObj["ble"] as? Boolean
 
                 completePending(
                     outcome = WsReplyOutcome.Status(
@@ -864,7 +868,9 @@ class MotorWebSocketClient(
                         smartProcessing = smartProcessing,
                         starterCrankMs = starterCrankMs,
                         fuelPumpDelayMs = fuelPumpDelayMs,
-                        vibrationSensorOn = vibrationSensor
+                        vibrationSensorOn = vibrationSensor,
+                        batteryVolts = batteryVolts,
+                        bleConnected = bleConnected
                     )
                 )
                 return
