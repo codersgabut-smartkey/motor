@@ -7,15 +7,16 @@ sealed interface OtaFirmwareValidationResult {
         val detectedVersion: String?,
         val md5Hex: String,
         val sizeBytes: Int,
-        val hasSignedMarker: Boolean
+        val hasSignedMarker: Boolean,
+        val targetChip: String? = null
     ) : OtaFirmwareValidationResult
 
     data class Invalid(val reason: String) : OtaFirmwareValidationResult
 }
 
 /**
- * Validates ESP8266 OTA firmware binaries (.bin) before uploading to the motorcycle module.
- * Rejects renamed non-binary files, foreign ESP8266 projects, and truncated files.
+ * Validates ESP8266 and ESP32-C3 OTA firmware binaries (.bin) before uploading to the motorcycle module.
+ * Rejects renamed non-binary files, foreign projects, and truncated files.
  */
 object OtaFirmwareValidator {
     const val MIN_FIRMWARE_BYTES = 65_536
@@ -60,12 +61,18 @@ object OtaFirmwareValidator {
 
         val detectedVersion = extractEmbeddedVersion(bytes)
         val md5Hex = computeMd5Hex(bytes)
+        val targetChip = when {
+            hasEsp32C3Marker -> "ESP32-C3"
+            hasEsp8266Marker || hasLegacyMarkers -> "ESP8266"
+            else -> null
+        }
 
         return OtaFirmwareValidationResult.Valid(
             detectedVersion = detectedVersion,
             md5Hex = md5Hex,
             sizeBytes = bytes.size,
-            hasSignedMarker = hasOfficialMarker
+            hasSignedMarker = hasOfficialMarker,
+            targetChip = targetChip
         )
     }
 

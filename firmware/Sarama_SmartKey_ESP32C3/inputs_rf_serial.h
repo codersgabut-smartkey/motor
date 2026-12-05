@@ -310,8 +310,19 @@ void updateTimersAndSafety(unsigned long now) {
       broadcastWsStatus();
     }
   } else if (dsPhase == DS_CRANKING) {
+    unsigned long crankElapsed = elapsedSince(now, dsTimerMs);
     unsigned long crankDurMs = constrain((unsigned long)cfg.starterCrankMs, STARTER_CRANK_MIN_MS, STARTER_CRANK_MAX_MS);
-    if (elapsedSince(now, dsTimerMs) >= crankDurMs) {
+    bool engineFiredEarly = false;
+    if (crankElapsed >= SMART_CRANK_MIN_MS) {
+      float liveV = readBatteryVoltageV();
+      if (liveV >= BATTERY_ENGINE_RUNNING_V) {
+        cachedBatteryVolts = liveV;
+        engineRunningDetectedByVolt = true;
+        engineFiredEarly = true;
+        Serial.println(F("[STARTER] Mesin terdeteksi hidup (voltase kiprok >=13.4V) -> hentikan crank lebih awal!"));
+      }
+    }
+    if (engineFiredEarly || crankElapsed >= crankDurMs) {
       stopStarterOutputKeepKontak();
       dsPhase = DS_IDLE;
       broadcastWsStatus();

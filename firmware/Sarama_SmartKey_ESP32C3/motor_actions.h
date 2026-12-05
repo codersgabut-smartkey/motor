@@ -91,6 +91,32 @@ void actionKontakOff() {
   broadcastWsStatus();
 }
 
+bool isStarterInCooldown(unsigned long now) {
+  if (starterCooldownUntilMs == 0) return false;
+  if ((long)(now - starterCooldownUntilMs) >= 0) {
+    starterCooldownUntilMs = 0;
+    starterCrankBurstCount = 0;
+    starterBurstWindowStartMs = 0;
+    return false;
+  }
+  return true;
+}
+
+void recordStarterCrankAttempt(unsigned long now) {
+  if (starterBurstWindowStartMs == 0 || elapsedSince(now, starterBurstWindowStartMs) > STARTER_COOLDOWN_WINDOW_MS) {
+    starterBurstWindowStartMs = now;
+    starterCrankBurstCount = 1;
+    return;
+  }
+  if (starterCrankBurstCount < 255) {
+    starterCrankBurstCount++;
+  }
+  if (starterCrankBurstCount >= STARTER_COOLDOWN_MAX_CRANKS) {
+    starterCooldownUntilMs = now + STARTER_COOLDOWN_LOCK_MS;
+    Serial.println(F("[STARTER] 3x crank berturut -> aktifkan jeda pendinginan dinamo 5 detik."));
+  }
+}
+
 void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
   if (!fromRf && !isAppWifiControlAllowed()) {
     broadcastWsStatus();
@@ -100,11 +126,18 @@ void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
     broadcastWsStatus();
     return;
   }
+  unsigned long nowMs = millis();
+  if (isStarterInCooldown(nowMs)) {
+    Serial.println(F("[STARTER] Dinamo sedang pendinginan 5 detik — tunggu sebentar."));
+    broadcastWsStatus();
+    return;
+  }
   if (dsPhase != DS_IDLE || starterOn || starterPreDelayActive || (kontakOn && engineStartedInCycle)) {
     // Proses starter/langsung hidup sudah berjalan atau mesin sudah hidup di siklus ini — perintah ke-2 diblokir
     broadcastWsStatus();
     return;
   }
+  recordStarterCrankAttempt(nowMs);
   stopFinderSequenceCompletely();
   bool wasAlarmActive = alarmTriggered;
   alarmTriggered = false;
@@ -124,12 +157,12 @@ void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
   setRelay(PIN_RELAY_STARTER, false);
   setRelay(PIN_RELAY_REM, false);
   kontakOn = true;
-  kontakTurnedOnAtMs = millis();
+  kontakTurnedOnAtMs = nowMs;
   engineStartedInCycle = true;
   setRelay(PIN_RELAY_KONTAK, true);
   setRelay(PIN_RELAY_STANDAR, true); // Aktif sejak awal agar pompa bensin NMAX tetap bekerja saat standar samping turun
   dsPhase = DS_WAIT_PUMP;
-  dsTimerMs = millis();
+  dsTimerMs = nowMs;
   if (!skipDefaultBeep) {
     queueBeep(1);
   }
@@ -317,6 +350,13 @@ void actionStarterPress(int8_t wsClientNum = -1) {
     broadcastWsStatus();
     return;
   }
+  unsigned long nowMs = millis();
+  if (isStarterInCooldown(nowMs)) {
+    Serial.println(F("[STARTER] Dinamo sedang pendinginan 5 detik — tunggu sebentar."));
+    broadcastWsStatus();
+    return;
+  }
+  recordStarterCrankAttempt(nowMs);
   stopFinderSequenceCompletely();
   bool wasAlarmActive = alarmTriggered;
   alarmTriggered = false;

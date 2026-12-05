@@ -16,6 +16,7 @@ import com.sarama.motor.network.LocalIpScanner
 import com.sarama.motor.network.LocalNetworkSnapshot
 import com.sarama.motor.network.MdnsDiscoveryHelper
 import com.sarama.motor.network.MotorAlertNotifier
+import com.sarama.motor.network.MotorBleClient
 import com.sarama.motor.network.MotorCommandResult
 import com.sarama.motor.network.MotorHttpClient
 import com.sarama.motor.network.MotorWebSocketClient
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
@@ -49,6 +51,7 @@ class WifiMotorRepository(
     private val httpClient: MotorHttpClient,
     private val ipScanner: LocalIpScanner,
     private val webSocketClient: MotorWebSocketClient = MotorWebSocketClient(),
+    private val bleClient: MotorBleClient = MotorBleClient(context),
     private val mdnsDiscovery: MdnsDiscoveryHelper = MdnsDiscoveryHelper(context),
     private val mdnsDiscoverOverride: (suspend (Long) -> DiscoveredHost?)? = null,
     private val udpDiscovery: UdpDiscoveryHelper = UdpDiscoveryHelper(context),
@@ -60,7 +63,7 @@ class WifiMotorRepository(
     }
     val selectedMotorFlow: Flow<MotorEntity?> = dao.observeSelectedMotor().map { it?.withDecryptedSerial() }
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
-    val wsEvents: Flow<WsModuleEvent> = webSocketClient.events
+    val wsEvents: Flow<WsModuleEvent> = merge(webSocketClient.events, bleClient.events)
 
     private val _commandEvents = MutableSharedFlow<MotorCommandEvent>(extraBufferCapacity = 32)
     val commandEvents: SharedFlow<MotorCommandEvent> = _commandEvents.asSharedFlow()
@@ -87,6 +90,7 @@ class WifiMotorRepository(
         httpClient = httpClient,
         ipScanner = ipScanner,
         webSocketClient = webSocketClient,
+        bleClient = bleClient,
         settingsStore = settingsStore,
         bookkeepingScope = bookkeepingScope,
         liveSnapshot = _liveSnapshot,
@@ -122,10 +126,10 @@ class WifiMotorRepository(
                 hasCachedSelectedMotor = true
             }
         }
-        // Real-time repository-level WebSocket status collector: keeps liveSnapshot & Home Screen widget
+        // Real-time repository-level WebSocket + BLE 5.0 status collector: keeps liveSnapshot & Home Screen widget
         // synced instantaneously when RF Remote / physical key / vibration sensor changes state even in background.
         bookkeepingScope.launch {
-            webSocketClient.events.collect { event ->
+            wsEvents.collect { event ->
                 if (event is WsModuleEvent.StatusPush && event.parsedStatus != null) {
                     val parsed = event.parsedStatus
                     val prev = _liveSnapshot.value
@@ -841,6 +845,20 @@ class WifiMotorRepository(
 
     fun resumeWebSocketAutoReconnect(retryImmediately: Boolean = true): Boolean {
         return webSocketClient.resumeAutoReconnect(retryImmediately)
+    }
+
+    fun isWebSocketConnectedNow(): Boolean = webSocketClient.isConnected()
+
+    fun isBleConnectedAndAuthed(): Boolean = bleClient.isConnected && bleClient.isAuthenticated
+
+    fun canAttemptBleConnect(): Boolean = bleClient.isBluetoothReady() && bleClient.hasBlePermissions()
+
+    suspend fun connectBleAuto(serialNumber: String, timeoutMs: Long = 4500L): Boolean {
+        return bleClient.scanAndConnect(serialNumber = serialNumber, timeoutMs = timeoutMs)
+    }
+
+    fun disconnectBle() {
+        bleClient.disconnect()
     }
 
     suspend fun discoverUdpModules(

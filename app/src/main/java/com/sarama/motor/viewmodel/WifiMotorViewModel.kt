@@ -1655,10 +1655,53 @@ class WifiMotorViewModel(
         transientState.update { it.copy(gloveModeActive = active) }
     }
 
+    fun connectViaBle() {
+        viewModelScope.launch {
+            val settings = repository.getSettingsOnce()
+            val motor = repository.getSelectedMotorOnce()
+            val serial = (motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial).trim()
+            if (serial.length < 6) {
+                emitCommandFeedback("Kode perangkat belum diatur.", isError = true)
+                return@launch
+            }
+            if (!repository.canAttemptBleConnect()) {
+                emitCommandFeedback("Aktifkan Bluetooth & izin Perangkat Terdekat untuk BLE 5.0.", isError = true)
+                return@launch
+            }
+            transientState.update {
+                it.copy(connectionState = ConnectionBannerState.Sending("Menyambungkan BLE 5.0..."))
+            }
+            val ok = repository.connectBleAuto(serial, timeoutMs = 5000L)
+            if (ok) {
+                hadActiveConnection = true
+                consecutivePollFailures = 0
+                stopAutoReconnectLoop()
+                transientState.update {
+                    it.copy(
+                        isModuleConnected = true,
+                        isBleActive = true,
+                        connectionState = ConnectionBannerState.Online("Terhubung via BLE 5.0", 1L)
+                    )
+                }
+                emitCommandFeedback("Terhubung ke modul via BLE 5.0 tanpa Hotspot HP.", isError = false)
+            } else {
+                transientState.update {
+                    it.copy(
+                        connectionState = ConnectionBannerState.Offline(
+                            "Modul ESP32-C3 BLE tidak ditemukan di dekat HP."
+                        )
+                    )
+                }
+                emitCommandFeedback("Modul BLE 5.0 tidak merespons.", isError = true)
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         if (!com.sarama.motor.service.MotorDiscoveryService.isRunning && !repository.hasActiveHomeWidgets()) {
             repository.disconnectWebSocket("ViewModel cleared")
+            repository.disconnectBle()
         }
     }
 

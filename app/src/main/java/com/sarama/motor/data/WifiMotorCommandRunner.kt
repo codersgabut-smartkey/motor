@@ -115,6 +115,7 @@ internal class WifiMotorCommandRunner(
     private val httpClient: MotorHttpClient,
     private val ipScanner: LocalIpScanner,
     private val webSocketClient: MotorWebSocketClient,
+    private val bleClient: com.sarama.motor.network.MotorBleClient? = null,
     private val settingsStore: SettingsDataStore,
     private val bookkeepingScope: CoroutineScope,
     private val liveSnapshot: MutableStateFlow<LiveMotorButtonSnapshot>,
@@ -154,6 +155,17 @@ internal class WifiMotorCommandRunner(
         }
         if (wsResult != null) {
             return wsResult to true
+        }
+        val bleResult = if (allowWebSocket && bleClient != null && bleClient.isConnected && bleClient.isAuthenticated) {
+            bleClient.sendCommandAndAwaitStatus(
+                encodedCommand = encodedCommand,
+                timeoutMs = timeoutMs.toLong().coerceIn(1500L, 4000L)
+            )
+        } else {
+            null
+        }
+        if (bleResult != null) {
+            return bleResult to true
         }
         val httpRes = httpClient.sendModuleCommand(
             ip = target.ip,

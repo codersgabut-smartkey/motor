@@ -1,27 +1,48 @@
-Comment,Designator,Footprint,LCSC Part #,Quantity,Assembly
-100k,"R10,R14,R17",R_0805_2012Metric,C149504,3,SMT
-100k SENS,RV1,Potentiometer_Bourns_TC33X_Vertical,C719186,1,SMT
-100nF,"C4,C10,C11,C6,C12",C_0805_2012Metric,C49678,5,SMT
-10k,"R1,R3,R16,R4",R_0805_2012Metric,C17414,4,SMT
-10uH 3A,L1,L_6.3x6.3_H3,C436542,1,SMT
-13k,R11,R_0805_2012Metric,C17456,1,SMT
-15k,R18,R_0805_2012Metric,C17471,1,SMT
-1N4148W,D4,D_SOD-123,C81598,1,SMT
-22uF/25V,"C2,C3A,C3B,C3C",C_0805_2012Metric,C45783,4,SMT
-2A 250V,F1,Fuse_2410,C5220732,1,SMT
-2k2,"R2,R5",R_0805_2012Metric,C17520,2,SMT
-330uF/35V,C1,CP_Radial_D8.0mm_P3.50mm,C3022296,1,THT
-3k3,R6,R_0805_2012Metric,C294703,1,SMT
-CMA51H-S-DC12V-C,"K1,K2,K3,K4,K5,K6",Relay_HKE_CMA51H,C125689,6,THT
-ESP32-C3 SuperMini,U1,ESP32C3_SuperMini_2x8,,1,THT
-HIJAU PWR,D3,LED_0805_2012Metric,C2297,1,SMT
-HIJAU VIB,D8,LED_0805_2012Metric,C2297,1,SMT
-M7 (1N4007),D5,D_SMA,C95872,1,SMT
-PC817SC,U4,SMDIP-4_W9.53mm,C22552,1,SMT
-RF433 (SRX882/RX500),JP1,PinHeader_1x04_P2.54mm_Vertical,C2337,1,THT
-SMBJ15A,D1,D_SMB,C78389,1,SMT
-SS34,"D2,D7",D_SMA,C8678,2,SMT
-SW-420,SW2,SW420_Vertical_D5.0mm_P2.54mm,,1,THT
-TLV7031DBVR,U6,SOT-23-5,C2869832,1,SMT
-TPS54302DDCR,U2,SOT-23-6,C311983,1,SMT
-ULN2003ADR,U3,SOIC-16_3.9x9.9mm_P1.27mm,C7512,1,SMT
+Comment,Designator,Footprint,LCSC Part #,Qty,Assembly,MPN / Spesifikasi,Keterangan
+CMA51H-S-DC12V-C,"K2, K1, K3, K4",RELAY-TH_CMA51H-S-DCXX-C,C125689,4,Manual (Top THT/Modul),HKE CMA51H-S-DC12V-C (12V SPDT 15A),"Relay 12V SPDT 15A (KONTAK, STARTER, REM, STANDAR, JOK, BEEP)"
+ESP32-C3 SuperMini,U1,ESP32C3_SuperMini_2x8,,1,Manual (Top THT/Modul),ESP32-C3 SuperMini + 2x Female Header 1x8 2.54mm,"MCU BLE 5.0 + Wi-Fi; 5 relay di GPIO non-strapping (5,6,7,20,21), ADC aki di GPIO1"
+330uF/35V,C1,CP_Radial_D8.0mm_P3.50mm,C3022296,1,Manual (Top THT/Modul),330uF 35V 105C Low-ESR Radial 8x11.5mm,Elko bulk +12V (tinggi <=12mm < relay 13.9mm; anti brownout saat starter)
+SW-420,SW2,SW420_Vertical_D5.0mm_P2.54mm,,1,Manual (Top THT/Modul),"Kapsul Sensor Getar SW-420 (NC, D4.5x12mm)",Sensor getar on-board berdiri (tinggi 12mm < 13.9mm relay)
+RF433 (SRX882/RX500),JP1,PinHeader_1x04_P2.54mm_Vertical,C2337,1,Manual (Top THT/Modul),"Pin Header 1x4 2.54mm (1=GND, 2=DO, 3=DO, 4=+5V)",Header 4-pin modul receiver RF 433 MHz SRX882/RX500
+MERAH (B+12V),J_BAT,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (MERAH - +12V Aki via Sekring Luar 15A),"Kabel MERAH: +12V Aki via sekring luar 15A -> suplai PCB, ADC aki, & C KONTAK/JOK/BEEP"
+PUTIH (ECU),J_KON,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (PUTIH - Output Kontak ke ECU/Body),Kabel PUTIH: ke kabel output kontak arah ECU/kelistrikan body motor
+TOSKA (+SIR),J_BEEP,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (TOSKA - ke + Sirine SFM-27 12V),Kabel TOSKA: ke kutub (+) Sirine SFM-27 12V
+UNGU (+JOK),J_JOK,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (UNGU - ke + Selenoid Pembuka Jok),Kabel UNGU: ke kutub (+) selenoid pembuka jok (opsional)
+HIJAU (STD1),J_STD1,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (HIJAU 1 - Paralel Switch Standar),Kabel HIJAU 1: paralel switch standar samping
+ORANGE (STR1),J_STRT1,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (ORANGE 1 - ke Body/Bendik Starter),Kabel ORANGE 1: ke kabel starter arah body/bendik
+BIRU (REM1),J_REM1,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (BIRU 1 - Paralel Switch Rem),Kabel BIRU 1: paralel switch rem motor matic
+KUNING (BTN1),J_BTN1,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (KUNING 1 - Tombol Starter Stang),Kabel KUNING 1 (STR_BTN): ke tombol starter fisik stang
+HITAM (GND),J_GND,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (HITAM - Massa / Negatif Aki),Kabel HITAM: ke kutub negatif (-) aki langsung
+PINK (IGN),J_IGN,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (PINK - Output Rumah Kunci Kontak),Kabel PINK: ke output rumah kunci kontak
+HITAM (-SIR),J_BEEP_GND,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (HITAM - ke - Sirine SFM-27 12V),Kabel HITAM (-SIR): kutub negatif (-) Sirine SFM-27
+HIJAU (STD2),J_STD2,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (HIJAU 2 - Paralel Switch Standar),Kabel HIJAU 2: paralel switch standar samping
+ORANGE (STR2),J_STRT2,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (ORANGE 2 - ke Body/Bendik Starter),Kabel ORANGE 2: ke kabel starter arah body/bendik
+BIRU (REM2),J_REM2,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (BIRU 2 - Paralel Switch Rem),Kabel BIRU 2: paralel switch rem motor matic
+KUNING (BTN2),J_BTN2,WirePad_1x01_D1.6mm,,1,Manual (Top THT/Modul),Pad kabel 1.6mm (KUNING 2 - GND Tombol Starter Stang),Kabel KUNING 2 (GND): ke sisi lain tombol starter fisik stang
+2A 2410,F1,Fuse_2410_6125Metric,C5220732,1,JLCPCB SMT (Bottom),JKSEMI 2410 T2A/250V (SMD 2410 / 6125),Sekring SMD 2410 2A khusus jalur logika/koil
+SS34,"D2, D7, D6",D_SMA,C8678,3,JLCPCB SMT (Bottom),"SS34 (Schottky 3A 40V SMA, JLCPCB Basic)",Anti aki terbalik tanpa putus sekring
+SMBJ15A,D1,D_SMB,C2688171,1,JLCPCB SMT (Bottom),SMBJ15A (TVS 600W 15VWM Vc=24.4V SMB),TVS 600W pelindung TPS54302 (clamping <24.4V)
+TPS54302DDCR,U2,SOT-23-6,C311983,1,JLCPCB SMT (Bottom),"TI TPS54302DDCR (SOT-23-6, 4.5-28V, 3A, Iq=45uA Eco-Mode)",Buck converter synchronous hemat aki on-board (~86% efisiensi beban ringan)
+10uH 3A,L1,L_Bourns_SRP7028A_7.3x6.6mm,C436542,1,JLCPCB SMT (Bottom),PSPMAA0603-100M-ANF (10uH 3A Molded Shielded 7.1x6.6x3.0mm),Induktor daya shielded 10uH profil tipis 3.0mm
+10uF/25V,C2,C_0805_2012Metric,C15850,1,JLCPCB SMT (Bottom),10uF 25V X5R 0805 MLCC (JLCPCB Basic),Kapasitor keramik input TPS54302
+100nF,"C2B, C8, C4, C10, C11, C5, C12, C6",C_0805_2012Metric,C49678,8,JLCPCB SMT (Bottom),100nF 50V X7R 0805 (JLCPCB Basic),Decoupling frekuensi tinggi input VIN TPS54302
+100k,"R12, R14, R17",R_0805_2012Metric,C149504,3,JLCPCB SMT (Bottom),100k 1% 0805 (JLCPCB Basic),Resistor feedback atas TPS54302 (Vbuck = 5.18V)
+100pF,C9,C_0805_2012Metric,C1790,1,JLCPCB SMT (Bottom),100pF 50V C0G 0805 (JLCPCB Basic),Kapasitor feedforward feedback TPS54302
+13k,R13,R_0805_2012Metric,C17455,1,JLCPCB SMT (Bottom),13k 1% 0805 (JLCPCB Basic),Resistor feedback bawah TPS54302
+22uF/25V,"C3A, C3B, C3C",C_0805_2012Metric,C45783,3,JLCPCB SMT (Bottom),22uF 25V X5R 0805 MLCC (JLCPCB Basic),Kapasitor output utama TPS54302
+LED_EN,SJ1,SolderJumper-2_P1.3mm_Bridged_Pad1.0x1.5mm,,1,Jumper Tembaga PCB (Bottom),Jumper tembaga bawaan PCB (terhubung default; potong tipis bila ingin LED 0 mA total),Pemutus opsional LED daya D3
+10k,"R1, R3, R4, R21, R22, R19, R20",R_0805_2012Metric,C17414,7,JLCPCB SMT (Bottom),10k 1% 0805 (JLCPCB Basic),Resistor LED daya (~0.2 mA)
+HIJAU PWR,D3,LED_0805_2012Metric,C2297,1,JLCPCB SMT (Bottom),LED Hijau 0805 (JLCPCB Basic),LED indikator suplai 5V aktif
+TLV7031DBVR,U6,SOT-23-5,C2869832,1,JLCPCB SMT (Bottom),"TI TLV7031DBVR (SOT-23-5, 315nA, Push-Pull)",Komparator nanopower sensor getar -> GPIO4
+100k SENS,RV1,Potentiometer_Bourns_TC33X_Vertical,C719186,1,JLCPCB SMT (Bottom),Bourns TC33X-2-104E (Trimpot SMD 100k),Trimpot penyetel sensitivitas getar on-board
+2k2,"R16, R5",R_0805_2012Metric,C17520,2,JLCPCB SMT (Bottom),2.2k 1% 0805 (JLCPCB Basic),Resistor LED indikator getar D8
+HIJAU VIB,D8,LED_0805_2012Metric,C2297,1,JLCPCB SMT (Bottom),LED Hijau 0805 (JLCPCB Basic),LED indikator getar (0 mA saat diam)
+ULN2003ADR,U3,SOIC-16_3.9x9.9mm_P1.27mm,C7512,1,JLCPCB SMT (Bottom),"TI ULN2003ADR (SOIC-16, JLCPCB Basic)","Driver 6 relay langsung Active-HIGH dari ESP32-C3 (GPIO5,6,7,20,21)"
+PC817SC (OK-IN),U4,SMDIP-4_W9.53mm,C20612450,1,JLCPCB SMT (Bottom),Sharp/Everlight PC817SC (SMDIP-4 W9.53mm),Optocoupler OK-IN sensor kunci kontak fisik (12V -> GPIO3)
+4k7,R2,R_0805_2012Metric,C17673,1,JLCPCB SMT (Bottom),4.7k 1% 0805 (JLCPCB Basic),
+1N4148W,"D4, D9",D_SOD-123,C81598,2,JLCPCB SMT (Bottom),"1N4148W (SOD-123, JLCPCB Basic)",
+15k,R18,R_0805_2012Metric,C17471,1,JLCPCB SMT (Bottom),15k 1% 0805 (JLCPCB Basic),Pembagi bawah sensor voltase aki 12V
+3k3,R6,R_0805_2012Metric,C294703,1,JLCPCB SMT (Bottom),3.3k 1% 0805 (UNI-ROYAL),
+M7 (1N4007),D5,D_SMA,C95872,1,JLCPCB SMT (Bottom),"M7 (1N4007 SMD SMA 1A 1000V, JLCPCB Basic)",Isolasi tegangan tinggi input starter stang GPIO0
+AO4407A (-30V 12A),Q1,SOIC-8_3.9x4.9mm_P1.27mm,C18193,1,JLCPCB SMT (Bottom),"AOS AO4407A (P-MOSFET -30V -12A 14mOhm SOIC-8, JLCPCB Basic)","Sakelar P-MOSFET High-Side JOK (pengganti relay K5, 12A, langsung dr B+)"
+AO3401A (-30V 4A),Q2,SOT-23,C15127,1,JLCPCB SMT (Bottom),"AOS AO3401A (P-MOSFET -30V -4A SOT-23, JLCPCB Basic)","Sakelar P-MOSFET High-Side BEEP/Sirine (pengganti relay K6, 100% senyap)"

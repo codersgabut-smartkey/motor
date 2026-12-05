@@ -62,8 +62,19 @@ const char*    UDP_DISCOVERY_MAGIC = "BIKORA_DISCOVER_V1";
 
 #define PIN_STARTER_FISIK        0    // GPIO0 (ADC1_CH0, 12-bit 0..4095) <- D5 M7 + pull-up 10k ke 3V3 + 100nF
 #define PIN_BATTERY_ADC          1    // GPIO1 (ADC1_CH1, 12-bit) <- Pembagi tegangan aki 100k / 15k + 100nF
-const float BATTERY_DIVIDER_RATIO = (100.0f + 15.0f) / 15.0f; // 7.6667x (15V aki -> 1.96V ADC)
-const float BATTERY_DIODE_DROP_V  = 0.30f;                    // Kompensasi jatuh tegangan Schottky D2 SS34
+const float BATTERY_DIVIDER_RATIO    = (100.0f + 15.0f) / 15.0f; // 7.6667x (15V aki -> 1.96V ADC)
+const float BATTERY_DIODE_DROP_V     = 0.30f;                    // Kompensasi jatuh tegangan Schottky D2 SS34
+const float BATTERY_ENGINE_RUNNING_V = 13.40f;                   // Tegangan pengisian kiprok -> mesin pasti hidup
+const float BATTERY_LOW_WARN_V       = 11.60f;                   // Ambang aki lemah saat parkir -> proteksi hemat aki
+const unsigned long BATTERY_LOW_HOLD_MS = 15000UL;               // Tahan 15 dtk di bawah 11.6V agar tidak salah picu saat crank
+const float BATTERY_OVERCHARGE_V     = 14.80f;                   // Ambang kiprok overcharge saat mesin hidup -> peringatan aki/ECU
+const unsigned long BATTERY_OVERCHARGE_HOLD_MS = 6000UL;         // Tahan 6 dtk di atas 14.8V agar tidak salah picu lonjakan sesaat
+const unsigned long SMART_CRANK_MIN_MS  = 350UL;                 // Crank minimal 350ms sebelum auto-cutoff voltase aktif
+const uint8_t STARTER_COOLDOWN_MAX_CRANKS = 3;                   // Maks 3x crank berturut dalam 20 dtk -> jeda pendinginan dinamo 5 dtk
+const unsigned long STARTER_COOLDOWN_WINDOW_MS = 20000UL;
+const unsigned long STARTER_COOLDOWN_LOCK_MS   = 5000UL;
+const int8_t BLE_PROXIMITY_UNLOCK_RSSI  = -68;                   // BLE dekat (~1-2m) -> auto-unlock saat Auto-Start ON
+const int8_t BLE_PROXIMITY_LOCK_RSSI    = -82;                   // BLE jauh (~6-10m) -> auto-lock Mode Aman saat parkir
 
 // --- Parameter Timing & Keamanan Yamaha NMAX 155 / Universal (ms) ---
 const unsigned long WIFI_RECONNECT_MS          = 15000UL;

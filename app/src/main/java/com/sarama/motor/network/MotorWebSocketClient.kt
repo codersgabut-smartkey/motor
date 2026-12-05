@@ -51,6 +51,8 @@ sealed interface WsModuleEvent {
         val fuelPumpDelayMs: Int? = null,
         val vibrationSensorOn: Boolean? = null,
         val batteryVolts: Float? = null,
+        val batteryLow: Boolean? = null,
+        val batteryOvercharge: Boolean? = null,
         val bleConnected: Boolean? = null
     ) : WsModuleEvent
 
@@ -120,6 +122,10 @@ class MotorWebSocketClient(
 
         data class Handshake(val config: EspHandshakeConfig, val rawPayload: String) : WsReplyOutcome
         data class Rejected(val code: String, val message: String) : WsReplyOutcome
+    }
+
+    fun isConnected(): Boolean = synchronized(lock) {
+        isOpen && isAuthenticated && activeSocket != null
     }
 
     fun isConnectedTo(ip: String, wsPort: Int = DEFAULT_WS_PORT): Boolean = synchronized(lock) {
@@ -842,6 +848,8 @@ class MotorWebSocketClient(
                 val starterCrankMs = (jsonObj["starterCrankMs"] as? Number)?.toInt()
                 val fuelPumpDelayMs = (jsonObj["fuelPumpDelayMs"] as? Number)?.toInt()
                 val batteryVolts = (jsonObj["battV"] as? Number)?.toFloat()?.takeIf { it > 5.0f && it < 25.0f }
+                val batteryLow = jsonObj["battLow"] as? Boolean
+                val batteryOvercharge = jsonObj["battHigh"] as? Boolean
                 val bleConnected = jsonObj["ble"] as? Boolean
 
                 completePending(
@@ -870,6 +878,8 @@ class MotorWebSocketClient(
                         fuelPumpDelayMs = fuelPumpDelayMs,
                         vibrationSensorOn = vibrationSensor,
                         batteryVolts = batteryVolts,
+                        batteryLow = batteryLow,
+                        batteryOvercharge = batteryOvercharge,
                         bleConnected = bleConnected
                     )
                 )

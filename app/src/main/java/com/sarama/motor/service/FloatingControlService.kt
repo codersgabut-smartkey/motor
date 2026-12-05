@@ -730,7 +730,8 @@ class FloatingControlService : Service() {
                 val targetIp = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: currentSettings.activeIp
                 val targetPort = motor?.port ?: currentSettings.activePort
                 val netSnap = repo.inspectLocalNetwork()
-                val hostTrusted = (targetIp.isNotBlank() && repo.isWebSocketConnectedTo(targetIp)) ||
+                val hostTrusted = repo.isBleConnectedAndAuthed() ||
+                    (targetIp.isNotBlank() && repo.isWebSocketConnectedTo(targetIp)) ||
                     netSnap.isHotspotActive ||
                     (netSnap.hasLocalLan && targetIp.isNotBlank() && repo.isGenuineSmartKeyModule(targetIp, targetPort, timeoutMs = 600))
                 val result = if (hostTrusted) {
@@ -759,13 +760,24 @@ class FloatingControlService : Service() {
                             applyPodVisualState(previousPod)
                             updateFeedbackBar(
                                 tag = "GAGAL",
-                                detail = "Perangkat terputus • pastikan Hotspot HP aktif",
+                                detail = "Perangkat terputus • pastikan Hotspot HP atau Bluetooth aktif",
                                 kind = FeedbackKind.FAILURE,
                                 isProcessing = false,
                                 autoReturnToReady = true
                             )
                         }
                     }
+                }
+            } catch (_: Throwable) {
+                withContext(Dispatchers.Main) {
+                    applyPodVisualState(previousPod)
+                    updateFeedbackBar(
+                        tag = "GAGAL",
+                        detail = "Gagal mengirim perintah ke perangkat",
+                        kind = FeedbackKind.FAILURE,
+                        isProcessing = false,
+                        autoReturnToReady = true
+                    )
                 }
             } finally {
                 isCommandInFlight.set(false)

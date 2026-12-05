@@ -247,6 +247,7 @@ void handleOtaUploadChunk() {
         }
       }
       scanOtaMagicMarkerChunk(upload.buf, upload.currentSize);
+      esp_task_wdt_reset();
       if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
         otaErrorMessage = "Gagal menulis firmware ke flash (err=" + String(Update.getError()) + ", bytes=" + String(upload.totalSize) + ").";
       }

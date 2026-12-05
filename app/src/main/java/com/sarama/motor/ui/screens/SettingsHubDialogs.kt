@@ -414,7 +414,7 @@ internal fun OtaFirmwareDialog(
         localReadError = null
         validatedInfo = null
         scope.launch {
-            val maxAllowedBytes = 1_048_576
+            val maxAllowedBytes = com.sarama.motor.network.OtaFirmwareValidator.MAX_FIRMWARE_BYTES
             val loaded = withContext(Dispatchers.IO) {
                 try {
                     var resolvedName = "firmware.bin"
@@ -470,7 +470,7 @@ internal fun OtaFirmwareDialog(
                         pickedBytes = null
                     }
                     tooLarge || bytes == null -> {
-                        localReadError = "Ukuran file terlalu besar (maksimal 1 MB untuk perangkat motor)."
+                        localReadError = "Ukuran file terlalu besar (maksimal 2 MB untuk perangkat motor)."
                         pickedFileName = name
                         pickedBytes = null
                     }

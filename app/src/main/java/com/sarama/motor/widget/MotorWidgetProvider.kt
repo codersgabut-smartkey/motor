@@ -58,6 +58,8 @@ class MotorWidgetProvider : AppWidgetProvider() {
                 ) {
                     repo.connectWebSocket(ip = ipLabel, serialNumber = activeSerial.trim())
                 }
+            } catch (_: Throwable) {
+                // Abaikan error transien agar refresh widget tidak memicu crash proses
             } finally {
                 pendingResult.finish()
             }

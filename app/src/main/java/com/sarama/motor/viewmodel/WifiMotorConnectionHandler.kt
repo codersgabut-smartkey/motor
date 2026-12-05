@@ -115,6 +115,7 @@ internal fun WifiMotorViewModel.syncExternalCommandEvent(
 internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
     when (event) {
         is WsModuleEvent.Connected -> {
+            val isBleTransport = event.ip == com.sarama.motor.network.MotorBleClient.BLE_HOST_LABEL
             lastWsStatusPushAtMs = System.currentTimeMillis()
             lastHandledAutoEventSeq = -1L
             hadActiveConnection = true
@@ -123,7 +124,8 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             stopAutoReconnectLoop()
             transientState.update { current ->
                 if (current.isModuleConnected &&
-                    current.isWebSocketConnected &&
+                    (isBleTransport || current.isWebSocketConnected) &&
+                    (!isBleTransport || current.isBleActive) &&
                     !current.isWebSocketReconnecting &&
                     current.wsReconnectAttempt == 0
                 ) {
@@ -131,13 +133,21 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 } else {
                     current.copy(
                         isModuleConnected = true,
-                        isWebSocketConnected = true,
+                        isWebSocketConnected = if (isBleTransport) current.isWebSocketConnected else true,
+                        isBleActive = if (isBleTransport) true else current.isBleActive,
                         isWebSocketReconnecting = false,
-                        wsReconnectAttempt = 0
+                        wsReconnectAttempt = 0,
+                        connectionState = if (isBleTransport && current.connectionState !is ConnectionBannerState.Online) {
+                            ConnectionBannerState.Online("Terhubung via BLE 5.0", 1L)
+                        } else {
+                            current.connectionState
+                        }
                     )
                 }
             }
-            scheduleHandshakeRefreshIfNeeded()
+            if (!isBleTransport) {
+                scheduleHandshakeRefreshIfNeeded()
+            }
         }
         is WsModuleEvent.Reconnecting -> {
             transientState.update { current ->
@@ -230,7 +240,23 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     lastCommandLatencyMs = stableLatency,
                     moduleRssi = stableRssi,
                     moduleBatteryVolts = event.batteryVolts,
-                    isBleActive = event.bleConnected == true,
+                    isBleActive = event.bleConnected == true || repository.isBleConnectedAndAuthed(),
+                    lowBatteryAlertMessage = when {
+                        event.batteryOvercharge == true -> {
+                            val vText = event.batteryVolts?.let {
+                                String.format(java.util.Locale.US, " (%.1fV)", it)
+                            }.orEmpty()
+                            "PERINGATAN KIPROK OVERCHARGE$vText — Tegangan pengisian terlalu tinggi, segera cek kiprok/regulator!"
+                        }
+                        event.batteryLow == true -> {
+                            val vText = event.batteryVolts?.let {
+                                String.format(java.util.Locale.US, " (%.1fV)", it)
+                            }.orEmpty()
+                            "Tegangan aki motor rendah$vText — Wi-Fi dihemat otomatis, segera isi/cek aki."
+                        }
+                        event.batteryOvercharge == false || event.batteryLow == false -> null
+                        else -> current.lowBatteryAlertMessage
+                    },
                     rssiThresholdDbm = validThreshold ?: current.rssiThresholdDbm,
                     smartClickCount = incomingClicks ?: current.smartClickCount,
                     isSmartProcessing = if (incomingClicks != null) incomingProcessing else current.isSmartProcessing,
@@ -399,13 +425,31 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             }
         }
         is WsModuleEvent.Disconnected -> {
+            val bleStillAlive = repository.isBleConnectedAndAuthed()
+            val wsStillAlive = repository.isWebSocketConnectedNow()
+            if (bleStillAlive || wsStillAlive) {
+                transientState.update {
+                    it.copy(
+                        isModuleConnected = true,
+                        isWebSocketConnected = wsStillAlive,
+                        isBleActive = bleStillAlive,
+                        connectionState = if (!wsStillAlive && bleStillAlive) {
+                            ConnectionBannerState.Online("Terhubung via BLE 5.0", 1L)
+                        } else {
+                            it.connectionState
+                        }
+                    )
+                }
+                return
+            }
             val wasModuleConnected = transientState.value.isModuleConnected
             transientState.update {
                 if (wasModuleConnected) {
-                    it.copy(isWebSocketConnected = false)
+                    it.copy(isWebSocketConnected = false, isBleActive = false)
                 } else {
                     it.copy(
                         isWebSocketConnected = false,
+                        isBleActive = false,
                         moduleRssi = null,
                         lastCommandLatencyMs = null
                     )
@@ -623,20 +667,46 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                 }
                 autoScanAndSaveModuleIp()
             } else if (!discoveredMatched) {
-                transientState.update {
-                    it.copy(
-                        isModuleConnected = false,
-                        isStarterPressed = false,
-                        connectionState = ConnectionBannerState.Offline(
-                            "Perangkat motor belum merespons. Pastikan Hotspot HP aktif dan perangkat menyala."
+                val effectiveSerial = (motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial).trim()
+                val bleConnected = if (effectiveSerial.length >= 6 && repository.canAttemptBleConnect()) {
+                    transientState.update {
+                        it.copy(
+                            connectionState = ConnectionBannerState.Sending(
+                                "Mencari modul via BLE 5.0..."
+                            )
                         )
-                    )
+                    }
+                    repository.connectBleAuto(effectiveSerial, timeoutMs = 4500L)
+                } else {
+                    false
                 }
-                if (settings.autoReconnectEnabled &&
-                    hadActiveConnection &&
-                    transientState.value.localNetwork.hasLocalLan
-                ) {
-                    startAutoReconnectLoop(immediate = false)
+                if (bleConnected) {
+                    hadActiveConnection = true
+                    consecutivePollFailures = 0
+                    stopAutoReconnectLoop()
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = true,
+                            isBleActive = true,
+                            connectionState = ConnectionBannerState.Online("Terhubung via BLE 5.0", 1L)
+                        )
+                    }
+                } else {
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = false,
+                            isStarterPressed = false,
+                            connectionState = ConnectionBannerState.Offline(
+                                "Perangkat motor belum merespons. Pastikan Hotspot HP atau Bluetooth aktif dan perangkat menyala."
+                            )
+                        )
+                    }
+                    if (settings.autoReconnectEnabled &&
+                        hadActiveConnection &&
+                        transientState.value.localNetwork.hasLocalLan
+                    ) {
+                        startAutoReconnectLoop(immediate = false)
+                    }
                 }
             }
         } else {
@@ -1020,6 +1090,24 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
     autoReconnectJob = viewModelScope.launch {
         val initialNet = refreshLocalNetworkNow()
         if (!initialNet.hasLocalLan) {
+            val initSettings = repository.getSettingsOnce()
+            val initMotor = repository.getSelectedMotorOnce()
+            val initSerial = (initMotor?.serialNumber?.takeIf { it.isNotBlank() } ?: initSettings.deviceSerial).trim()
+            if (initSerial.length >= 6 && repository.canAttemptBleConnect()) {
+                val bleOk = repository.connectBleAuto(initSerial, timeoutMs = 4000L)
+                if (bleOk) {
+                    hadActiveConnection = true
+                    consecutivePollFailures = 0
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = true,
+                            isBleActive = true,
+                            isAutoReconnecting = false,
+                            connectionState = ConnectionBannerState.Online("Terhubung via BLE 5.0", 1L)
+                        )
+                    }
+                }
+            }
             stopAutoReconnectLoop()
             return@launch
         }

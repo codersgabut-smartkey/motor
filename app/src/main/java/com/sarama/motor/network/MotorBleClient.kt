@@ -1,5 +1,6 @@
 package com.sarama.motor.network
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothGatt
@@ -8,24 +9,43 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.ParcelUuid
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
  * Klien BLE 5.0 GATT khusus modul Bikora V4.0 (ESP32-C3 SuperMini).
- * Menggunakan protokol Challenge-Response HMAC-SHA256 yang sama dengan WebSocket.
+ * Menggunakan protokol Challenge-Response HMAC-SHA256 yang sama dengan WebSocket,
+ * memungkinkan kendali penuh (Kontak, Starter, Jok, Mode Aman, Cari Motor) tanpa Hotspot HP.
  * Tidak pernah diaktifkan untuk modul WeMos D1 Mini (ESP8266).
  */
 class MotorBleClient(private val context: Context) {
 
     companion object {
+        const val BLE_HOST_LABEL = "BLE 5.0"
         val SERVICE_UUID: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         val CMD_CHAR_UUID: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
         val STATUS_CHAR_UUID: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        fun decodeBleCommand(encodedCommand: String): String =
+            encodedCommand.replace("%20", " ").trim()
 
         fun computeHmacSha256HexUpperKey(serial: String, nonce: String): String {
             val mac = Mac.getInstance("HmacSHA256")
@@ -40,18 +60,128 @@ class MotorBleClient(private val context: Context) {
         }
     }
 
+    private val _events = MutableSharedFlow<WsModuleEvent>(
+        replay = 0,
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val events: SharedFlow<WsModuleEvent> = _events.asSharedFlow()
+
+    private val lock = Any()
     private var gatt: BluetoothGatt? = null
     private var cmdChar: BluetoothGattCharacteristic? = null
     private var activeSerial: String = ""
-    @Volatile var isConnected: Boolean = false
+    private var pendingAuthDeferred: CompletableDeferred<Boolean>? = null
+    private var pendingCmdDeferred: CompletableDeferred<MotorCommandResult.Success>? = null
+    private var pendingCmdStartedMs: Long = 0L
+
+    @Volatile
+    var isConnected: Boolean = false
         private set
-    @Volatile var isAuthenticated: Boolean = false
+
+    @Volatile
+    var isAuthenticated: Boolean = false
         private set
 
     fun isBluetoothReady(): Boolean {
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter: BluetoothAdapter = manager?.adapter ?: return false
         return adapter.isEnabled
+    }
+
+    fun hasBlePermissions(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
+                PackageManager.PERMISSION_GRANTED &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    /**
+     * Memindai modul Bikora ESP32-C3 terdekat via BLE Service UUID lalu otomatis
+     * menyambung dan melakukan autentikasi HMAC-SHA256.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun scanAndConnect(serialNumber: String, timeoutMs: Long = 4500L): Boolean {
+        if (isConnected && isAuthenticated) return true
+        if (!isBluetoothReady() || !hasBlePermissions()) return false
+        val serial = serialNumber.trim()
+        if (serial.isBlank()) return false
+
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return false
+        val scanner = manager.adapter?.bluetoothLeScanner ?: return false
+
+        val foundAddress = CompletableDeferred<String?>()
+        val scanCallback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val addr = result.device?.address
+                if (!addr.isNullOrBlank()) {
+                    foundAddress.complete(addr)
+                }
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                val addr = results.firstOrNull()?.device?.address
+                if (!addr.isNullOrBlank()) {
+                    foundAddress.complete(addr)
+                }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                foundAddress.complete(null)
+            }
+        }
+
+        val filters = listOf(
+            ScanFilter.Builder()
+                .setServiceUuid(ParcelUuid(SERVICE_UUID))
+                .build()
+        )
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+
+        val scanTimeout = (timeoutMs * 6L / 10L).coerceAtLeast(1500L)
+        val address = try {
+            scanner.startScan(filters, settings, scanCallback)
+            withTimeoutOrNull(scanTimeout) { foundAddress.await() }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { scanner.stopScan(scanCallback) }
+        }
+
+        if (address.isNullOrBlank()) return false
+
+        disconnect()
+        val authDeferred = CompletableDeferred<Boolean>()
+        synchronized(lock) {
+            pendingAuthDeferred = authDeferred
+        }
+
+        connectInternal(
+            deviceAddress = address,
+            serialNumber = serial,
+            onStatusJson = { /* sudah diproses di handleIncomingBytes -> _events */ },
+            onConnectionChanged = { connected, authed ->
+                if (connected && authed) {
+                    authDeferred.complete(true)
+                } else if (!connected) {
+                    authDeferred.complete(false)
+                }
+            }
+        )
+
+        val authTimeout = (timeoutMs - scanTimeout).coerceAtLeast(2200L)
+        val ok = withTimeoutOrNull(authTimeout) { authDeferred.await() } == true
+        if (!ok) {
+            disconnect()
+        }
+        return ok
     }
 
     @SuppressLint("MissingPermission")
@@ -61,7 +191,19 @@ class MotorBleClient(private val context: Context) {
         onStatusJson: (String) -> Unit,
         onConnectionChanged: (connected: Boolean, authed: Boolean) -> Unit
     ) {
+        if (!hasBlePermissions()) return
         disconnect()
+        connectInternal(deviceAddress, serialNumber, onStatusJson, onConnectionChanged)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connectInternal(
+        deviceAddress: String,
+        serialNumber: String,
+        onStatusJson: (String) -> Unit,
+        onConnectionChanged: (connected: Boolean, authed: Boolean) -> Unit
+    ) {
+        if (!hasBlePermissions()) return
         activeSerial = serialNumber.trim()
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
         val device = runCatching { manager.adapter?.getRemoteDevice(deviceAddress) }.getOrNull() ?: return
@@ -72,12 +214,19 @@ class MotorBleClient(private val context: Context) {
                     isConnected = true
                     isAuthenticated = false
                     onConnectionChanged(true, false)
-                    g.requestMtu(247)
+                    if (!g.requestMtu(512)) {
+                        g.discoverServices()
+                    }
                 } else {
+                    val wasConnected = isConnected || isAuthenticated
                     isConnected = false
                     isAuthenticated = false
                     cmdChar = null
+                    failPendingDeferreds()
                     onConnectionChanged(false, false)
+                    if (wasConnected) {
+                        _events.tryEmit(WsModuleEvent.Disconnected("Koneksi BLE 5.0 terputus"))
+                    }
                 }
             }
 
@@ -142,11 +291,91 @@ class MotorBleClient(private val context: Context) {
             }
             return
         }
-        if (type == "status") {
-            if (!isAuthenticated) {
-                isAuthenticated = true
-                onConnectionChanged(true, true)
+        if (type == "error") {
+            synchronized(lock) {
+                pendingAuthDeferred?.complete(false)
+                pendingAuthDeferred = null
             }
+            return
+        }
+        if (type == "status") {
+            val newlyAuthed = !isAuthenticated
+            if (newlyAuthed) {
+                isAuthenticated = true
+                synchronized(lock) {
+                    pendingAuthDeferred?.complete(true)
+                    pendingAuthDeferred = null
+                }
+                onConnectionChanged(true, true)
+                _events.tryEmit(WsModuleEvent.Connected(BLE_HOST_LABEL, 0))
+            }
+
+            val statusCode = parsed["code"]?.toString().orEmpty()
+            val parsedStatus = if (statusCode.isNotBlank()) {
+                MotorHttpClient.parseModuleResponse(statusCode)
+            } else {
+                MotorHttpClient.parseModuleResponse(text)
+            }
+            val engineOn = parsed["engineOn"] as? Boolean
+            val silentMode = parsed["silent"] as? Boolean
+            val vibrationSensor = parsed["vibrationSensor"] as? Boolean
+            val rssi = (parsed["rssi"] as? Number)?.toInt()
+            val rssiThreshold = (parsed["rssiThreshold"] as? Number)?.toInt()
+            val autoEvent = (parsed["autoEvent"] as? String)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "none" }
+            val autoEventSeq = (parsed["autoEventSeq"] as? Number)?.toLong()
+            val smartClicks = (parsed["smartClicks"] as? Number)?.toInt()
+            val smartProcessing = parsed["smartProcessing"] as? Boolean
+            val starterCrankMs = (parsed["starterCrankMs"] as? Number)?.toInt()
+            val fuelPumpDelayMs = (parsed["fuelPumpDelayMs"] as? Number)?.toInt()
+            val batteryVolts = (parsed["battV"] as? Number)?.toFloat()?.takeIf { it > 5.0f && it < 25.0f }
+            val batteryLow = parsed["battLow"] as? Boolean
+            val batteryOvercharge = parsed["battHigh"] as? Boolean
+
+            val cmdDeferredToComplete: Pair<CompletableDeferred<MotorCommandResult.Success>, Long>? =
+                synchronized(lock) {
+                    val d = pendingCmdDeferred
+                    if (d != null) {
+                        pendingCmdDeferred = null
+                        d to (SystemClock.elapsedRealtime() - pendingCmdStartedMs).coerceAtLeast(1L)
+                    } else {
+                        null
+                    }
+                }
+            cmdDeferredToComplete?.let { (deferred, latencyMs) ->
+                deferred.complete(
+                    MotorCommandResult.Success(
+                        statusCode = 200,
+                        body = statusCode.ifBlank { text },
+                        parsedStatus = parsedStatus,
+                        latencyMs = latencyMs,
+                        url = "ble://$BLE_HOST_LABEL"
+                    )
+                )
+            }
+
+            _events.tryEmit(
+                WsModuleEvent.StatusPush(
+                    ip = BLE_HOST_LABEL,
+                    wsPort = 0,
+                    parsedStatus = parsedStatus,
+                    rssi = rssi,
+                    silentMode = silentMode,
+                    rawPayload = text,
+                    rssiThreshold = rssiThreshold,
+                    autoEvent = autoEvent,
+                    autoEventSeq = autoEventSeq,
+                    engineOn = engineOn,
+                    smartClicks = smartClicks,
+                    smartProcessing = smartProcessing,
+                    starterCrankMs = starterCrankMs,
+                    fuelPumpDelayMs = fuelPumpDelayMs,
+                    vibrationSensorOn = vibrationSensor,
+                    batteryVolts = batteryVolts,
+                    batteryLow = batteryLow,
+                    batteryOvercharge = batteryOvercharge,
+                    bleConnected = true
+                )
+            )
             onStatusJson(text)
         }
     }
@@ -154,11 +383,46 @@ class MotorBleClient(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun sendCommand(command: String): Boolean {
         if (!isConnected || !isAuthenticated) return false
-        return writeRaw(command)
+        return writeRaw(decodeBleCommand(command))
+    }
+
+    /**
+     * Mengirim perintah kendali via BLE 5.0 GATT dan menunggu push status balasan dari ESP32-C3.
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun sendCommandAndAwaitStatus(
+        encodedCommand: String,
+        timeoutMs: Long = 2200L
+    ): MotorCommandResult? {
+        if (!isConnected || !isAuthenticated) return null
+        val decoded = decodeBleCommand(encodedCommand)
+        if (decoded.isBlank()) return null
+
+        val deferred = CompletableDeferred<MotorCommandResult.Success>()
+        synchronized(lock) {
+            pendingCmdDeferred?.cancel()
+            pendingCmdDeferred = deferred
+            pendingCmdStartedMs = SystemClock.elapsedRealtime()
+        }
+
+        if (!writeRaw(decoded)) {
+            synchronized(lock) {
+                if (pendingCmdDeferred === deferred) pendingCmdDeferred = null
+            }
+            return null
+        }
+
+        return withTimeoutOrNull(timeoutMs) { deferred.await() } ?: run {
+            synchronized(lock) {
+                if (pendingCmdDeferred === deferred) pendingCmdDeferred = null
+            }
+            null
+        }
     }
 
     @SuppressLint("MissingPermission")
     private fun writeRaw(payload: String): Boolean {
+        if (!hasBlePermissions()) return false
         val g = gatt ?: return false
         val c = cmdChar ?: return false
         val bytes = payload.toByteArray(Charsets.UTF_8)
@@ -173,11 +437,21 @@ class MotorBleClient(private val context: Context) {
         }
     }
 
+    private fun failPendingDeferreds() {
+        synchronized(lock) {
+            pendingAuthDeferred?.complete(false)
+            pendingAuthDeferred = null
+            pendingCmdDeferred?.cancel()
+            pendingCmdDeferred = null
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun disconnect() {
         isConnected = false
         isAuthenticated = false
         cmdChar = null
+        failPendingDeferreds()
         runCatching { gatt?.disconnect() }
         runCatching { gatt?.close() }
         gatt = null

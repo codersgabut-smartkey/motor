@@ -21,6 +21,7 @@
 #include <WebSocketsServer.h>
 #include <RCSwitch.h>
 #include <Update.h>
+#include <esp_task_wdt.h>
 
 // Urutan include modul internal (jangan diubah)
 #include "config.h"
@@ -113,9 +114,22 @@ void setup() {
   if (!keyOnAtBoot && !alarmTriggered) {
     forceBeepCount(1);
   }
+
+  // Aktifkan Hardware Task Watchdog (8 detik) agar modul otomatis pulih dari gangguan EMI/hang
+  esp_task_wdt_config_t twdtCfg = {};
+  twdtCfg.timeout_ms = 8000;
+  twdtCfg.idle_core_mask = 0;
+  twdtCfg.trigger_panic = true;
+  if (esp_task_wdt_reconfigure(&twdtCfg) != ESP_OK) {
+    esp_task_wdt_init(&twdtCfg);
+  }
+  if (esp_task_wdt_status(NULL) != ESP_OK) {
+    esp_task_wdt_add(NULL);
+  }
 }
 
 void loop() {
+  esp_task_wdt_reset();
   unsigned long now = millis();
 
   if (otaRebootPending) {
@@ -149,27 +163,95 @@ void loop() {
   updateRf433Receiver(now);
   updateBleService(now);
 
-  // Perbarui pembacaan voltase aki setiap 2 detik
+  // Perbarui pembacaan voltase aki setiap 2 detik + deteksi mesin hidup, kiprok overcharge (>14.8V) & aki lemah (<11.6V)
   static unsigned long lastBattReadMs = 0;
   if (elapsedSince(now, lastBattReadMs) >= 2000UL) {
     lastBattReadMs = now;
     cachedBatteryVolts = readBatteryVoltageV();
+
+    if (!kontakOn) {
+      engineRunningDetectedByVolt = false;
+      batteryOverchargeSinceMs = 0;
+      if (batteryOverchargeActive) {
+        batteryOverchargeActive = false;
+        broadcastWsStatus();
+      }
+    } else {
+      if (!starterOn && dsPhase == DS_IDLE && cachedBatteryVolts >= BATTERY_ENGINE_RUNNING_V) {
+        if (!engineRunningDetectedByVolt) {
+          engineRunningDetectedByVolt = true;
+          engineStartedInCycle = true;
+          broadcastWsStatus();
+        }
+      }
+      if (cachedBatteryVolts >= BATTERY_OVERCHARGE_V) {
+        if (batteryOverchargeSinceMs == 0) {
+          batteryOverchargeSinceMs = now;
+        } else if (!batteryOverchargeActive && elapsedSince(now, batteryOverchargeSinceMs) >= BATTERY_OVERCHARGE_HOLD_MS) {
+          batteryOverchargeActive = true;
+          Serial.print(F("[AKI] PERINGATAN KIPROK OVERCHARGE ("));
+          Serial.print(cachedBatteryVolts, 2);
+          Serial.println(F("V) -> tegangan pengisian terlalu tinggi!"));
+          broadcastWsStatus();
+        }
+      } else if (cachedBatteryVolts <= (BATTERY_OVERCHARGE_V - 0.40f)) {
+        batteryOverchargeSinceMs = 0;
+        if (batteryOverchargeActive) {
+          batteryOverchargeActive = false;
+          broadcastWsStatus();
+        }
+      }
+    }
+
+    if (!kontakOn && !starterOn && dsPhase == DS_IDLE && cachedBatteryVolts > 5.0f) {
+      if (cachedBatteryVolts < BATTERY_LOW_WARN_V) {
+        if (batteryLowSinceMs == 0) {
+          batteryLowSinceMs = now;
+        } else if (!batteryLowActive && elapsedSince(now, batteryLowSinceMs) >= BATTERY_LOW_HOLD_MS) {
+          batteryLowActive = true;
+          Serial.print(F("[AKI] Tegangan aki rendah ("));
+          Serial.print(cachedBatteryVolts, 2);
+          Serial.println(F("V) -> aktifkan peringatan & hemat daya Wi-Fi (BLE tetap aktif)."));
+          broadcastWsStatus();
+          if (WiFi.status() != WL_CONNECTED && !inSetupApMode) {
+            WiFi.disconnect(true, false);
+            WiFi.mode(WIFI_OFF);
+          }
+        }
+      } else if (cachedBatteryVolts >= (BATTERY_LOW_WARN_V + 0.30f)) {
+        batteryLowSinceMs = 0;
+        if (batteryLowActive) {
+          batteryLowActive = false;
+          if (!sleepModeActive && !setupApIdleClosed && cfg.wifiProvisioned && WiFi.getMode() == WIFI_OFF) {
+            startWifiServices();
+          }
+          broadcastWsStatus();
+        }
+      }
+    } else {
+      batteryLowSinceMs = 0;
+      if (kontakOn && !sleepModeActive && !setupApIdleClosed && cfg.wifiProvisioned && WiFi.getMode() == WIFI_OFF) {
+        startWifiServices();
+      }
+    }
   }
 
   if (!sleepModeActive) {
     updateWifiStation(millis());
-    server.handleClient();
-    if (udpDiscoveryRunning) {
-      handleUdpDiscovery();
-    }
-    if (wsServerRunning) {
-      webSocket.loop();
-      updatePeriodicWsTelemetry(millis());
+    if (WiFi.getMode() != WIFI_OFF) {
+      server.handleClient();
+      if (udpDiscoveryRunning) {
+        handleUdpDiscovery();
+      }
+      if (wsServerRunning) {
+        webSocket.loop();
+        updatePeriodicWsTelemetry(millis());
+      }
+      if (!inSetupApMode) {
+        updateAutoStartRssi(millis());
+      }
     }
     processSerialCommand();
-    if (!inSetupApMode) {
-      updateAutoStartRssi(millis());
-    }
   } else {
     delay(2);
   }

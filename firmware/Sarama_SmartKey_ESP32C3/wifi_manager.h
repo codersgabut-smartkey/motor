@@ -235,6 +235,11 @@ void updateWifiStation(unsigned long now) {
     return;
   }
 
+  // Proteksi aki lemah saat parkir: jangan bangunkan radio Wi-Fi yang sedang dimatikan (BLE 5.0 tetap aktif)
+  if (batteryLowActive && !kontakOn && WiFi.getMode() == WIFI_OFF) {
+    return;
+  }
+
   bool connected = (WiFi.status() == WL_CONNECTED);
 
   if (connected) {

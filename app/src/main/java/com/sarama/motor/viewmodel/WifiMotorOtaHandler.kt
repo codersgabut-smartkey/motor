@@ -24,6 +24,18 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
         }
         return
     }
+    if (current.isBleActive && !current.isWebSocketConnected && !current.localNetwork.hasLocalLan) {
+        transientState.update {
+            it.copy(
+                otaState = OtaUpdateUiState(
+                    selectedFileName = fileName,
+                    statusMessage = "Update OTA membutuhkan koneksi Wi-Fi / Hotspot HP (tidak bisa lewat BLE saja). Aktifkan Hotspot HP terlebih dahulu.",
+                    isError = true
+                )
+            )
+        }
+        return
+    }
     if (current.lockModeAman) {
         transientState.update {
             it.copy(
@@ -61,7 +73,26 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
             }
             return
         }
-        is com.sarama.motor.network.OtaFirmwareValidationResult.Valid -> Unit
+        is com.sarama.motor.network.OtaFirmwareValidationResult.Valid -> {
+            val handshake = uiState.value.espHandshakeConfig
+            val connectedIsEsp32 = current.isBleActive ||
+                current.moduleBatteryVolts != null ||
+                handshake?.capabilities?.ble == true ||
+                handshake?.board?.contains("esp32", ignoreCase = true) == true
+            val connectedChip = if (connectedIsEsp32) "ESP32-C3" else "ESP8266"
+            if (validation.targetChip != null && validation.targetChip != connectedChip) {
+                transientState.update {
+                    it.copy(
+                        otaState = OtaUpdateUiState(
+                            selectedFileName = fileName,
+                            statusMessage = "File firmware ini untuk ${validation.targetChip}, sedangkan modul yang terhubung adalah $connectedChip. Pilih file firmware yang sesuai.",
+                            isError = true
+                        )
+                    )
+                }
+                return
+            }
+        }
     }
 
     transientState.update {

@@ -7,23 +7,27 @@
 
 #include <NimBLEDevice.h>
 
-static NimBLEServer*         bikoraBleServer      = nullptr;
-static NimBLECharacteristic* bikoraBleStatusChar  = nullptr;
-static String                blePendingCmdQueue   = "";
-static bool                  blePendingChallenge  = false;
-static portMUX_TYPE          bleMux               = portMUX_INITIALIZER_UNLOCKED;
+static NimBLEServer*         bikoraBleServer            = nullptr;
+static NimBLECharacteristic* bikoraBleStatusChar        = nullptr;
+static char                  blePendingCmdBuf[168]      = {0};
+static bool                  blePendingChallenge        = false;
+static bool                  bleDisconnectAutoLockArmed = false;
+static unsigned long         bleDisconnectedAtMs        = 0;
+static portMUX_TYPE          bleMux                     = portMUX_INITIALIZER_UNLOCKED;
 
 void notifyBleStatus();
 
 class BikoraBleServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo) override {
     (void)pServer;
-    (void)connInfo;
     portENTER_CRITICAL(&bleMux);
     bleClientConnected = true;
     bleClientAuthed = !REQUIRE_SERIAL_LOCK;
+    bleConnHandle = connInfo.getConnHandle();
     bleClientNonce[0] = '\0';
     blePendingChallenge = true;
+    bleDisconnectAutoLockArmed = false;
+    bleDisconnectedAtMs = 0;
     portEXIT_CRITICAL(&bleMux);
     bleLastConnectedMs = millis();
   }
@@ -33,10 +37,17 @@ class BikoraBleServerCallbacks : public NimBLEServerCallbacks {
     (void)connInfo;
     (void)reason;
     portENTER_CRITICAL(&bleMux);
+    bool wasAuthed = bleClientAuthed;
     bleClientConnected = false;
     bleClientAuthed = false;
+    bleConnHandle = 0xFFFF;
+    bleLastRssi = -127;
     bleClientNonce[0] = '\0';
     blePendingChallenge = false;
+    if (wasAuthed) {
+      bleDisconnectAutoLockArmed = true;
+      bleDisconnectedAtMs = millis();
+    }
     portEXIT_CRITICAL(&bleMux);
     NimBLEDevice::startAdvertising();
   }
@@ -46,9 +57,10 @@ class BikoraBleCmdCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* pCharacteristic, NimBLEConnInfo& connInfo) override {
     (void)connInfo;
     std::string val = pCharacteristic->getValue();
-    if (val.empty() || val.size() > 160) return;
+    if (val.empty() || val.size() >= sizeof(blePendingCmdBuf)) return;
     portENTER_CRITICAL(&bleMux);
-    blePendingCmdQueue = String(val.c_str());
+    memcpy(blePendingCmdBuf, val.data(), val.size());
+    blePendingCmdBuf[val.size()] = '\0';
     portEXIT_CRITICAL(&bleMux);
   }
 };
@@ -76,10 +88,33 @@ void sendBleChallenge() {
 
 void notifyBleStatus() {
   if (!bleClientConnected || !bleClientAuthed) return;
-  static char bleStatusBuf[520];
-  size_t len = formatWsStatusJson(bleStatusBuf, sizeof(bleStatusBuf), nullptr);
-  if (len > 0) {
-    sendBleRawText(bleStatusBuf, len);
+  char codeBuf[6];
+  if (alarmTriggered) {
+    codeBuf[0] = '2';
+    codeBuf[1] = '\0';
+  } else {
+    formatStatusCode5Bit(codeBuf);
+  }
+  static char bleStatusBuf[244];
+  int len = snprintf_P(
+    bleStatusBuf,
+    sizeof(bleStatusBuf),
+    PSTR("{\"type\":\"status\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"battV\":%.2f,\"battLow\":%s,\"battHigh\":%s,\"ble\":true}"),
+    codeBuf,
+    alarmTriggered ? "true" : "false",
+    kontakOn ? "true" : "false",
+    (kontakOn && (engineStartedInCycle || engineRunningDetectedByVolt)) ? "true" : "false",
+    cfg.modeAman ? "true" : "false",
+    cfg.remoteFisikOn ? "true" : "false",
+    cfg.autoStartOn ? "true" : "false",
+    cfg.silentMode ? "true" : "false",
+    cfg.vibrationSensorOn ? "true" : "false",
+    cachedBatteryVolts,
+    batteryLowActive ? "true" : "false",
+    batteryOverchargeActive ? "true" : "false"
+  );
+  if (len > 0 && len < (int)sizeof(bleStatusBuf)) {
+    sendBleRawText(bleStatusBuf, (size_t)len);
   }
 }
 
@@ -88,7 +123,7 @@ void startBleService() {
   snprintf(bleName, sizeof(bleName), "%s%04X", BLE_NAME_PREFIX, (unsigned int)(getDeviceChipId32() & 0xFFFFU));
   NimBLEDevice::init(bleName);
   NimBLEDevice::setPower(9); // +9 dBm (NimBLE v2.x dBm) untuk jangkauan kuat menembus bodi motor
-  NimBLEDevice::setMTU(247);
+  NimBLEDevice::setMTU(512);
 
   bikoraBleServer = NimBLEDevice::createServer();
   bikoraBleServer->setCallbacks(new BikoraBleServerCallbacks());
@@ -174,22 +209,86 @@ void processBleCommand(String cmd, unsigned long now) {
 
 void updateBleService(unsigned long now) {
   bool needChallenge = false;
-  String incoming = "";
+  char incomingBuf[168] = {0};
   portENTER_CRITICAL(&bleMux);
   if (blePendingChallenge) {
     needChallenge = true;
     blePendingChallenge = false;
   }
-  if (blePendingCmdQueue.length() > 0) {
-    incoming = blePendingCmdQueue;
-    blePendingCmdQueue = "";
+  if (blePendingCmdBuf[0] != '\0') {
+    strncpy(incomingBuf, blePendingCmdBuf, sizeof(incomingBuf) - 1);
+    incomingBuf[sizeof(incomingBuf) - 1] = '\0';
+    blePendingCmdBuf[0] = '\0';
   }
   portEXIT_CRITICAL(&bleMux);
 
   if (needChallenge) {
     sendBleChallenge();
   }
-  if (incoming.length() > 0) {
-    processBleCommand(incoming, now);
+  if (incomingBuf[0] != '\0') {
+    processBleCommand(String(incomingBuf), now);
+  }
+
+  // Auto-Lock bila BLE terputus total >= 5 detik saat parkir (jalan cepat/tembok tebal/BT mati)
+  bool discArmed = false;
+  unsigned long discAt = 0;
+  portENTER_CRITICAL(&bleMux);
+  discArmed = bleDisconnectAutoLockArmed;
+  discAt = bleDisconnectedAtMs;
+  portEXIT_CRITICAL(&bleMux);
+  if (discArmed) {
+    if (bleClientConnected || !cfg.autoStartOn || cfg.modeAman || kontakOn || WiFi.status() == WL_CONNECTED) {
+      portENTER_CRITICAL(&bleMux);
+      bleDisconnectAutoLockArmed = false;
+      portEXIT_CRITICAL(&bleMux);
+    } else if (elapsedSince(now, discAt) >= 5000UL) {
+      portENTER_CRITICAL(&bleMux);
+      bleDisconnectAutoLockArmed = false;
+      portEXIT_CRITICAL(&bleMux);
+      applyModeAman(true);
+      autoStartLockedAway = true;
+      Serial.println(F("[BLE PROX] BLE terputus 5 dtk saat parkir -> Auto-Lock Mode Aman!"));
+    }
+  }
+
+  // BLE 5.0 Proximity Keyless (Dekat = Unlock, Jauh = Lock saat Auto-Start aktif & mesin mati)
+  static unsigned long lastBleRssiCheckMs = 0;
+  static uint8_t bleNearTicks = 0;
+  static uint8_t bleAwayTicks = 0;
+  if (!bleClientConnected || !bleClientAuthed || bleConnHandle == 0xFFFF || !cfg.autoStartOn || kontakOn) {
+    bleNearTicks = 0;
+    bleAwayTicks = 0;
+    return;
+  }
+  if (elapsedSince(now, lastBleRssiCheckMs) >= 1000UL) {
+    lastBleRssiCheckMs = now;
+    int8_t rssi = -127;
+    if (ble_gap_conn_rssi(bleConnHandle, &rssi) == 0 && rssi < 0 && rssi > -120) {
+      bleLastRssi = rssi;
+      if (cfg.modeAman && autoStartLockedAway && rssi >= BLE_PROXIMITY_UNLOCK_RSSI) {
+        bleAwayTicks = 0;
+        if (++bleNearTicks >= 2) {
+          bleNearTicks = 0;
+          autoStartLockedAway = false;
+          actionModeNormal();
+          Serial.print(F("[BLE PROX] HP dekat (RSSI="));
+          Serial.print((int)rssi);
+          Serial.println(F(" dBm) -> Auto-Unlock Mode Normal!"));
+        }
+      } else if (!cfg.modeAman && rssi <= BLE_PROXIMITY_LOCK_RSSI) {
+        bleNearTicks = 0;
+        if (++bleAwayTicks >= 3) {
+          bleAwayTicks = 0;
+          applyModeAman(true);
+          autoStartLockedAway = true;
+          Serial.print(F("[BLE PROX] HP menjauh (RSSI="));
+          Serial.print((int)rssi);
+          Serial.println(F(" dBm) -> Auto-Lock Mode Aman!"));
+        }
+      } else {
+        bleNearTicks = 0;
+        bleAwayTicks = 0;
+      }
+    }
   }
 }

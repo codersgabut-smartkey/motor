@@ -137,7 +137,17 @@ bool bleClientConnected         = false;
 bool bleClientAuthed            = false;
 char bleClientNonce[33]         = {0};
 unsigned long bleLastConnectedMs = 0;
+uint16_t bleConnHandle          = 0xFFFF;
+int8_t bleLastRssi              = -127;
 float cachedBatteryVolts        = 0.0f;
+bool batteryLowActive           = false;
+unsigned long batteryLowSinceMs = 0;
+bool batteryOverchargeActive    = false;
+unsigned long batteryOverchargeSinceMs = 0;
+bool engineRunningDetectedByVolt = false;
+uint8_t starterCrankBurstCount  = 0;
+unsigned long starterBurstWindowStartMs = 0;
+unsigned long starterCooldownUntilMs    = 0;
 
 unsigned long lastWifiAttemptMs       = 0;
 unsigned long disconnectStartedMs     = 0;
