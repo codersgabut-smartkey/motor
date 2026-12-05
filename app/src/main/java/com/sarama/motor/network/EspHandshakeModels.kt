@@ -128,7 +128,9 @@ data class EspModuleCapabilities(
     val autoStart: Boolean = true,
     val sleep: Boolean = true,
     val silence: Boolean = true,
-    val physicalRemote: Boolean = true
+    val physicalRemote: Boolean = true,
+    val ble: Boolean = false,
+    val batteryAdc: Boolean = false
 )
 
 @Immutable
@@ -177,6 +179,12 @@ data class EspHandshakeConfig(
 
     val supportsSeat: Boolean
         get() = capabilities.seat || hasCommandToken("jok", "bukajok", "seat", "bagasi")
+
+    val supportsBle: Boolean
+        get() = capabilities.ble
+
+    val supportsBatteryAdc: Boolean
+        get() = capabilities.batteryAdc
 }
 
 /**

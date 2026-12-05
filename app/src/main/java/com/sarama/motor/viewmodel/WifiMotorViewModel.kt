@@ -224,6 +224,8 @@ class WifiMotorViewModel(
             lockoutUntilElapsedMs = local.lockoutUntilElapsedMs,
             gloveModeActive = local.gloveModeActive,
             espHandshakeConfig = mergedHandshake,
+            moduleBatteryVolts = if (local.isModuleConnected) local.moduleBatteryVolts else null,
+            isBleActive = local.isModuleConnected && local.isBleActive,
             isSyncingHandshake = local.isSyncingHandshake,
             handshakeStatusNote = local.handshakeStatusNote,
             pendingVoiceAppActions = local.pendingVoiceAppActions,

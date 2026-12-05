@@ -1,0 +1,139 @@
+#pragma once
+
+// ============================================================================
+// [KONFIGURASI PRODUKSI MASAL] - BIKORA SMARTKEY V4.0 (ESP32-C3 SuperMini)
+// ============================================================================
+// Kosongkan STA_SSID / STA_PASS agar unit baru otomatis masuk Mode Setup AP
+// (`SmartKey_Setup_XXXX` di 192.168.4.1) & BLE 5.0 (`Bikora_XXXX`).
+const char*    STA_SSID          = "";          // Bawaan kosong -> Setup AP / BLE pertama kali
+const char*    STA_PASS          = "";          // Password Hotspot (0 atau 8..63 karakter)
+
+// Kosongkan SERIAL_PREFIX agar modul otomatis membuat Serial Number unik per chip
+const char*    SERIAL_PREFIX     = "";
+
+// Kode Remote Fisik RF 433MHz (EV1527 / PT2262) — bawaan pabrik = 0
+const uint32_t RF_CODE_AMAN      = 0;           // Tombol 1: LOCK / Mode Aman
+const uint32_t RF_CODE_NORMAL    = 0;           // Tombol 2: UNLOCK / Mode Normal
+const uint32_t RF_CODE_BEEP      = 0;           // Tombol 3: Finder Motor (3x3 Beep)
+const uint32_t RF_CODE_STARTSTOP = 0;           // Tombol 4: Start / Stop Mesin (tahan 2-3 dtk)
+// ============================================================================
+
+// --- Identitas Perangkat, Keamanan, BLE 5.0, Mode Setup AP & Port ---
+#define REQUIRE_SERIAL_LOCK      true
+#define FIRMWARE_VERSION         "4.0.0-esp32c3-ble"
+#define BIKORA_OTA_MAGIC_MARKER  "BIKORA_SMARTKEY_ESP32C3_V3"
+const char*    DEVICE_NAME       = "Sarama_SmartKey_C3";
+const char*    DEVICE_HOSTNAME   = "SaramaSmartKeyC3";
+const char*    SETUP_AP_PREFIX   = "SmartKey_Setup_";
+const char*    BLE_NAME_PREFIX   = "Bikora_";
+
+// BLE 5.0 Nordic-style UART GATT UUIDs (untuk aplikasi Bikora Android)
+#define BIKORA_BLE_SERVICE_UUID     "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+#define BIKORA_BLE_CMD_CHAR_UUID    "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+#define BIKORA_BLE_STATUS_CHAR_UUID "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+
+// Saklar Produksi Massal Setup AP (false = praktis/uji coba, true = terkunci Serial unik)
+#define        COMMERCIAL_LOCKED_SETUP_AP false
+#define        SETUP_AP_USE_SERIAL_PASS   COMMERCIAL_LOCKED_SETUP_AP
+const char*    SETUP_AP_PASS     = "srmkey1234";
+const unsigned long SETUP_AP_IDLE_TIMEOUT_MS = 600000UL;
+const uint16_t HTTP_PORT          = 80;
+const uint16_t WS_PORT            = 81;
+const uint16_t UDP_DISCOVERY_PORT = 4210;
+const char*    UDP_DISCOVERY_MAGIC = "BIKORA_DISCOVER_V1";
+
+// --- Pemetaan Pin Permanen PCB Bikora V4.0-ESP32C3-X1 (Box Hitam X1, 0805) ---
+// Seluruh 5 pin relay berada di GPIO non-strapping (100% bebas glitch boot, Active-HIGH langsung ke ULN2003ADR!)
+#define PIN_RELAY_KONTAK         5    // GPIO5  -> ULN2003 IN2/OUT2 -> K1 KONTAK (Active-HIGH)
+#define PIN_RELAY_STARTER        6    // GPIO6  -> ULN2003 IN1+IN6  -> K2 STARTER + K3 REM paralel (Active-HIGH)
+#define PIN_RELAY_STANDAR        7    // GPIO7  -> ULN2003 IN5/OUT5 -> K4 STANDAR (Active-HIGH)
+#define PIN_RELAY_REM            255  // NC (koil Relay REM paralel dgn STARTER di GPIO6)
+#define PIN_RELAY_JOK            20   // GPIO20 -> ULN2003 IN4/OUT4 -> K5 JOK (Active-HIGH, bebas boot-glitch!)
+#define PIN_RELAY_BEEP           21   // GPIO21 -> ULN2003 IN3/OUT3 -> K6 BEEP (Active-HIGH langsung, tanpa OK-BEEP!)
+#define PIN_BEEP_ACTIVE_LOW      false
+
+#define PIN_RF_RECEIVER          10   // GPIO10 <- JP1 RF 433MHz DATA (SRX882/RXB6 via pembagi 2k2/3k3)
+#define PIN_KONTAK_FISIK         3    // GPIO3  <- OK-IN PC817SC + pull-down 10k (OFF=LOW, ON=HIGH)
+#define ENABLE_KONTAK_FISIK_D2   true
+#define KONTAK_FISIK_ACTIVE_LOW  false
+#define PIN_VIBRATION_SENSOR     4    // GPIO4  <- U6 TLV7031DBVR (SW-420 on-board: diam=LOW, getar=HIGH)
+#define ENABLE_VIBRATION_SENSOR_D0  true
+#define VIBRATION_SENSOR_ACTIVE_LOW false
+
+#define PIN_STARTER_FISIK        0    // GPIO0 (ADC1_CH0, 12-bit 0..4095) <- D5 M7 + pull-up 10k ke 3V3 + 100nF
+#define PIN_BATTERY_ADC          1    // GPIO1 (ADC1_CH1, 12-bit) <- Pembagi tegangan aki 100k / 15k + 100nF
+const float BATTERY_DIVIDER_RATIO = (100.0f + 15.0f) / 15.0f; // 7.6667x (15V aki -> 1.96V ADC)
+const float BATTERY_DIODE_DROP_V  = 0.30f;                    // Kompensasi jatuh tegangan Schottky D2 SS34
+
+// --- Parameter Timing & Keamanan Yamaha NMAX 155 / Universal (ms) ---
+const unsigned long WIFI_RECONNECT_MS          = 15000UL;
+const unsigned long WIFI_RECONNECT_MED_MS      = 30000UL;
+const unsigned long WIFI_RECONNECT_SLOW_MS     = 60000UL;
+const unsigned long WIFI_BACKOFF_MED_AFTER_MS  = 300000UL;
+const unsigned long WIFI_BACKOFF_SLOW_AFTER_MS = 1200000UL;
+const unsigned long HOTSPOT_LOSS_WARN_START_MS = 6000UL;
+const unsigned long HOTSPOT_LOSS_WARN_BLINK_MS = 140UL;
+const unsigned long HOTSPOT_LOSS_TIMEOUT_MS    = 10000UL;
+const unsigned long IDLE_SLEEP_TIMEOUT_MS      = 43200000UL;
+const unsigned long MAX_STARTER_MS             = 8000UL;
+const unsigned long BYPASS_PRE_STARTER_MS      = 180UL;
+const unsigned long FUEL_PUMP_DELAY_MS         = 2500UL;
+const unsigned long FUEL_PUMP_MIN_MS           = 0UL;
+const unsigned long FUEL_PUMP_MAX_MS           = 4000UL;
+const unsigned long AUTO_CRANK_MS              = 1000UL;
+const unsigned long STARTER_CRANK_MIN_MS       = 400UL;
+const unsigned long STARTER_CRANK_MAX_MS       = 2500UL;
+const unsigned long JOK_PULSE_MS               = 1000UL;
+const unsigned long MODE_AMAN_ALARM_MS         = 10000UL;
+const unsigned long ALARM_ON_MS                = 180UL;
+const unsigned long ALARM_OFF_MS               = 140UL;
+const unsigned long PHYSICAL_KEY_DEBOUNCE_MS   = 60UL;
+const unsigned long VIBRATION_ARM_DELAY_MS     = 2500UL;
+const unsigned long VIBRATION_POST_QUIET_MS    = 1200UL;
+const unsigned long VIBRATION_IDLE_SETTLE_MS   = 350UL;
+const unsigned long VIBRATION_MIN_PULSE_MS     = 15UL;
+const unsigned long VIBRATION_SUSTAINED_MS     = 120UL;
+const unsigned long VIBRATION_PULSE_WINDOW_MS  = 900UL;
+const uint8_t       VIBRATION_REQUIRED_PULSES  = 2;
+const unsigned long VIBRATION_ALARM_COOLDOWN_MS = 3000UL;
+const unsigned long PHYSICAL_STARTER_POLL_MS   = 35UL;
+const int           STARTER_A0_PRESS_MAX       = 1400;        // ADC 12-bit (0..4095): ditekan <1400
+const int           STARTER_A0_RELEASE_MIN     = 2600;        // ADC 12-bit (0..4095): dilepas >=2600
+const unsigned long STARTER_CLICK_GAP_MS         = 550UL;
+const unsigned long STARTER_INJECTION_DELAY_MS   = 800UL;
+const unsigned long STARTER_CRANK_HOLD_MS        = 280UL;
+const unsigned long STARTER_RESTART_HOLD_MS      = 950UL;
+const unsigned long SMARTKEY_IDLE_KONTAK_MS      = 60000UL;
+const int8_t        SMARTKEY_STARTER_MIN_RSSI_DBM = -78;
+const unsigned long RF_DEBOUNCE_MS             = 900UL;
+const unsigned long RF_LOCK_SLEEP_HOLD_MS      = 2400UL;
+const unsigned long RF_UNLOCK_WAKE_HOLD_MS     = 2400UL;
+const unsigned long RF_STARTSTOP_HOLD_MS       = 2400UL;
+const unsigned long RF_HOLD_PACKET_GAP_MS      = 900UL;
+const unsigned long RF_BTN4_PRESS_GAP_MS       = 320UL;
+const unsigned long RF_BTN4_SEQ_TIMEOUT_MS     = 2200UL;
+const unsigned long RF_LEARN_TIMEOUT_MS        = 15000UL;
+const uint8_t       RF_TOLERANCE_NORMAL        = 78;
+const uint8_t       RF_TOLERANCE_LEARN         = 70;
+const unsigned long BEEP_ON_MS                 = 115UL;
+const unsigned long BEEP_LONG_ON_MS            = 450UL;
+const unsigned long BEEP_GAP_MS                = 120UL;
+const unsigned long FINDER_BURST_GAP_MS        = 3000UL;
+const uint8_t       FINDER_TOTAL_BURSTS        = 3;
+
+// --- Parameter Sistem Internal ---
+const uint8_t       EEPROM_MAGIC_V1                  = 0xC4;
+const uint8_t       EEPROM_MAGIC_V2                  = 0xC5;
+const uint8_t       EEPROM_MAGIC_V3                  = 0xC6;
+const uint8_t       EEPROM_MAGIC_V4                  = 0xC7;
+const uint8_t       EEPROM_MAGIC                     = 0xC8;
+const unsigned long EEPROM_DEBOUNCE_MS               = 4500UL;
+const unsigned long WS_TELEMETRY_PUSH_MS             = 3500UL;
+const unsigned long WS_TELEMETRY_MIN_GAP_MS          = 1500UL;
+const unsigned long WS_AUTH_TIMEOUT_MS               = 4000UL;
+const uint8_t       AUTH_MAX_FAILS                   = 6;
+const unsigned long AUTH_LOCKOUT_MS                  = 20000UL;
+const int8_t        AUTO_START_RSSI_MIN              = -77;
+const int8_t        AUTO_START_RSSI_MAX              = -47;
+const int8_t        AUTO_START_HYSTERESIS_DBM        = 7;
+const unsigned long AUTO_START_CHECK_MS              = 750UL;

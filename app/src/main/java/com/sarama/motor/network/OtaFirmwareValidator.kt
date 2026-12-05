@@ -19,11 +19,13 @@ sealed interface OtaFirmwareValidationResult {
  */
 object OtaFirmwareValidator {
     const val MIN_FIRMWARE_BYTES = 65_536
-    const val MAX_FIRMWARE_BYTES = 1_048_576
-    private const val ESP8266_MAGIC_BYTE: Byte = 0xE9.toByte()
+    const val MAX_FIRMWARE_BYTES = 2_097_152
+    private const val ESP_IMAGE_MAGIC_BYTE: Byte = 0xE9.toByte()
 
-    private val OFFICIAL_MARKER_BYTES = "BIKORA_SMARTKEY_ESP8266_V2".toByteArray(Charsets.US_ASCII)
-    private val OFFICIAL_STAMP_PREFIX_BYTES = "BIKORA_SMARTKEY_ESP8266_V2|".toByteArray(Charsets.US_ASCII)
+    private val OFFICIAL_ESP8266_MARKER_BYTES = "BIKORA_SMARTKEY_ESP8266_V2".toByteArray(Charsets.US_ASCII)
+    private val OFFICIAL_ESP8266_STAMP_PREFIX_BYTES = "BIKORA_SMARTKEY_ESP8266_V2|".toByteArray(Charsets.US_ASCII)
+    private val OFFICIAL_ESP32C3_MARKER_BYTES = "BIKORA_SMARTKEY_ESP32C3_V3".toByteArray(Charsets.US_ASCII)
+    private val OFFICIAL_ESP32C3_STAMP_PREFIX_BYTES = "BIKORA_SMARTKEY_ESP32C3_V3|".toByteArray(Charsets.US_ASCII)
     private val LEGACY_VERSION_SUFFIX_BYTES = "-sarama-ota".toByteArray(Charsets.US_ASCII)
     private val LEGACY_PROTOCOL_MARKER_BYTES = "wsChallengeAuth".toByteArray(Charsets.US_ASCII)
 
@@ -35,16 +37,18 @@ object OtaFirmwareValidator {
         }
         if (bytes.size > MAX_FIRMWARE_BYTES) {
             return OtaFirmwareValidationResult.Invalid(
-                "Ukuran file terlalu besar (maksimal 1 MB untuk perangkat motor)."
+                "Ukuran file terlalu besar (maksimal 2 MB untuk perangkat motor)."
             )
         }
-        if (bytes[0] != ESP8266_MAGIC_BYTE) {
+        if (bytes[0] != ESP_IMAGE_MAGIC_BYTE) {
             return OtaFirmwareValidationResult.Invalid(
                 "File ditolak: bukan biner perangkat Bikora SmartKey yang valid."
             )
         }
 
-        val hasOfficialMarker = indexOfBytes(bytes, OFFICIAL_MARKER_BYTES) >= 0
+        val hasEsp8266Marker = indexOfBytes(bytes, OFFICIAL_ESP8266_MARKER_BYTES) >= 0
+        val hasEsp32C3Marker = indexOfBytes(bytes, OFFICIAL_ESP32C3_MARKER_BYTES) >= 0
+        val hasOfficialMarker = hasEsp8266Marker || hasEsp32C3Marker
         val hasLegacyMarkers = indexOfBytes(bytes, LEGACY_VERSION_SUFFIX_BYTES) >= 0 &&
             indexOfBytes(bytes, LEGACY_PROTOCOL_MARKER_BYTES) >= 0
 
@@ -66,15 +70,17 @@ object OtaFirmwareValidator {
     }
 
     internal fun extractEmbeddedVersion(bytes: ByteArray): String? {
-        val stampIdx = indexOfBytes(bytes, OFFICIAL_STAMP_PREFIX_BYTES)
-        if (stampIdx >= 0) {
-            val start = stampIdx + OFFICIAL_STAMP_PREFIX_BYTES.size
-            val end = (start until minOf(bytes.size, start + 40))
-                .firstOrNull { bytes[it] == ';'.code.toByte() || bytes[it] == 0.toByte() }
-                ?: minOf(bytes.size, start + 32)
-            if (end > start) {
-                val ver = String(bytes, start, end - start, Charsets.US_ASCII).trim()
-                if (ver.isNotBlank()) return ver
+        for (prefix in listOf(OFFICIAL_ESP32C3_STAMP_PREFIX_BYTES, OFFICIAL_ESP8266_STAMP_PREFIX_BYTES)) {
+            val stampIdx = indexOfBytes(bytes, prefix)
+            if (stampIdx >= 0) {
+                val start = stampIdx + prefix.size
+                val end = (start until minOf(bytes.size, start + 40))
+                    .firstOrNull { bytes[it] == ';'.code.toByte() || bytes[it] == 0.toByte() }
+                    ?: minOf(bytes.size, start + 32)
+                if (end > start) {
+                    val ver = String(bytes, start, end - start, Charsets.US_ASCII).trim()
+                    if (ver.isNotBlank()) return ver
+                }
             }
         }
 

@@ -229,6 +229,8 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     walkAwayAlertMessage = null,
                     lastCommandLatencyMs = stableLatency,
                     moduleRssi = stableRssi,
+                    moduleBatteryVolts = event.batteryVolts,
+                    isBleActive = event.bleConnected == true,
                     rssiThresholdDbm = validThreshold ?: current.rssiThresholdDbm,
                     smartClickCount = incomingClicks ?: current.smartClickCount,
                     isSmartProcessing = if (incomingClicks != null) incomingProcessing else current.isSmartProcessing,

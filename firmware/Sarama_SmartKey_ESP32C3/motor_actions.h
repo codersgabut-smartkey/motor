@@ -1,0 +1,524 @@
+#pragma once
+
+// ============================================================================
+// AKSI MOTOR INTI (APLIKASI, KUNCI FISIK & REMOTE RF 433MHz)
+// ============================================================================
+
+inline bool isAppWifiControlAllowed() {
+  if (inSetupApMode) return false;
+  return !cfg.modeAman || (WiFi.status() == WL_CONNECTED) || bleClientAuthed || rfAuthorizedStart;
+}
+
+void actionKontakOnPhysicalFactory(bool withBeep = true) {
+  // Mode Normal via Kunci Kontak Fisik (D2): 100% standar pabrik Yamaha NMAX 155
+  // D6 Kontak ON; D7 Bypass Standar dibiarkan OFF agar switch standar samping asli tetap aktif (naik=nyala, turun=mati)
+  stopFinderSequenceCompletely();
+  bool wasAlarmActive = alarmTriggered;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  rfAuthorizedStart = false;
+  kontakOn = true;
+  kontakTurnedOnAtMs = millis();
+  setRelay(PIN_RELAY_KONTAK, true);
+  setRelay(PIN_RELAY_STANDAR, false);
+  if (withBeep) {
+    queueBeep(1);
+  }
+  broadcastWsStatus();
+}
+
+void actionKontakOn() {
+  if (!isAppWifiControlAllowed()) {
+    broadcastWsStatus();
+    return;
+  }
+  if (kontakOn) {
+    // Kontak sudah ON — perintah ke-2 diblokir/ditolak
+    broadcastWsStatus();
+    return;
+  }
+  stopFinderSequenceCompletely();
+  bool wasAlarmActive = alarmTriggered;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  if (cfg.modeAman) {
+    cfg.modeAman = false;
+    saveConfig();
+  }
+  rfAuthorizedStart = false;
+  autoStartLockedAway = false;
+  kontakOn = true;
+  kontakTurnedOnAtMs = millis();
+  setRelay(PIN_RELAY_KONTAK, true);
+  setRelay(PIN_RELAY_STANDAR, true); // Bypass standar samping aktif selama dikendalikan dari Aplikasi/RF
+  queueBeep(1);
+  broadcastWsStatus();
+}
+
+void actionKontakOff() {
+  stopFinderSequenceCompletely();
+  if (!kontakOn && dsPhase == DS_IDLE && !starterOn && !starterPreDelayActive) {
+    // Sudah OFF — perintah ke-2 diblokir/ditolak
+    broadcastWsStatus();
+    return;
+  }
+  dsPhase = DS_IDLE;
+  starterOn = false;
+  starterPreDelayActive = false;
+  starterOwnerWsClient = -1;
+  physicalKeyOwnsKontak = false;
+  physicalStarterOwnsCrank = false;
+  rfAuthorizedStart = false;
+  autoStartReady = false; // Cegah langsung menyala lagi saat motor baru dimatikan di dekat motor
+  nearCount = 0;
+  awayCount = 0;
+  setRelay(PIN_RELAY_STARTER, false);
+  setRelay(PIN_RELAY_REM, false);
+  setRelay(PIN_RELAY_STANDAR, false);
+  kontakOn = false;
+  kontakTurnedOnAtMs = 0;
+  starterClickCount = 0;
+  smartKeyStarterActive = false;
+  engineStartedInCycle = false;
+  setRelay(PIN_RELAY_KONTAK, false);
+  queueBeep(1);
+  broadcastWsStatus();
+}
+
+void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
+  if (!fromRf && !isAppWifiControlAllowed()) {
+    broadcastWsStatus();
+    return;
+  }
+  if (inSetupApMode) {
+    broadcastWsStatus();
+    return;
+  }
+  if (dsPhase != DS_IDLE || starterOn || starterPreDelayActive || (kontakOn && engineStartedInCycle)) {
+    // Proses starter/langsung hidup sudah berjalan atau mesin sudah hidup di siklus ini — perintah ke-2 diblokir
+    broadcastWsStatus();
+    return;
+  }
+  stopFinderSequenceCompletely();
+  bool wasAlarmActive = alarmTriggered;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  if (cfg.modeAman) {
+    cfg.modeAman = false;
+    saveConfig();
+  }
+  rfAuthorizedStart = fromRf;
+  autoStartLockedAway = false;
+  starterOn = false;
+  starterPreDelayActive = false;
+  starterOwnerWsClient = -1;
+  setRelay(PIN_RELAY_STARTER, false);
+  setRelay(PIN_RELAY_REM, false);
+  kontakOn = true;
+  kontakTurnedOnAtMs = millis();
+  engineStartedInCycle = true;
+  setRelay(PIN_RELAY_KONTAK, true);
+  setRelay(PIN_RELAY_STANDAR, true); // Aktif sejak awal agar pompa bensin NMAX tetap bekerja saat standar samping turun
+  dsPhase = DS_WAIT_PUMP;
+  dsTimerMs = millis();
+  if (!skipDefaultBeep) {
+    queueBeep(1);
+  }
+  broadcastWsStatus();
+}
+
+void actionLangsungHidupFromRf() {
+  stopFinderSequenceCompletely();
+  actionLangsungHidup(false, true);
+}
+
+void applyModeAman(bool withBeep) {
+  stopFinderSequenceCompletely();
+  autoStartReady = false;
+  rfAuthorizedStart = false;
+  starterOwnerWsClient = -1;
+  if (cfg.modeAman && !kontakOn && dsPhase == DS_IDLE && !starterOn && !starterPreDelayActive && !alarmTriggered) {
+    // Mode Aman sudah aktif dan motor sudah mati — perintah ke-2 diblokir
+    broadcastWsStatus();
+    return;
+  }
+  bool wasAlarmActive = alarmTriggered;
+  cfg.modeAman = true;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  dsPhase = DS_IDLE;
+  starterOn = false;
+  starterPreDelayActive = false;
+  physicalKeyOwnsKontak = false;
+  physicalStarterOwnsCrank = false;
+  nearCount = 0;
+  awayCount = 0;
+  kontakOn = false;
+  kontakTurnedOnAtMs = 0;
+  starterClickCount = 0;
+  smartKeyStarterActive = false;
+  engineStartedInCycle = false;
+  setRelay(PIN_RELAY_STARTER, false);
+  setRelay(PIN_RELAY_REM, false);
+  setRelay(PIN_RELAY_STANDAR, false);
+  setRelay(PIN_RELAY_KONTAK, false);
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  if (withBeep) {
+    queueBeep(1); // 1x beep pendek (115 ms) khusus Mode Aman (LOCK)
+  }
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionModeAman() {
+  autoStartLockedAway = false;
+  applyModeAman(true);
+}
+
+void actionModeNormal() {
+  stopFinderSequenceCompletely();
+  if (!cfg.modeAman && !alarmTriggered) {
+    // Mode Normal sudah aktif — perintah ke-2 diblokir
+    broadcastWsStatus();
+    return;
+  }
+  bool wasAlarmActive = alarmTriggered;
+  cfg.modeAman = false;
+  smartKeyStarterActive = false;
+  autoStartLockedAway = false;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  // Jika kunci kontak fisik sudah dalam posisi ON saat pindah ke Mode Normal, langsung nyalakan Kontak (standar samping tetap fungsi pabrik)
+  if ((physicalKeyStable || readPhysicalKontakOn()) && !kontakOn) {
+    physicalKeyLastRaw = true;
+    physicalKeyStable = true;
+    physicalKeyOwnsKontak = true;
+    actionKontakOnPhysicalFactory(false);
+  }
+  queueBeep(2); // 2x beep pendek cepat (2x 115 ms) khusus Mode Normal (UNLOCK) — WiFi tetap mati bila sedang di Mode Hemat
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionKontakOnFromSmartStarter() {
+  stopFinderSequenceCompletely();
+  bool wasAlarmActive = alarmTriggered;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  if (cfg.modeAman) {
+    cfg.modeAman = false;
+    saveConfig();
+  }
+  smartKeyStarterActive = true;
+  autoStartLockedAway = false;
+  kontakOn = true;
+  engineStartedInCycle = false;
+  kontakTurnedOnAtMs = millis();
+  setRelay(PIN_RELAY_KONTAK, true);
+  setRelay(PIN_RELAY_STANDAR, true); // Bypass standar samping
+  forceBeepCount(2); // 2x beep konfirmasi kontak ON
+  broadcastWsStatus();
+}
+
+void actionMatikanFromSmartStarter() {
+  stopFinderSequenceCompletely();
+  smartKeyStarterActive = false;
+  applyModeAman(false); // Matikan kontak, mesin & kunci Mode Aman
+  forceLongBeepCount(1); // 1x beep panjang konfirmasi motor mati & terkunci aman
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void wakeFromPowerSaveSleep() {
+  if (!sleepModeActive) {
+    return;
+  }
+  stopFinderSequenceCompletely();
+  bool wasAlarmActive = alarmTriggered;
+  sleepModeActive = false;
+  cfg.modeAman = false;
+  autoStartLockedAway = false;
+  smartKeyStarterActive = false;
+  physicalKeyOwnsKontak = false;
+  starterOwnerWsClient = -1;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  saveConfig();
+  startWifiServices();
+  pinMode(PIN_VIBRATION_SENSOR, INPUT_PULLDOWN);
+  if (WiFi.status() != WL_CONNECTED) {
+    // Cegah timer failsafe 10 detik mengunci ulang sebelum pengguna menyalakan Hotspot HP
+    failSafeTriggered = true;
+  }
+  forceLongBeepCount(1); // 1x beep panjang paksa (450 ms) tanda WiFi menyala kembali dari Mode Hemat Daya
+  broadcastWsStatus();
+}
+
+void actionBukaJok() {
+  if (jokActive) {
+    // Selenoid jok sedang aktif — perintah ke-2 diblokir
+    broadcastWsStatus();
+    return;
+  }
+  jokActive = true;
+  jokStartMs = millis();
+  setRelay(PIN_RELAY_JOK, true);
+  queueBeep(1);
+  broadcastWsStatus();
+}
+
+void stopStarterOutputKeepKontak() {
+  starterOn = false;
+  starterPreDelayActive = false;
+  starterOwnerWsClient = -1;
+  physicalStarterOwnsCrank = false;
+  setRelay(PIN_RELAY_STARTER, false);
+  setRelay(PIN_RELAY_REM, false);
+  // Jika memakai kunci fisik (Mode Normal), biarkan D7 OFF agar standar samping bekerja sesuai pabrik;
+  // jika dari Aplikasi/RF, pertahankan D7 ON selama Kontak ON agar motor tidak mati oleh standar samping
+  if (physicalKeyOwnsKontak || !kontakOn) {
+    setRelay(PIN_RELAY_STANDAR, false);
+  }
+}
+
+void actionStarterPress(int8_t wsClientNum = -1) {
+  if (!isAppWifiControlAllowed()) {
+    broadcastWsStatus();
+    return;
+  }
+  if (!kontakOn) {
+    // Kontak belum ON — tolak starter
+    broadcastWsStatus();
+    return;
+  }
+  // Tanpa sensor RPM/mesin, tombol Starter manual boleh ditekan berulang selama Kontak ON (jika mesin belum menyala)
+  if (starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
+    // Starter sudah aktif / sedang proses Direct Start — cegah tumpang tindih
+    broadcastWsStatus();
+    return;
+  }
+  stopFinderSequenceCompletely();
+  bool wasAlarmActive = alarmTriggered;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  if (cfg.modeAman) {
+    cfg.modeAman = false;
+    saveConfig();
+  }
+  autoStartLockedAway = false;
+
+  setRelay(PIN_RELAY_STANDAR, true);
+  setRelay(PIN_RELAY_REM, true);
+
+  starterPreDelayActive = true; // Jeda sinkron 180ms sebelum crank D5
+  starterPreDelayMs = millis();
+  starterOn = false;
+  starterOwnerWsClient = wsClientNum;
+
+  queueBeep(1);
+  broadcastWsStatus();
+}
+
+void actionStarterRelease() {
+  if (!starterOn && !starterPreDelayActive) {
+    starterOwnerWsClient = -1;
+    return;
+  }
+  // Tanpa kunci durasi minimal: langsung hentikan starter tepat saat tombol dilepas
+  stopStarterOutputKeepKontak();
+  broadcastWsStatus();
+}
+
+void actionAutoStartOn() {
+  if (cfg.autoStartOn) {
+    // Auto Start sudah ON — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.autoStartOn = true;
+  autoStartLockedAway = false;
+  awayCount = 0;
+  nearCount = 0;
+  autoDeadbandTicks = 0;
+  autoRssiInit = false;
+  autoStartReady = (!kontakOn && !cfg.modeAman && WiFi.status() == WL_CONNECTED);
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionAutoStartOff() {
+  if (!cfg.autoStartOn) {
+    // Auto Start sudah OFF — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.autoStartOn = false;
+  autoStartLockedAway = false;
+  awayCount = 0;
+  nearCount = 0;
+  autoDeadbandTicks = 0;
+  autoStartReady = false;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionModeBunyi() {
+  if (!cfg.silentMode) {
+    // Mode Bersuara sudah aktif — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.silentMode = false;
+  forceBeepCount(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionModeSenyap() {
+  if (cfg.silentMode) {
+    // Mode Senyap sudah aktif — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.silentMode = true;
+  forceBeepCount(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionRemotOn() {
+  if (cfg.remoteFisikOn) {
+    // Remote Fisik sudah ON — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.remoteFisikOn = true;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionRemotOff() {
+  if (!cfg.remoteFisikOn) {
+    // Remote Fisik sudah OFF — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.remoteFisikOn = false;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionGetarOn() {
+  if (cfg.vibrationSensorOn) {
+    // Sensor Getar sudah ON — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.vibrationSensorOn = true;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionGetarOff() {
+  if (!cfg.vibrationSensorOn) {
+    // Sensor Getar sudah OFF — anti perintah 2x
+    broadcastWsStatus();
+    return;
+  }
+  cfg.vibrationSensorOn = false;
+  queueBeep(1);
+  saveConfig();
+  broadcastWsStatus();
+}
+
+void actionJarakPlus() {
+  if (cfg.rssiThreshold <= AUTO_START_RSSI_MIN) {
+    broadcastWsStatus();
+    return;
+  }
+  cfg.rssiThreshold -= 3;
+  if (cfg.rssiThreshold < AUTO_START_RSSI_MIN) cfg.rssiThreshold = AUTO_START_RSSI_MIN;
+  nearCount = 0;
+  awayCount = 0;
+  autoDeadbandTicks = 0;
+  saveConfig();
+  queueBeep(1);
+  broadcastWsStatus();
+}
+
+void actionJarakMin() {
+  if (cfg.rssiThreshold >= AUTO_START_RSSI_MAX) {
+    broadcastWsStatus();
+    return;
+  }
+  cfg.rssiThreshold += 3;
+  if (cfg.rssiThreshold > AUTO_START_RSSI_MAX) cfg.rssiThreshold = AUTO_START_RSSI_MAX;
+  nearCount = 0;
+  awayCount = 0;
+  autoDeadbandTicks = 0;
+  saveConfig();
+  queueBeep(1);
+  broadcastWsStatus();
+}
+
+void actionCariMotor() {
+  if (alarmTriggered || isFinderSequenceActive()) {
+    // Finder Motor sedang menyala/aktif — perintah ke-2 diblokir sampai siklus selesai
+    if (!sleepModeActive) {
+      broadcastWsStatus();
+    }
+    return;
+  }
+  startFinderBeepSequence();
+  if (!sleepModeActive) {
+    broadcastWsStatus();
+  }
+}
+
+bool actionSetStarterCalibration(uint16_t crankMs, uint16_t pumpDelayMs) {
+  if (starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
+    return false;
+  }
+  uint16_t safeCrank = (uint16_t)constrain((unsigned long)crankMs, STARTER_CRANK_MIN_MS, STARTER_CRANK_MAX_MS);
+  uint16_t safePump  = (uint16_t)constrain((unsigned long)pumpDelayMs, FUEL_PUMP_MIN_MS, FUEL_PUMP_MAX_MS);
+  cfg.starterCrankMs  = safeCrank;
+  cfg.fuelPumpDelayMs = safePump;
+  saveConfig();
+  flushConfigNow();
+  queueBeep(1);
+  Serial.print(F("[STARTER] Kalibrasi tersimpan -> Crank="));
+  Serial.print(cfg.starterCrankMs);
+  Serial.print(F("ms | Pompa="));
+  Serial.print(cfg.fuelPumpDelayMs);
+  Serial.println(F("ms"));
+  broadcastWsStatus();
+  return true;
+}

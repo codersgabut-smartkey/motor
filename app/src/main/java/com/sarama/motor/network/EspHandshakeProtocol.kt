@@ -727,7 +727,8 @@ object EspHandshakeParser {
             "sleep", "hematdaya",
             "silence", "senyap",
             "physicalremote", "remote", "remotefisik",
-            "requireserial", "useserial" -> true
+            "requireserial", "useserial",
+            "ble", "batteryadc" -> true
             else -> false
         }
     }
@@ -745,6 +746,8 @@ object EspHandshakeParser {
             "sleep", "hematdaya" -> current.copy(sleep = enabled)
             "silence", "senyap" -> current.copy(silence = enabled)
             "physicalremote", "remote", "remotefisik" -> current.copy(physicalRemote = enabled)
+            "ble" -> current.copy(ble = enabled)
+            "batteryadc" -> current.copy(batteryAdc = enabled)
             else -> current
         }
     }
