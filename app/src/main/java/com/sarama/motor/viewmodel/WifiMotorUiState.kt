@@ -233,6 +233,44 @@ data class WifiMotorUiState(
 
     val isCarMode: Boolean
         get() = effectiveVehicleMode == com.sarama.motor.data.VehicleMode.CAR
+
+    /**
+     * Hardware-first OTA target resolver.
+     * Prioritizes live firmware telemetry (board / detectedVehicleType / BLE / battery ADC)
+     * over manual UI VehicleMode overrides so toggling the UI preview cannot download
+     * or accept the wrong hardware binary.
+     */
+    val resolvedConnectedOtaVariant: com.sarama.motor.network.FirmwareHardwareVariant?
+        get() {
+            if (!isModuleConnected) return null
+            val board = espHandshakeConfig?.board.orEmpty()
+            val liveType = detectedVehicleType.trim()
+            val isExplicitCarHardware = liveType.equals("car", ignoreCase = true) ||
+                board.contains("car", ignoreCase = true)
+            if (isExplicitCarHardware) {
+                return com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR
+            }
+            val isExplicitEsp8266 = board.contains("wemos", ignoreCase = true) ||
+                board.contains("esp8266", ignoreCase = true) ||
+                board.contains("d1 mini", ignoreCase = true)
+            if (isExplicitEsp8266) {
+                return com.sarama.motor.network.FirmwareHardwareVariant.ESP8266_MOTOR
+            }
+            val isEsp32Hardware = isBleActive ||
+                moduleBatteryVolts != null ||
+                espHandshakeConfig?.capabilities?.ble == true ||
+                board.contains("esp32", ignoreCase = true)
+            return when {
+                isEsp32Hardware && liveType.equals("motor", ignoreCase = true) ->
+                    com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR
+                isEsp32Hardware && isCarMode ->
+                    com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR
+                isEsp32Hardware ->
+                    com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR
+                else ->
+                    com.sarama.motor.network.FirmwareHardwareVariant.ESP8266_MOTOR
+            }
+        }
 }
 
 internal data class DynamicFeatureOverride(

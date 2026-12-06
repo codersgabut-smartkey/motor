@@ -96,5 +96,43 @@ class GitHubReleaseCheckerTest {
             "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.15-release/Sarama_SmartKey-v3.3.15-release-ota.bin",
             info.firmwareDownloadUrl
         )
+        assertEquals(
+            "Sarama_SmartKey-ESP32C3-v3.3.15-release-ota.bin",
+            info.firmwareFor(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR)?.first
+        )
+        assertEquals(
+            "Sarama_CarSmartKey-ESP32C3-v3.3.15-release-ota.bin",
+            info.firmwareFor(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR)?.first
+        )
+    }
+
+    @Test
+    fun parseLatestReleaseJson_mapsAllThreeHardwareBinariesWithoutMixup() {
+        val sampleJson = """
+            {
+              "tag_name": "v2.5.1",
+              "name": "Bikora v2.5.1",
+              "html_url": "https://github.com/codersgabut/Bikora-Releases/releases/tag/v2.5.1",
+              "assets": [
+                { "browser_download_url": "https://github.com/codersgabut/Bikora-Releases/releases/download/v2.5.1/Bikora-v2.5.1.apk" },
+                { "browser_download_url": "https://github.com/codersgabut/Bikora-Releases/releases/download/v2.5.1/Sarama_CarSmartKey-ESP32C3-v2.5.1-ota.bin" },
+                { "browser_download_url": "https://github.com/codersgabut/Bikora-Releases/releases/download/v2.5.1/Sarama_SmartKey-ESP32C3-v2.5.1-ota.bin" },
+                { "browser_download_url": "https://github.com/codersgabut/Bikora-Releases/releases/download/v2.5.1/Sarama_SmartKey-v2.5.1-ota.bin" }
+              ]
+            }
+        """.trimIndent()
+        val info = GitHubReleaseChecker.parseLatestReleaseJson(sampleJson)!!
+        assertEquals(
+            "Sarama_SmartKey-v2.5.1-ota.bin",
+            info.firmwareFor(com.sarama.motor.network.FirmwareHardwareVariant.ESP8266_MOTOR)?.first
+        )
+        assertEquals(
+            "Sarama_SmartKey-ESP32C3-v2.5.1-ota.bin",
+            info.firmwareFor(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR)?.first
+        )
+        assertEquals(
+            "Sarama_CarSmartKey-ESP32C3-v2.5.1-ota.bin",
+            info.firmwareFor(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR)?.first
+        )
     }
 }

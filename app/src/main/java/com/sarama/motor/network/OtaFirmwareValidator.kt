@@ -2,21 +2,51 @@ package com.sarama.motor.network
 
 import java.security.MessageDigest
 
+enum class FirmwareHardwareVariant(
+    val displayLabel: String,
+    val chipName: String,
+    val isCar: Boolean
+) {
+    ESP8266_MOTOR(
+        displayLabel = "WeMos D1 Mini • Motor",
+        chipName = "ESP8266",
+        isCar = false
+    ),
+    ESP32C3_MOTOR(
+        displayLabel = "ESP32-C3 • Motor (BIKORA PRO)",
+        chipName = "ESP32-C3",
+        isCar = false
+    ),
+    ESP32C3_CAR(
+        displayLabel = "ESP32-C3 • Mobil (AUTORA PRO)",
+        chipName = "ESP32-C3",
+        isCar = true
+    );
+
+    fun expectedAssetName(tagName: String): String = when (this) {
+        ESP8266_MOTOR -> "Sarama_SmartKey-$tagName-ota.bin"
+        ESP32C3_MOTOR -> "Sarama_SmartKey-ESP32C3-$tagName-ota.bin"
+        ESP32C3_CAR -> "Sarama_CarSmartKey-ESP32C3-$tagName-ota.bin"
+    }
+}
+
 sealed interface OtaFirmwareValidationResult {
     data class Valid(
         val detectedVersion: String?,
         val md5Hex: String,
         val sizeBytes: Int,
         val hasSignedMarker: Boolean,
-        val targetChip: String? = null
+        val targetChip: String? = null,
+        val targetVariant: FirmwareHardwareVariant? = null,
+        val sha256Hex: String = ""
     ) : OtaFirmwareValidationResult
 
     data class Invalid(val reason: String) : OtaFirmwareValidationResult
 }
 
 /**
- * Validates ESP8266 and ESP32-C3 OTA firmware binaries (.bin) before uploading to the motorcycle module.
- * Rejects renamed non-binary files, foreign projects, and truncated files.
+ * Validates ESP8266 and ESP32-C3 (Motor & Car) OTA firmware binaries (.bin) before uploading.
+ * Rejects renamed non-binary files, foreign projects, wrong vehicle/chip variants, and truncated files.
  */
 object OtaFirmwareValidator {
     const val MIN_FIRMWARE_BYTES = 65_536
@@ -27,6 +57,8 @@ object OtaFirmwareValidator {
     private val OFFICIAL_ESP8266_STAMP_PREFIX_BYTES = "BIKORA_SMARTKEY_ESP8266_V2|".toByteArray(Charsets.US_ASCII)
     private val OFFICIAL_ESP32C3_MARKER_BYTES = "BIKORA_SMARTKEY_ESP32C3_V3".toByteArray(Charsets.US_ASCII)
     private val OFFICIAL_ESP32C3_STAMP_PREFIX_BYTES = "BIKORA_SMARTKEY_ESP32C3_V3|".toByteArray(Charsets.US_ASCII)
+    private val OFFICIAL_ESP32C3_CAR_MARKER_BYTES = "SARAMA_CAR_SMARTKEY_ESP32C3_V4".toByteArray(Charsets.US_ASCII)
+    private val OFFICIAL_ESP32C3_CAR_STAMP_PREFIX_BYTES = "SARAMA_CAR_SMARTKEY_ESP32C3_V4|".toByteArray(Charsets.US_ASCII)
     private val LEGACY_VERSION_SUFFIX_BYTES = "-sarama-ota".toByteArray(Charsets.US_ASCII)
     private val LEGACY_PROTOCOL_MARKER_BYTES = "wsChallengeAuth".toByteArray(Charsets.US_ASCII)
 
@@ -38,46 +70,58 @@ object OtaFirmwareValidator {
         }
         if (bytes.size > MAX_FIRMWARE_BYTES) {
             return OtaFirmwareValidationResult.Invalid(
-                "Ukuran file terlalu besar (maksimal 2 MB untuk perangkat motor)."
+                "Ukuran file terlalu besar (maksimal 2 MB untuk perangkat SmartKey)."
             )
         }
         if (bytes[0] != ESP_IMAGE_MAGIC_BYTE) {
             return OtaFirmwareValidationResult.Invalid(
-                "File ditolak: bukan biner perangkat Bikora SmartKey yang valid."
+                "File ditolak: bukan biner perangkat Sarama SmartKey yang valid."
             )
         }
 
         val hasEsp8266Marker = indexOfBytes(bytes, OFFICIAL_ESP8266_MARKER_BYTES) >= 0
-        val hasEsp32C3Marker = indexOfBytes(bytes, OFFICIAL_ESP32C3_MARKER_BYTES) >= 0
-        val hasOfficialMarker = hasEsp8266Marker || hasEsp32C3Marker
+        val hasEsp32C3MotorMarker = indexOfBytes(bytes, OFFICIAL_ESP32C3_MARKER_BYTES) >= 0
+        val hasEsp32C3CarMarker = indexOfBytes(bytes, OFFICIAL_ESP32C3_CAR_MARKER_BYTES) >= 0
+        val hasOfficialMarker = hasEsp8266Marker || hasEsp32C3MotorMarker || hasEsp32C3CarMarker
         val hasLegacyMarkers = indexOfBytes(bytes, LEGACY_VERSION_SUFFIX_BYTES) >= 0 &&
             indexOfBytes(bytes, LEGACY_PROTOCOL_MARKER_BYTES) >= 0
 
         if (!hasOfficialMarker && !hasLegacyMarkers) {
             return OtaFirmwareValidationResult.Invalid(
-                "File ditolak: tidak ditemukan penanda resmi firmware Bikora SmartKey."
+                "File ditolak: tidak ditemukan penanda resmi firmware Sarama SmartKey."
             )
         }
 
         val detectedVersion = extractEmbeddedVersion(bytes)
-        val md5Hex = computeMd5Hex(bytes)
-        val targetChip = when {
-            hasEsp32C3Marker -> "ESP32-C3"
-            hasEsp8266Marker || hasLegacyMarkers -> "ESP8266"
+        val md5Hex = computeHashHex(bytes, "MD5")
+        val sha256Hex = computeHashHex(bytes, "SHA-256")
+        val targetVariant = when {
+            hasEsp32C3CarMarker -> FirmwareHardwareVariant.ESP32C3_CAR
+            hasEsp32C3MotorMarker -> FirmwareHardwareVariant.ESP32C3_MOTOR
+            hasEsp8266Marker || hasLegacyMarkers -> FirmwareHardwareVariant.ESP8266_MOTOR
             else -> null
         }
+        val targetChip = targetVariant?.chipName
 
         return OtaFirmwareValidationResult.Valid(
             detectedVersion = detectedVersion,
             md5Hex = md5Hex,
             sizeBytes = bytes.size,
             hasSignedMarker = hasOfficialMarker,
-            targetChip = targetChip
+            targetChip = targetChip,
+            targetVariant = targetVariant,
+            sha256Hex = sha256Hex
         )
     }
 
     internal fun extractEmbeddedVersion(bytes: ByteArray): String? {
-        for (prefix in listOf(OFFICIAL_ESP32C3_STAMP_PREFIX_BYTES, OFFICIAL_ESP8266_STAMP_PREFIX_BYTES)) {
+        for (
+            prefix in listOf(
+                OFFICIAL_ESP32C3_CAR_STAMP_PREFIX_BYTES,
+                OFFICIAL_ESP32C3_STAMP_PREFIX_BYTES,
+                OFFICIAL_ESP8266_STAMP_PREFIX_BYTES
+            )
+        ) {
             val stampIdx = indexOfBytes(bytes, prefix)
             if (stampIdx >= 0) {
                 val start = stampIdx + prefix.size
@@ -115,8 +159,12 @@ object OtaFirmwareValidator {
         return null
     }
 
-    internal fun computeMd5Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("MD5").digest(bytes)
+    internal fun computeMd5Hex(bytes: ByteArray): String = computeHashHex(bytes, "MD5")
+
+    internal fun computeSha256Hex(bytes: ByteArray): String = computeHashHex(bytes, "SHA-256")
+
+    private fun computeHashHex(bytes: ByteArray, algorithm: String): String {
+        val digest = MessageDigest.getInstance(algorithm).digest(bytes)
         return buildString(digest.size * 2) {
             for (b in digest) {
                 val v = b.toInt() and 0xFF

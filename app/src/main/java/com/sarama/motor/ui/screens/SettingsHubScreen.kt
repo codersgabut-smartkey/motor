@@ -1546,6 +1546,8 @@ fun SettingsHubScreen(
             lockModeAman = uiState.lockModeAman,
             activeIp = uiState.selectedMotor?.ipAddress ?: settings.activeIp,
             otaState = uiState.otaState,
+            connectedVariant = uiState.resolvedConnectedOtaVariant,
+            currentFirmwareVersion = uiState.espHandshakeConfig?.firmwareVersion,
             onStartOtaUpdate = onStartOtaUpdate,
             onSuppressNextBackgroundLock = onSuppressNextBackgroundLock,
             onDismiss = {

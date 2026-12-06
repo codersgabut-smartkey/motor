@@ -15,8 +15,18 @@ data class GitHubReleaseInfo(
     val apkDownloadUrl: String?,
     val firmwareAssetName: String?,
     val firmwareDownloadUrl: String?,
-    val publishedAt: String?
-)
+    val publishedAt: String?,
+    val firmwareAssets: Map<FirmwareHardwareVariant, Pair<String, String>> = emptyMap()
+) {
+    fun firmwareFor(variant: FirmwareHardwareVariant): Pair<String, String>? {
+        return firmwareAssets[variant]
+            ?: if (variant == FirmwareHardwareVariant.ESP8266_MOTOR && !firmwareAssetName.isNullOrBlank() && !firmwareDownloadUrl.isNullOrBlank()) {
+                firmwareAssetName to firmwareDownloadUrl
+            } else {
+                null
+            }
+    }
+}
 
 sealed interface ReleaseCheckResult {
     data class UpdateAvailable(val release: GitHubReleaseInfo) : ReleaseCheckResult
@@ -29,10 +39,16 @@ object GitHubReleaseChecker {
     private const val RELEASES_BASE_URL = "https://github.com/codersgabut/Bikora-Releases/releases"
     private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/codersgabut/Bikora-Releases/releases/latest"
 
+    private val ALLOWED_FIRMWARE_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    )
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
@@ -73,6 +89,63 @@ object GitHubReleaseChecker {
             ReleaseCheckResult.Error(
                 "Gagal memeriksa pembaruan. Pastikan koneksi internet aktif."
             )
+        }
+    }
+
+    suspend fun downloadFirmwareBinary(
+        downloadUrl: String,
+        onProgress: (Float) -> Unit = {}
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanUrl = downloadUrl.trim()
+            if (!cleanUrl.startsWith("https://")) {
+                error("URL unduhan firmware wajib menggunakan HTTPS.")
+            }
+            val parsedHost = runCatching { java.net.URI(cleanUrl).host?.lowercase() }.getOrNull().orEmpty()
+            if (parsedHost !in ALLOWED_FIRMWARE_HOSTS) {
+                error("Sumber unduhan firmware ditolak (bukan repositori resmi GitHub).")
+            }
+
+            val request = Request.Builder()
+                .url(cleanUrl)
+                .header("User-Agent", "Bikora-SmartKey-OTA")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val finalHost = response.request.url.host.lowercase()
+                if (finalHost !in ALLOWED_FIRMWARE_HOSTS) {
+                    error("Redirect unduhan firmware keluar dari domain resmi GitHub.")
+                }
+                if (!response.isSuccessful) {
+                    error("Gagal mengunduh file firmware (HTTP ${response.code}).")
+                }
+                val body = response.body ?: error("Respons file firmware kosong.")
+                val contentLength = body.contentLength()
+                if (contentLength > OtaFirmwareValidator.MAX_FIRMWARE_BYTES) {
+                    error("Ukuran file firmware melebihi batas aman 2 MB.")
+                }
+
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var totalRead = 0L
+                body.byteStream().use { input ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        totalRead += read
+                        if (totalRead > OtaFirmwareValidator.MAX_FIRMWARE_BYTES) {
+                            error("Ukuran file firmware melebihi batas aman 2 MB.")
+                        }
+                        out.write(buf, 0, read)
+                        if (contentLength > 0L) {
+                            onProgress((totalRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+                onProgress(1f)
+                out.toByteArray()
+            }
         }
     }
 
@@ -148,8 +221,12 @@ object GitHubReleaseChecker {
 
     internal fun buildReleaseInfoFromTag(tagName: String): GitHubReleaseInfo {
         val apkName = "Bikora-$tagName.apk"
-        val fwName = "Sarama_SmartKey-$tagName-ota.bin"
         val downloadBase = "$RELEASES_BASE_URL/download/$tagName"
+        val variantsMap = FirmwareHardwareVariant.entries.associateWith { variant ->
+            val assetName = variant.expectedAssetName(tagName)
+            assetName to "$downloadBase/$assetName"
+        }
+        val defaultFw = variantsMap[FirmwareHardwareVariant.ESP8266_MOTOR]
         return GitHubReleaseInfo(
             tagName = tagName,
             normalizedVersion = normalizeVersion(tagName),
@@ -157,9 +234,10 @@ object GitHubReleaseChecker {
             releaseUrl = "$RELEASES_BASE_URL/tag/$tagName",
             apkAssetName = apkName,
             apkDownloadUrl = "$downloadBase/$apkName",
-            firmwareAssetName = fwName,
-            firmwareDownloadUrl = "$downloadBase/$fwName",
-            publishedAt = null
+            firmwareAssetName = defaultFw?.first,
+            firmwareDownloadUrl = defaultFw?.second,
+            publishedAt = null,
+            firmwareAssets = variantsMap
         )
     }
 
@@ -199,7 +277,23 @@ object GitHubReleaseChecker {
             .toList()
 
         val apkUrl = downloadUrls.firstOrNull { it.endsWith(".apk", ignoreCase = true) }
-        val firmwareUrl = downloadUrls.firstOrNull { it.endsWith(".bin", ignoreCase = true) }
+        val binUrls = downloadUrls.filter { it.endsWith(".bin", ignoreCase = true) }
+        val variantsMap = buildMap {
+            binUrls.forEach { url ->
+                val name = url.substringAfterLast('/')
+                val lower = name.lowercase()
+                when {
+                    lower.contains("carsmartkey") || lower.contains("_car") ->
+                        put(FirmwareHardwareVariant.ESP32C3_CAR, name to url)
+                    lower.contains("esp32c3") || lower.contains("esp32-c3") ->
+                        put(FirmwareHardwareVariant.ESP32C3_MOTOR, name to url)
+                    lower.contains("smartkey") ->
+                        put(FirmwareHardwareVariant.ESP8266_MOTOR, name to url)
+                }
+            }
+        }
+        val defaultFw = variantsMap[FirmwareHardwareVariant.ESP8266_MOTOR]
+            ?: binUrls.firstOrNull()?.let { it.substringAfterLast('/') to it }
 
         return GitHubReleaseInfo(
             tagName = tagName,
@@ -208,9 +302,10 @@ object GitHubReleaseChecker {
             releaseUrl = releaseUrl,
             apkAssetName = apkUrl?.substringAfterLast('/'),
             apkDownloadUrl = apkUrl,
-            firmwareAssetName = firmwareUrl?.substringAfterLast('/'),
-            firmwareDownloadUrl = firmwareUrl,
-            publishedAt = publishedAt
+            firmwareAssetName = defaultFw?.first,
+            firmwareDownloadUrl = defaultFw?.second,
+            publishedAt = publishedAt,
+            firmwareAssets = variantsMap
         )
     }
 

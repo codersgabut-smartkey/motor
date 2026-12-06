@@ -80,4 +80,38 @@ class OtaFirmwareValidatorTest {
         val result = OtaFirmwareValidator.validate(tinyBin)
         assertTrue(result is OtaFirmwareValidationResult.Invalid)
     }
+
+    @Test
+    fun acceptsOfficialEsp32C3CarFirmwareWithSignedMarkerAndSha256() {
+        val bin = buildSampleFirmware(
+            size = 950_000,
+            embeddedMarker = "SARAMA_CAR_SMARTKEY_ESP32C3_V4|4.1.1-esp32c3-car-sec;"
+        )
+        val result = OtaFirmwareValidator.validate(bin)
+        assertTrue(result is OtaFirmwareValidationResult.Valid)
+        val valid = result as OtaFirmwareValidationResult.Valid
+        assertEquals("4.1.1-esp32c3-car-sec", valid.detectedVersion)
+        assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR, valid.targetVariant)
+        assertEquals("ESP32-C3", valid.targetChip)
+        assertEquals(32, valid.md5Hex.length)
+        assertEquals(64, valid.sha256Hex.length)
+        assertTrue(valid.hasSignedMarker)
+    }
+
+    @Test
+    fun distinguishesAllThreeHardwareVariantsUnambiguously() {
+        val wemos = OtaFirmwareValidator.validate(
+            buildSampleFirmware(embeddedMarker = "BIKORA_SMARTKEY_ESP8266_V2|3.0.0;")
+        ) as OtaFirmwareValidationResult.Valid
+        val motorC3 = OtaFirmwareValidator.validate(
+            buildSampleFirmware(embeddedMarker = "BIKORA_SMARTKEY_ESP32C3_V3|4.0.0;")
+        ) as OtaFirmwareValidationResult.Valid
+        val carC3 = OtaFirmwareValidator.validate(
+            buildSampleFirmware(embeddedMarker = "SARAMA_CAR_SMARTKEY_ESP32C3_V4|4.1.1;")
+        ) as OtaFirmwareValidationResult.Valid
+
+        assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP8266_MOTOR, wemos.targetVariant)
+        assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR, motorC3.targetVariant)
+        assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR, carC3.targetVariant)
+    }
 }

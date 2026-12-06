@@ -74,18 +74,13 @@ internal fun WifiMotorViewModel.performStartOtaFirmwareUpdate(
             return
         }
         is com.sarama.motor.network.OtaFirmwareValidationResult.Valid -> {
-            val handshake = uiState.value.espHandshakeConfig
-            val connectedIsEsp32 = current.isBleActive ||
-                current.moduleBatteryVolts != null ||
-                handshake?.capabilities?.ble == true ||
-                handshake?.board?.contains("esp32", ignoreCase = true) == true
-            val connectedChip = if (connectedIsEsp32) "ESP32-C3" else "ESP8266"
-            if (validation.targetChip != null && validation.targetChip != connectedChip) {
+            val connectedVariant = uiState.value.resolvedConnectedOtaVariant
+            if (connectedVariant != null && validation.targetVariant != null && validation.targetVariant != connectedVariant) {
                 transientState.update {
                     it.copy(
                         otaState = OtaUpdateUiState(
                             selectedFileName = fileName,
-                            statusMessage = "File firmware ini untuk ${validation.targetChip}, sedangkan modul yang terhubung adalah $connectedChip. Pilih file firmware yang sesuai.",
+                            statusMessage = "Ditolak demi keamanan: file ini untuk ${validation.targetVariant.displayLabel}, sedangkan perangkat terhubung adalah ${connectedVariant.displayLabel}.",
                             isError = true
                         )
                     )
