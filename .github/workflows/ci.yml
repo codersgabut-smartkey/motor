@@ -265,22 +265,28 @@ jobs:
           APK_FILE="release-assets/Bikora-${GITHUB_REF_NAME}.apk"
           BIN_FILE="release-assets/Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin"
           BIN_C3_FILE="release-assets/Sarama_SmartKey-ESP32C3-${GITHUB_REF_NAME}-ota.bin"
-          mv release-assets/Bikora-release.apk "$APK_FILE"
-          mv release-assets/Sarama_SmartKey.ino.bin "$BIN_FILE"
-          mv release-assets/Sarama_SmartKey_ESP32C3.ino.bin "$BIN_C3_FILE"
+          BIN_CAR_FILE="release-assets/Sarama_CarSmartKey-ESP32C3-${GITHUB_REF_NAME}-ota.bin"
+
+          mv "$(find release-assets -name 'Bikora-release.apk' | head -n 1)" "$APK_FILE"
+          mv "$(find release-assets -name 'Sarama_SmartKey.ino.bin' | head -n 1)" "$BIN_FILE"
+          mv "$(find release-assets -name 'Sarama_SmartKey_ESP32C3.ino.bin' | head -n 1)" "$BIN_C3_FILE"
+          mv "$(find release-assets -name 'Sarama_CarSmartKey_ESP32C3.ino.bin' | head -n 1)" "$BIN_CAR_FILE"
 
           APK_SHA256=$(sha256sum "$APK_FILE" | awk '{print $1}')
           BIN_SHA256=$(sha256sum "$BIN_FILE" | awk '{print $1}')
           BIN_MD5=$(md5sum "$BIN_FILE" | awk '{print $1}')
           BIN_C3_SHA256=$(sha256sum "$BIN_C3_FILE" | awk '{print $1}')
           BIN_C3_MD5=$(md5sum "$BIN_C3_FILE" | awk '{print $1}')
+          BIN_CAR_SHA256=$(sha256sum "$BIN_CAR_FILE" | awk '{print $1}')
+          BIN_CAR_MD5=$(md5sum "$BIN_CAR_FILE" | awk '{print $1}')
 
           RELEASE_NOTES=$(cat <<EOF
-          Release APK (non-debug, R8-optimized, signed v1+v2+v3 SHA256withRSA) & firmware OTA (WeMos ESP8266 + ESP32-C3 SuperMini) otomatis dibangun oleh GitHub Actions.
+          Release APK (non-debug, R8-optimized, signed v1+v2+v3 SHA256withRSA) & firmware OTA (WeMos ESP8266 + ESP32-C3 Motor BIKORA PRO X1 + ESP32-C3 Mobil AUTORA PRO X1) otomatis dibangun oleh GitHub Actions.
 
           ### Info Build
           - **Firmware WeMos (ESP8266):** \`${FIRMWARE_VERSION}\`
-          - **Firmware ESP32-C3 (BLE 5.0 + Wi-Fi):** \`${FIRMWARE_C3_VERSION}\`
+          - **Firmware ESP32-C3 Motor (Box X1):** \`${FIRMWARE_C3_VERSION}\`
+          - **Firmware ESP32-C3 Mobil (Box X1):** \`4.1.1-esp32c3-car-sec\`
 
           ### Checksums
           - \`Bikora-${GITHUB_REF_NAME}.apk\`
@@ -288,9 +294,12 @@ jobs:
           - \`Sarama_SmartKey-${GITHUB_REF_NAME}-ota.bin\` *(WeMos D1 Mini)*
             - SHA-256: \`${BIN_SHA256}\`
             - MD5 (OTA): \`${BIN_MD5}\`
-          - \`Sarama_SmartKey-ESP32C3-${GITHUB_REF_NAME}-ota.bin\` *(ESP32-C3 SuperMini)*
+          - \`Sarama_SmartKey-ESP32C3-${GITHUB_REF_NAME}-ota.bin\` *(ESP32-C3 Motor Box X1)*
             - SHA-256: \`${BIN_C3_SHA256}\`
             - MD5 (OTA): \`${BIN_C3_MD5}\`
+          - \`Sarama_CarSmartKey-ESP32C3-${GITHUB_REF_NAME}-ota.bin\` *(ESP32-C3 Mobil Box X1)*
+            - SHA-256: \`${BIN_CAR_SHA256}\`
+            - MD5 (OTA): \`${BIN_CAR_MD5}\`
           EOF
           )
 
@@ -298,6 +307,7 @@ jobs:
             "$APK_FILE" \
             "$BIN_FILE" \
             "$BIN_C3_FILE" \
+            "$BIN_CAR_FILE" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Bikora ${GITHUB_REF_NAME}" \
             --notes "$RELEASE_NOTES" \
@@ -308,6 +318,7 @@ jobs:
               "$APK_FILE" \
               "$BIN_FILE" \
               "$BIN_C3_FILE" \
+              "$BIN_CAR_FILE" \
               --repo "codersgabut/Bikora-Releases" \
               --title "Bikora ${GITHUB_REF_NAME}" \
               --notes "$RELEASE_NOTES"
