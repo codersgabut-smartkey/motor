@@ -416,6 +416,16 @@ internal fun OtaFirmwareDialog(
     var validatedInfo by remember { mutableStateOf<com.sarama.motor.network.OtaFirmwareValidationResult.Valid?>(null) }
     var localReadError by remember { mutableStateOf<String?>(null) }
 
+    val otaHistoryPrefs = remember(context) {
+        context.getSharedPreferences("sarama_ota_history", android.content.Context.MODE_PRIVATE)
+    }
+    val variantPrefKey = connectedVariant?.let { "installed_release_tag_${it.name}" }
+    var installedReleaseTag by remember(variantPrefKey) {
+        mutableStateOf(
+            if (variantPrefKey != null) otaHistoryPrefs.getString(variantPrefKey, null) else null
+        )
+    }
+
     // Safe Online Auto-Detect & Download state
     var isCheckingOnline by remember { mutableStateOf(false) }
     var isDownloadingOnline by remember { mutableStateOf(false) }
@@ -423,6 +433,23 @@ internal fun OtaFirmwareDialog(
     var onlineRelease by remember { mutableStateOf<com.sarama.motor.network.GitHubReleaseInfo?>(null) }
     var onlineStatusNote by remember { mutableStateOf<String?>(null) }
     var onlineStatusIsError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(otaState.succeeded) {
+        if (otaState.succeeded && variantPrefKey != null) {
+            val tagFromOnline = onlineRelease?.tagName
+            val tagFromFile = pickedFileName?.let { name ->
+                Regex("""v\d+\.\d+\.\d+""", RegexOption.IGNORE_CASE).find(name)?.value
+            }
+            val resolvedTag = tagFromOnline ?: tagFromFile
+            if (!resolvedTag.isNullOrBlank()) {
+                otaHistoryPrefs.edit().putString(variantPrefKey, resolvedTag).apply()
+                installedReleaseTag = resolvedTag
+                onlineRelease = null
+                onlineStatusNote = "Firmware sudah versi terbaru ($resolvedTag)."
+                onlineStatusIsError = false
+            }
+        }
+    }
 
     fun applyValidatedFirmware(fileName: String, bytes: ByteArray) {
         when (val check = com.sarama.motor.network.OtaFirmwareValidator.validate(bytes)) {
@@ -576,9 +603,12 @@ internal fun OtaFirmwareDialog(
                             color = if (isModuleConnected) onlineTint else dangerTint
                         )
                         if (connectedVariant != null) {
-                            val fwVerSuffix = currentFirmwareVersion?.takeIf { it.isNotBlank() }?.let { " (v$it)" }.orEmpty()
+                            val versionSummary = buildList {
+                                currentFirmwareVersion?.takeIf { it.isNotBlank() }?.let { add("FW v$it") }
+                                installedReleaseTag?.takeIf { it.isNotBlank() }?.let { add("Rilis $it") }
+                            }.joinToString(" • ").let { if (it.isNotEmpty()) " ($it)" else "" }
                             Text(
-                                text = "• Target Hardware: ${connectedVariant.displayLabel}$fwVerSuffix",
+                                text = "• Target Hardware: ${connectedVariant.displayLabel}$versionSummary",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = infoTint
@@ -629,27 +659,23 @@ internal fun OtaFirmwareDialog(
                                     onlineStatusNote = null
                                     onlineStatusIsError = false
                                     scope.launch {
-                                        val refVersion = currentFirmwareVersion?.takeIf { it.isNotBlank() } ?: "0.0.0"
-                                        when (val res = com.sarama.motor.network.GitHubReleaseChecker.checkLatestRelease(refVersion)) {
+                                        val refTag = installedReleaseTag?.takeIf { it.isNotBlank() } ?: "0.0.0"
+                                        when (val res = com.sarama.motor.network.GitHubReleaseChecker.checkLatestRelease(refTag)) {
                                             is com.sarama.motor.network.ReleaseCheckResult.UpdateAvailable -> {
-                                                onlineRelease = res.release
                                                 val asset = res.release.firmwareFor(connectedVariant)
                                                 if (asset != null) {
-                                                    onlineStatusNote = "Tersedia ${res.release.tagName} untuk ${connectedVariant.displayLabel} (${asset.first})."
+                                                    onlineRelease = res.release
+                                                    onlineStatusNote = "Pembaruan tersedia: ${res.release.tagName} untuk ${connectedVariant.displayLabel}."
                                                     onlineStatusIsError = false
                                                 } else {
+                                                    onlineRelease = null
                                                     onlineStatusNote = "Rilis ${res.release.tagName} belum menyertakan file .bin untuk ${connectedVariant.displayLabel}."
                                                     onlineStatusIsError = true
                                                 }
                                             }
                                             is com.sarama.motor.network.ReleaseCheckResult.UpToDate -> {
-                                                onlineRelease = res.release
-                                                val asset = res.release.firmwareFor(connectedVariant)
-                                                onlineStatusNote = if (asset != null) {
-                                                    "Rilis terbaru ${res.release.tagName} ditemukan (${asset.first}). Anda tetap bisa mengunduh ulang jika diperlukan."
-                                                } else {
-                                                    "Firmware sudah versi terbaru (${res.release.tagName})."
-                                                }
+                                                onlineRelease = null
+                                                onlineStatusNote = "Firmware sudah versi terbaru (${res.release.tagName}). Tidak perlu diunduh ulang."
                                                 onlineStatusIsError = false
                                             }
                                             is com.sarama.motor.network.ReleaseCheckResult.Error -> {

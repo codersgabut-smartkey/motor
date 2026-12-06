@@ -422,24 +422,28 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
         if (host != null) {
             val setupInfo = repository.fetchSetupApInfo(host.ip, host.port).getOrNull()
             val snHintText = setupInfo?.serialHint?.takeIf { it.isNotBlank() }?.let { " (Petunjuk kode: $it)" }.orEmpty()
+            val activeModeLabel = if (uiState.value.isCarMode) "Mobil" else "Motor"
+            val activeProfile = uiState.value.selectedMotor?.name?.takeIf { it.isNotBlank() }
+                ?.let { "$activeModeLabel • $it" } ?: activeModeLabel
+            val profileGuidance = "Periksa profil kendaraan di dekat Kokpit (aktif: $activeProfile) agar tidak salah pilih antara Motor dan Mobil."
             repository.updateActiveIpAndPort(host.ip, host.port)
             transientState.update {
                 it.copy(
                     isModuleConnected = false,
                     isWebSocketConnected = false,
                     connectionState = ConnectionBannerState.Offline(
-                        "Perangkat ditemukan, tetapi Kode Perangkat tidak cocok$snHintText."
+                        "Perangkat ditemukan, namun tidak cocok$snHintText. $profileGuidance"
                     ),
                     scanState = it.scanState.copy(
                         isScanning = false,
                         autoSavedIp = host.ip,
-                        statusNote = "Perangkat ditemukan, namun ditolak karena Kode Perangkat tidak sesuai$snHintText."
+                        statusNote = "Perangkat ditemukan, namun Kode Perangkat tidak cocok$snHintText. $profileGuidance"
                     )
                 )
             }
             if (!silent) {
                 emitCommandFeedback(
-                    message = "Perangkat ditemukan, namun Kode Perangkat tidak cocok$snHintText.",
+                    message = "Perangkat ditemukan, namun tidak cocok$snHintText. $profileGuidance",
                     isError = true
                 )
             }
@@ -512,10 +516,14 @@ internal fun WifiMotorViewModel.buildSerialMismatchMessage(): String {
     val activeSerial = state.selectedMotor?.serialNumber?.takeIf { it.isNotBlank() }
         ?: state.settings.deviceSerial
     val clean = activeSerial.trim()
+    val activeModeLabel = if (state.isCarMode) "Mobil" else "Motor"
+    val activeProfile = state.selectedMotor?.name?.takeIf { it.isNotBlank() }
+        ?.let { "$activeModeLabel • $it" } ?: activeModeLabel
+    val profileHint = "Periksa profil kendaraan di dekat Kokpit (aktif: $activeProfile) agar tidak salah pilih antara Motor dan Mobil."
     return if (clean.isEmpty()) {
-        "Akses ditolak: Kode Perangkat belum diisi di aplikasi."
+        "Akses ditolak: Kode Perangkat belum diisi. $profileHint"
     } else {
-        "Akses ditolak: Kode di aplikasi (${NetworkValidator.maskSerialNumber(clean)}, ${clean.length} karakter) tidak cocok dengan perangkat motor."
+        "Akses ditolak: Kode di aplikasi (${NetworkValidator.maskSerialNumber(clean)}, ${clean.length} karakter) tidak cocok dengan perangkat. $profileHint"
     }
 }
 

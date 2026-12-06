@@ -191,28 +191,36 @@ fun SaramaSurfaceCard(
     modifier: Modifier = Modifier,
     shape: Shape = SaramaDesignTokens.CardShape,
     highlighted: Boolean = false,
+    transparentInLightMode: Boolean = false,
     contentPadding: Dp = 16.dp,
     contentSpacing: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = isCockpitDarkTheme()
+    val useTransparentLight = !isDark && transparentInLightMode
     val containerColor = when {
+        useTransparentLight -> Color.Transparent
         highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.36f else 0.48f)
         isDark -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
-    val borderColor = when {
-        highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.50f else 0.45f)
-        isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+    val borderStroke = if (useTransparentLight) {
+        null
+    } else {
+        val borderColor = when {
+            highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.50f else 0.45f)
+            isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+        }
+        BorderStroke(1.dp, borderColor)
     }
 
     Surface(
         shape = shape,
         color = containerColor,
         tonalElevation = if (isDark) 1.dp else 0.dp,
-        shadowElevation = if (isDark) 0.dp else 1.5.dp,
-        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (isDark || useTransparentLight) 0.dp else 1.5.dp,
+        border = borderStroke,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
