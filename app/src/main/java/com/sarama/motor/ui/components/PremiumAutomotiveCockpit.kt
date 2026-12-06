@@ -165,8 +165,25 @@ fun PremiumAutomotiveCockpit(
         label = "premium_cockpit_style",
         modifier = modifier.fillMaxWidth()
     ) { (activeStyle, darkActive) ->
-        when {
-            activeStyle == MenuLayoutStyle.SPORT_HUD -> {
+        when (activeStyle) {
+            MenuLayoutStyle.MODERN_COMPACT -> {
+                HyperGlassFloatingCockpit(
+                    uiState = uiState,
+                    isDarkTheme = darkActive,
+                    onSelectVehicleMode = onSelectVehicleMode,
+                    onCycleThemeStyle = onCycleThemeStyle,
+                    onExecuteAction = onExecuteAction,
+                    onToggleIgnition = onToggleIgnition,
+                    onToggleAutoStart = onToggleAutoStart,
+                    onToggleSilence = onToggleSilence,
+                    onToggleVibrationSensor = onToggleVibrationSensor,
+                    onOpenWarmUpSheet = onOpenWarmUpSheet,
+                    onOpenVehiclePicker = onOpenVehiclePicker,
+                    onRefreshConnection = onRefreshConnection
+                )
+            }
+
+            MenuLayoutStyle.SPORT_HUD -> {
                 SportRacingHudCockpit(
                     uiState = uiState,
                     isDarkTheme = darkActive,
@@ -183,9 +200,10 @@ fun PremiumAutomotiveCockpit(
                 )
             }
 
-            !darkActive -> {
-                DaylightPearlCockpit(
+            MenuLayoutStyle.MINIMAL_ZEN -> {
+                OneHandThumbCockpit(
                     uiState = uiState,
+                    isDarkTheme = darkActive,
                     onSelectVehicleMode = onSelectVehicleMode,
                     onCycleThemeStyle = onCycleThemeStyle,
                     onExecuteAction = onExecuteAction,
@@ -199,20 +217,36 @@ fun PremiumAutomotiveCockpit(
                 )
             }
 
-            else -> {
-                ObsidianRadarCockpit(
-                    uiState = uiState,
-                    onSelectVehicleMode = onSelectVehicleMode,
-                    onCycleThemeStyle = onCycleThemeStyle,
-                    onExecuteAction = onExecuteAction,
-                    onToggleIgnition = onToggleIgnition,
-                    onToggleAutoStart = onToggleAutoStart,
-                    onToggleSilence = onToggleSilence,
-                    onToggleVibrationSensor = onToggleVibrationSensor,
-                    onOpenWarmUpSheet = onOpenWarmUpSheet,
-                    onOpenVehiclePicker = onOpenVehiclePicker,
-                    onRefreshConnection = onRefreshConnection
-                )
+            MenuLayoutStyle.CLASSIC -> {
+                if (!darkActive) {
+                    DaylightPearlCockpit(
+                        uiState = uiState,
+                        onSelectVehicleMode = onSelectVehicleMode,
+                        onCycleThemeStyle = onCycleThemeStyle,
+                        onExecuteAction = onExecuteAction,
+                        onToggleIgnition = onToggleIgnition,
+                        onToggleAutoStart = onToggleAutoStart,
+                        onToggleSilence = onToggleSilence,
+                        onToggleVibrationSensor = onToggleVibrationSensor,
+                        onOpenWarmUpSheet = onOpenWarmUpSheet,
+                        onOpenVehiclePicker = onOpenVehiclePicker,
+                        onRefreshConnection = onRefreshConnection
+                    )
+                } else {
+                    ObsidianRadarCockpit(
+                        uiState = uiState,
+                        onSelectVehicleMode = onSelectVehicleMode,
+                        onCycleThemeStyle = onCycleThemeStyle,
+                        onExecuteAction = onExecuteAction,
+                        onToggleIgnition = onToggleIgnition,
+                        onToggleAutoStart = onToggleAutoStart,
+                        onToggleSilence = onToggleSilence,
+                        onToggleVibrationSensor = onToggleVibrationSensor,
+                        onOpenWarmUpSheet = onOpenWarmUpSheet,
+                        onOpenVehiclePicker = onOpenVehiclePicker,
+                        onRefreshConnection = onRefreshConnection
+                    )
+                }
             }
         }
     }
@@ -651,13 +685,63 @@ private fun SportRacingHudCockpit(
                 }
             }
 
+            // 3-Column Cyber Telemetry Deck Strip (AKI 12V | SINYAL | STATUS)
+            val deckCardBg = if (isDarkTheme) RacingCard else PearlCard
+            val deckBorder = if (isDarkTheme) Color(0x26FFFFFF) else PearlBorder
+            val signalText = uiState.moduleRssi?.let { "${it} dBm" }
+                ?: if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "WI-FI" else "OFFLINE"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(deckCardBg)
+                        .border(1.dp, deckBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text("AKI 12V", color = hudMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(battText, color = RacingAmber, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(deckCardBg)
+                        .border(1.dp, deckBorder, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onRefreshConnection)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text("SINYAL", color = hudMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(signalText, color = hudInk, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(deckCardBg)
+                        .border(1.dp, deckBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text("STATUS", color = hudMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (uiState.lockModeAman) "AMAN" else if (isRunning) "AKTIF" else "SIAGA",
+                        color = if (uiState.lockModeAman) RacingRed else if (isRunning) MotorEmerald else RacingAmber,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+
             // HUD Telemetry Arc + Vehicle Silhouette
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(166.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(if (isDarkTheme) Color(0xFF0D0F14) else PearlCard)
+                    .background(if (isDarkTheme) Color(0xFF0B0D12) else PearlCard)
                     .border(1.dp, Color(0x33FF6B00), RoundedCornerShape(18.dp))
                     .clickable(onClick = onOpenVehiclePicker),
                 contentAlignment = Alignment.Center
@@ -1980,3 +2064,702 @@ private fun PearlSwitchItem(
         )
     }
 }
+
+// ============================================================================
+// KONSEP 1: HYPER-GLASS FLOATING (APPLE CARPLAY ULTRA / TESLA VISION)
+// ============================================================================
+@Composable
+private fun HyperGlassFloatingCockpit(
+    uiState: WifiMotorUiState,
+    isDarkTheme: Boolean,
+    onSelectVehicleMode: (VehicleMode) -> Unit,
+    onCycleThemeStyle: () -> Unit,
+    onExecuteAction: (MotorAction) -> Unit,
+    onToggleIgnition: () -> Unit,
+    onToggleAutoStart: () -> Unit,
+    onToggleSilence: () -> Unit,
+    onToggleVibrationSensor: () -> Unit,
+    onOpenWarmUpSheet: () -> Unit,
+    onOpenVehiclePicker: () -> Unit,
+    onRefreshConnection: () -> Unit
+) {
+    val isCar = uiState.isCarMode
+    val isRunning = uiState.ignitionOn || uiState.engineStartedInCycle
+    val accent = when {
+        uiState.lockModeAman -> HazardAmber
+        isCar && isDarkTheme -> CarIceBlue
+        isCar -> PearlBlue
+        isDarkTheme -> MotorCyan
+        else -> MotorEmerald
+    }
+    val surfaceBg = if (isDarkTheme) Color(0xFF070A0F) else Color(0xFFF6F8FC)
+    val cardBg = if (isDarkTheme) Color(0xFF111622) else Color.White
+    val borderCol = if (isDarkTheme) Color(0x18FFFFFF) else PearlBorder
+    val ink = if (isDarkTheme) Color.White else PearlInk
+    val muted = if (isDarkTheme) Color(0xFF94A3B8) else PearlMuted
+    val battText = uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "12V"
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderCol, RoundedCornerShape(30.dp)),
+        shape = RoundedCornerShape(30.dp),
+        color = surfaceBg,
+        shadowElevation = if (isDarkTheme) 10.dp else 5.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Clean Header: Brand + Vehicle Switcher + Theme Chip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.clickable(onClick = onOpenVehiclePicker)) {
+                    Text(
+                        text = if (isCar) "AUTORA PRO" else "BIKORA PRO",
+                        color = ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = uiState.selectedMotor?.name ?: if (isCar) "SmartKey Mobil" else "SmartKey Motor",
+                        color = muted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                CompactVehiclePillSwitcher(
+                    selected = uiState.settings.vehicleMode,
+                    effective = uiState.effectiveVehicleMode,
+                    accent = accent,
+                    darkSurface = isDarkTheme,
+                    onSelect = onSelectVehicleMode
+                )
+                ThemeCycleChip(
+                    label = "Glass",
+                    accent = accent,
+                    darkSurface = isDarkTheme,
+                    onClick = onCycleThemeStyle
+                )
+            }
+
+            // Seamless Floating Vehicle Stage
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (isDarkTheme) Color(0xFF0B0D12) else Color.White)
+                    .border(1.dp, borderCol, RoundedCornerShape(24.dp))
+                    .clickable(onClick = onOpenVehiclePicker)
+                    .padding(bottom = 8.dp)
+            ) {
+                VehicleRadarCanvas(
+                    isCar = isCar,
+                    accent = accent,
+                    radarActive = uiState.settings.autoStartEnabled,
+                    hazardBlink = isCar && uiState.carHazardOn,
+                    engineGlow = isRunning,
+                    isLightMode = !isDarkTheme,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(156.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .clickable(onClick = onRefreshConnection),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "● ${if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "Wi-Fi" else "Offline"} · $battText",
+                        color = if (uiState.isModuleConnected) accent else muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (uiState.lockModeAman) "TERKUNCI" else if (isRunning) "MESIN AKTIF" else "SIAGA",
+                        color = if (uiState.lockModeAman) HazardAmber else if (isRunning) MotorEmerald else muted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            }
+
+            // Floating 3-Action Bar: Lock/Aman | Circular START | Unlock/Jok
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                        .border(1.dp, if (uiState.lockModeAman || uiState.carDoorsLocked) HazardAmber else borderCol, RoundedCornerShape(18.dp))
+                        .clickable {
+                            onExecuteAction(
+                                if (isCar) MotorAction.CAR_LOCK
+                                else if (uiState.lockModeAman) MotorAction.MODE_NORMAL else MotorAction.MODE_AMAN
+                            )
+                        }
+                        .padding(vertical = 13.dp, horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_btn_lock_door),
+                        contentDescription = null,
+                        tint = if (uiState.lockModeAman || uiState.carDoorsLocked) HazardAmber else ink,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isCar) "Kunci" else "Aman",
+                        color = ink,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(if (isRunning) MotorEmerald else accent)
+                        .border(2.dp, Color.White.copy(alpha = if (isDarkTheme) 0.35f else 0.85f), CircleShape)
+                        .clickable {
+                            if (isCar) {
+                                onExecuteAction(if (isRunning) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START)
+                            } else {
+                                onExecuteAction(if (isRunning) MotorAction.IGNITION_OFF else MotorAction.DIRECT_START)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_btn_engine_power),
+                            contentDescription = "Start Stop",
+                            tint = if (isDarkTheme) Color(0xFF06121A) else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isRunning) "STOP" else "START",
+                            color = if (isDarkTheme) Color(0xFF06121A) else Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(18.dp))
+                        .clickable { onExecuteAction(if (isCar) MotorAction.CAR_UNLOCK else MotorAction.SEAT) }
+                        .padding(vertical = 13.dp, horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(id = if (isCar) R.drawable.ic_btn_unlock_door else R.drawable.ic_btn_seat_open),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isCar) "Buka" else "Jok",
+                        color = ink,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // 2x2 Status-Dot Floating Pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HyperStatusPill(
+                    label = if (isCar) "ACC / AC" else "Kontak",
+                    iconRes = if (isCar) R.drawable.ic_btn_ac_fan else R.drawable.ic_btn_ignition_key,
+                    active = if (isCar) uiState.carAcOn else uiState.ignitionOn,
+                    accent = accent,
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    ink = ink,
+                    muted = muted,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (isCar) onExecuteAction(if (uiState.carAcOn) MotorAction.CAR_AC_OFF else MotorAction.CAR_AC_ON)
+                        else onToggleIgnition()
+                    }
+                )
+                HyperStatusPill(
+                    label = if (isCar) "Hazard" else "Cari Motor",
+                    iconRes = if (isCar) R.drawable.ic_btn_hazard else R.drawable.ic_btn_finder_radar,
+                    active = isCar && uiState.carHazardOn,
+                    accent = HazardAmber,
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    ink = ink,
+                    muted = muted,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onExecuteAction(if (isCar) MotorAction.CAR_HAZARD_TOGGLE else MotorAction.FIND_MOTOR) }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HyperStatusPill(
+                    label = if (isCar) "Sirine" else "Pemanas",
+                    iconRes = if (isCar) R.drawable.ic_btn_siren_horn else R.drawable.ic_btn_warmup_timer,
+                    active = !isCar && uiState.warmUpTimer.isRunning,
+                    accent = MotorEmerald,
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    ink = ink,
+                    muted = muted,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (isCar) onExecuteAction(MotorAction.CAR_SIRINE_ON)
+                        else onOpenWarmUpSheet()
+                    }
+                )
+                HyperStatusPill(
+                    label = if (isCar) "Mode Aman" else "Senyap",
+                    iconRes = if (isCar) R.drawable.ic_btn_shield_safe else R.drawable.ic_btn_siren_horn,
+                    active = if (isCar) uiState.lockModeAman else uiState.settings.silenceMode,
+                    accent = if (isCar) AlertCrimson else accent,
+                    cardBg = cardBg,
+                    borderCol = borderCol,
+                    ink = ink,
+                    muted = muted,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (isCar) onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN)
+                        else onToggleSilence()
+                    }
+                )
+            }
+
+            // Bottom Micro Automation Strip
+            if (isCar) {
+                CarAutomationPillsRow(
+                    title = "OTOMATISASI · MOBIL",
+                    proximityOn = uiState.settings.autoStartEnabled,
+                    alarmRemOn = uiState.carAlarmBrake,
+                    modeAmanOn = uiState.lockModeAman,
+                    silentOn = uiState.settings.silenceMode,
+                    accent = accent,
+                    darkSurface = isDarkTheme,
+                    onToggleProximity = { onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON) },
+                    onToggleAlarmRem = { onExecuteAction(if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON) },
+                    onToggleModeAman = { onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN) },
+                    onToggleSilent = { onExecuteAction(if (uiState.settings.silenceMode) MotorAction.CAR_SILENT_OFF else MotorAction.CAR_SILENT_ON) }
+                )
+            } else {
+                AutomationPillsRow(
+                    title = "OTOMATISASI · MOTOR",
+                    proximityOn = uiState.settings.autoStartEnabled,
+                    vibrationOn = uiState.settings.vibrationSensorEnabled,
+                    warmUpRunning = uiState.warmUpTimer.isRunning,
+                    warmUpLabel = if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "WARM-UP",
+                    silentOn = uiState.settings.silenceMode,
+                    accent = accent,
+                    darkSurface = isDarkTheme,
+                    onToggleProximity = onToggleAutoStart,
+                    onToggleVibration = onToggleVibrationSensor,
+                    onClickWarmUp = onOpenWarmUpSheet,
+                    onToggleSilent = onToggleSilence
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HyperStatusPill(
+    label: String,
+    @androidx.annotation.DrawableRes iconRes: Int,
+    active: Boolean,
+    accent: Color,
+    cardBg: Color,
+    borderCol: Color,
+    ink: Color,
+    muted: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (active) accent.copy(alpha = 0.14f) else cardBg)
+            .border(1.dp, if (active) accent.copy(alpha = 0.65f) else borderCol, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                tint = if (active) accent else ink,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                color = ink,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(if (active) accent else muted.copy(alpha = 0.35f))
+        )
+    }
+}
+
+// ============================================================================
+// KONSEP 3: ONE-HAND THUMB COCKPIT (ERGONOMIS 1 JEMPOL)
+// ============================================================================
+@Composable
+private fun OneHandThumbCockpit(
+    uiState: WifiMotorUiState,
+    isDarkTheme: Boolean,
+    onSelectVehicleMode: (VehicleMode) -> Unit,
+    onCycleThemeStyle: () -> Unit,
+    onExecuteAction: (MotorAction) -> Unit,
+    onToggleIgnition: () -> Unit,
+    onToggleAutoStart: () -> Unit,
+    onToggleSilence: () -> Unit,
+    onToggleVibrationSensor: () -> Unit,
+    onOpenWarmUpSheet: () -> Unit,
+    onOpenVehiclePicker: () -> Unit,
+    onRefreshConnection: () -> Unit
+) {
+    val isCar = uiState.isCarMode
+    val isRunning = uiState.ignitionOn || uiState.engineStartedInCycle
+    val accent = when {
+        uiState.lockModeAman -> HazardAmber
+        isCar && isDarkTheme -> CarIceBlue
+        isCar -> PearlBlue
+        isDarkTheme -> MotorCyan
+        else -> MotorEmerald
+    }
+    val heroBg = if (isDarkTheme) Color(0xFF0B0D12) else Color.White
+    val sheetBg = if (isDarkTheme) Color(0xFF10141F) else Color(0xFFF3F6FA)
+    val tileBg = if (isDarkTheme) Color(0xFF181F30) else Color.White
+    val borderCol = if (isDarkTheme) Color(0x1EFFFFFF) else PearlBorder
+    val ink = if (isDarkTheme) Color.White else PearlInk
+    val muted = if (isDarkTheme) Color(0xFF94A3B8) else PearlMuted
+    val battText = uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "12V"
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderCol, RoundedCornerShape(28.dp)),
+        shape = RoundedCornerShape(28.dp),
+        color = heroBg,
+        shadowElevation = if (isDarkTheme) 10.dp else 5.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top Uninterrupted Showcase Half
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(heroBg)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isCar) "AUTORA" else "BIKORA",
+                        color = ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.clickable(onClick = onOpenVehiclePicker)
+                    )
+                    CompactVehiclePillSwitcher(
+                        selected = uiState.settings.vehicleMode,
+                        effective = uiState.effectiveVehicleMode,
+                        accent = accent,
+                        darkSurface = isDarkTheme,
+                        onSelect = onSelectVehicleMode
+                    )
+                    ThemeCycleChip(
+                        label = "1-Jempol",
+                        accent = accent,
+                        darkSurface = isDarkTheme,
+                        onClick = onCycleThemeStyle
+                    )
+                }
+
+                VehicleRadarCanvas(
+                    isCar = isCar,
+                    accent = accent,
+                    radarActive = uiState.settings.autoStartEnabled,
+                    hazardBlink = isCar && uiState.carHazardOn,
+                    engineGlow = isRunning,
+                    isLightMode = !isDarkTheme,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(152.dp)
+                        .clickable(onClick = onOpenVehiclePicker)
+                )
+            }
+
+            // Bottom Elevated Thumb-Zone Control Sheet
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(sheetBg)
+                    .border(1.dp, borderCol, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Status mini strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onRefreshConnection),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "● ${if (uiState.isModuleConnected) "TERHUBUNG" else "OFFLINE"} · $battText",
+                        color = if (uiState.isModuleConnected) accent else muted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (uiState.lockModeAman) "MODE AMAN" else if (isRunning) "MESIN HIDUP" else "SIAGA",
+                        color = if (uiState.lockModeAman) HazardAmber else if (isRunning) MotorEmerald else muted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                // Big 3-Column Thumb Primary Row: [Kunci/Aman] | [GIANT ENGINE] | [Buka/Jok]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(tileBg)
+                            .border(1.dp, if (uiState.lockModeAman || uiState.carDoorsLocked) HazardAmber else borderCol, RoundedCornerShape(20.dp))
+                            .clickable {
+                                onExecuteAction(
+                                    if (isCar) MotorAction.CAR_LOCK
+                                    else if (uiState.lockModeAman) MotorAction.MODE_NORMAL else MotorAction.MODE_AMAN
+                                )
+                            }
+                            .padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_btn_lock_door),
+                            contentDescription = null,
+                            tint = if (uiState.lockModeAman || uiState.carDoorsLocked) HazardAmber else ink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isCar) "Kunci" else "Aman",
+                            color = ink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(if (isRunning) MotorEmerald else accent)
+                            .clickable {
+                                if (isCar) {
+                                    onExecuteAction(if (isRunning) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START)
+                                } else {
+                                    onExecuteAction(if (isRunning) MotorAction.IGNITION_OFF else MotorAction.DIRECT_START)
+                                }
+                            }
+                            .padding(vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_btn_engine_power),
+                            contentDescription = "Engine",
+                            tint = if (isDarkTheme) Color(0xFF06131A) else Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = if (isRunning) "STOP" else "ENGINE",
+                            color = if (isDarkTheme) Color(0xFF06131A) else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(tileBg)
+                            .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                            .clickable { onExecuteAction(if (isCar) MotorAction.CAR_UNLOCK else MotorAction.SEAT) }
+                            .padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = if (isCar) R.drawable.ic_btn_unlock_door else R.drawable.ic_btn_seat_open),
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isCar) "Buka" else "Jok",
+                            color = ink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Secondary Wide Thumb Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HyperStatusPill(
+                        label = if (isCar) "ACC / AC" else "Kontak",
+                        iconRes = if (isCar) R.drawable.ic_btn_ac_fan else R.drawable.ic_btn_ignition_key,
+                        active = if (isCar) uiState.carAcOn else uiState.ignitionOn,
+                        accent = accent,
+                        cardBg = tileBg,
+                        borderCol = borderCol,
+                        ink = ink,
+                        muted = muted,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (isCar) onExecuteAction(if (uiState.carAcOn) MotorAction.CAR_AC_OFF else MotorAction.CAR_AC_ON)
+                            else onToggleIgnition()
+                        }
+                    )
+                    HyperStatusPill(
+                        label = if (isCar) "Hazard" else "Finder",
+                        iconRes = if (isCar) R.drawable.ic_btn_hazard else R.drawable.ic_btn_finder_radar,
+                        active = isCar && uiState.carHazardOn,
+                        accent = HazardAmber,
+                        cardBg = tileBg,
+                        borderCol = borderCol,
+                        ink = ink,
+                        muted = muted,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onExecuteAction(if (isCar) MotorAction.CAR_HAZARD_TOGGLE else MotorAction.FIND_MOTOR) }
+                    )
+                }
+
+                // Compact Bottom Automation Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(tileBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (uiState.settings.autoStartEnabled) "● Proximity" else "Proximity",
+                        color = if (uiState.settings.autoStartEnabled) accent else muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            if (isCar) onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON)
+                            else onToggleAutoStart()
+                        }
+                    )
+                    Text(
+                        text = if (isCar) {
+                            if (uiState.carAlarmBrake) "● Rem" else "Alarm Rem"
+                        } else {
+                            if (uiState.settings.vibrationSensorEnabled) "● Getar" else "Getar"
+                        },
+                        color = if (if (isCar) uiState.carAlarmBrake else uiState.settings.vibrationSensorEnabled) accent else muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            if (isCar) onExecuteAction(if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON)
+                            else onToggleVibrationSensor()
+                        }
+                    )
+                    Text(
+                        text = if (isCar) {
+                            if (uiState.lockModeAman) "● Aman" else "Aman"
+                        } else {
+                            if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "Pemanas"
+                        },
+                        color = if (if (isCar) uiState.lockModeAman else uiState.warmUpTimer.isRunning) MotorEmerald else muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            if (isCar) onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN)
+                            else onOpenWarmUpSheet()
+                        }
+                    )
+                    Text(
+                        text = if (uiState.settings.silenceMode) "● Senyap" else "Senyap",
+                        color = if (uiState.settings.silenceMode) HazardAmber else muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            if (isCar) onExecuteAction(if (uiState.settings.silenceMode) MotorAction.CAR_SILENT_OFF else MotorAction.CAR_SILENT_ON)
+                            else onToggleSilence()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+

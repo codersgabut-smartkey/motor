@@ -973,7 +973,8 @@ internal fun WifiMotorAppRoot(
                                 onUpdateVehicleMode = viewModel::setVehicleMode,
                                 onCycleThemeStyle = {
                                     val nextStyle = when (uiState.settings.menuLayoutStyle) {
-                                        com.sarama.motor.data.MenuLayoutStyle.CLASSIC,
+                                        com.sarama.motor.data.MenuLayoutStyle.CLASSIC ->
+                                            com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT
                                         com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT ->
                                             com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD
                                         com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD ->
