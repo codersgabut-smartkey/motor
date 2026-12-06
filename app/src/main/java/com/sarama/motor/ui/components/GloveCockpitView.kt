@@ -426,15 +426,17 @@ private fun GloveHeaderBar(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    val modeTitle = if (uiState.isCarMode) "Mode Berkendara" else "Mode Stang"
+                    val vehicleLower = if (uiState.isCarMode) "mobil" else "motor"
                     Text(
                         text = when {
-                            isTouchLocked -> "Layar Terkunci • Aman dari air hujan"
-                            isScanningDevices -> "Mencari perangkat motor..."
-                            uiState.isModuleConnected -> "Mode Stang • Terhubung • Layar Aktif"
+                            isTouchLocked -> "Layar Terkunci • Aman dari sentuhan tak sengaja"
+                            isScanningDevices -> "Mencari perangkat $vehicleLower..."
+                            uiState.isModuleConnected -> "$modeTitle • Terhubung • Layar Aktif"
                             uiState.isAutoReconnecting && uiState.autoReconnectAttempt > 0 ->
                                 "Menyambung ulang (#${uiState.autoReconnectAttempt})..."
                             uiState.isAutoReconnecting -> "Menyambung ulang otomatis..."
-                            else -> "Mode Stang • Menunggu Perangkat"
+                            else -> "$modeTitle • Menunggu Perangkat"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = when {

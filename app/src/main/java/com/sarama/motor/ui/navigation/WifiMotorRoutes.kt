@@ -12,6 +12,8 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.TwoWheeler
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.sarama.motor.ui.components.SaramaCarFilledIcon
+import com.sarama.motor.ui.components.SaramaCarOutlinedIcon
 
 object WifiMotorRoutes {
     const val ROUTE_DASHBOARD = "dashboard"
@@ -73,5 +75,21 @@ val compactTopLevelDestinations = topLevelDestinations.filter {
     it.route != WifiMotorRoutes.ROUTE_GUIDE_ABOUT
 }
 
-fun destinationsForMenuLayout(style: com.sarama.motor.data.MenuLayoutStyle): List<TopLevelDestination> =
-    if (style.usesCompactFourTabs) compactTopLevelDestinations else topLevelDestinations
+fun destinationsForMenuLayout(
+    style: com.sarama.motor.data.MenuLayoutStyle,
+    isCarMode: Boolean = false
+): List<TopLevelDestination> {
+    val base = if (style.usesCompactFourTabs) compactTopLevelDestinations else topLevelDestinations
+    if (!isCarMode) return base
+    return base.map { dest ->
+        if (dest.route == WifiMotorRoutes.ROUTE_MOTORS) {
+            dest.copy(
+                label = "Mobil",
+                selectedIcon = SaramaCarFilledIcon,
+                unselectedIcon = SaramaCarOutlinedIcon
+            )
+        } else {
+            dest
+        }
+    }
+}

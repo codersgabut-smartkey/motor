@@ -62,6 +62,9 @@ fun QuickMotorPickerSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selectedIsCar = motors.firstOrNull { it.isSelected }?.let {
+        SaramaDesignTokens.isCarCategory(it.category)
+    } ?: false
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -82,7 +85,7 @@ fun QuickMotorPickerSheet(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.TwoWheeler,
+                        imageVector = if (selectedIsCar) SaramaCarFilledIcon else Icons.Filled.TwoWheeler,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)
@@ -95,14 +98,14 @@ fun QuickMotorPickerSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Ganti Motor Cepat",
+                    text = "Ganti Kendaraan Cepat",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Pilih kendaraan untuk beralih kontrol secara instan",
+                    text = "Pilih unit Motor atau Mobil untuk beralih kontrol secara instan",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -126,6 +129,7 @@ fun QuickMotorPickerSheet(
                 ) {
                     items(motors, key = { it.id }) { motor ->
                     val sn = motor.serialNumber.ifBlank { if (motor.isSelected) globalSerialFallback else "" }
+                    val isCarItem = SaramaDesignTokens.isCarCategory(motor.category)
                     Surface(
                         color = if (motor.isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -155,7 +159,11 @@ fun QuickMotorPickerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (motor.isSelected) Icons.Filled.CheckCircle else Icons.Filled.TwoWheeler,
+                                    imageVector = when {
+                                        motor.isSelected -> Icons.Filled.CheckCircle
+                                        isCarItem -> SaramaCarFilledIcon
+                                        else -> Icons.Filled.TwoWheeler
+                                    },
                                     contentDescription = if (motor.isSelected) "Aktif" else motor.name,
                                     tint = if (motor.isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
@@ -202,7 +210,11 @@ fun QuickMotorPickerSheet(
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
-                                        text = if (motor.hasSeatActuator) "Buka Jok" else "Tanpa Jok",
+                                        text = when {
+                                            isCarItem -> "AUTORA PRO • Mobil"
+                                            motor.hasSeatActuator -> "Buka Jok"
+                                            else -> "Tanpa Jok"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -228,7 +240,7 @@ fun QuickMotorPickerSheet(
             ) {
                 Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Kelola / Tambah Profil Motor", textAlign = TextAlign.Center)
+                Text("Kelola / Tambah Profil Kendaraan", textAlign = TextAlign.Center)
             }
         }
     }
@@ -388,7 +400,7 @@ fun QuickParkingSheet(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Simpan titik GPS motor atau navigasi jalan kaki langsung dari Kokpit",
+                    text = "Simpan titik GPS kendaraan atau navigasi jalan kaki langsung dari Kokpit",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

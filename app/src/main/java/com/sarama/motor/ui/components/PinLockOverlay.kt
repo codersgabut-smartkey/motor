@@ -113,7 +113,8 @@ fun PinLockOverlay(
     modifier: Modifier = Modifier,
     customBackgroundPath: String = "",
     backgroundDimLevel: Float = 0.45f,
-    activeMotorName: String? = null
+    activeMotorName: String? = null,
+    isCarMode: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -417,7 +418,7 @@ fun PinLockOverlay(
                             modifier = Modifier.padding(bottom = 4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.TwoWheeler,
+                                imageVector = SaramaDesignTokens.filledVehicleIcon(isCarMode),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)

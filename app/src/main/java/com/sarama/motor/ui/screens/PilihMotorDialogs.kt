@@ -164,12 +164,20 @@ internal fun MotorEditorDialog(
         onDismiss()
     }
 
+    val isCarSelected = com.sarama.motor.ui.components.SaramaDesignTokens.isCarCategory(category)
+    val isDarkDialog = com.sarama.motor.ui.theme.isCockpitDarkTheme()
+    val defaultHeroRes = when {
+        isCarSelected && isDarkDialog -> R.drawable.hero_car_dark
+        isCarSelected -> R.drawable.hero_car_pearl
+        isDarkDialog -> R.drawable.hero_motor_dark
+        else -> R.drawable.hero_motor_pearl
+    }
     val previewBitmap by rememberMotorPhotoBitmap(
         photoPath = photoPath,
         maxDimension = 480
     )
     val defaultPreviewBitmap by rememberBundledDrawableBitmap(
-        resId = R.drawable.img_motor_hero_1795453923005,
+        resId = defaultHeroRes,
         maxDimension = 480,
         enabled = previewBitmap == null
     )
@@ -197,22 +205,23 @@ internal fun MotorEditorDialog(
         initialMotor?.serialNumber?.takeIf { it.isNotBlank() } ?: defaultSerial
     }
     val hasLockedSerial = savedSerialOriginal.trim().length >= 6
+    val vehicleWord = if (isCarSelected) "mobil" else "motor"
     val serialHelper = when {
         serialNumber.isBlank() && hasLockedSerial ->
             "Kode aktif (${NetworkValidator.maskSerialNumber(savedSerialOriginal)}) terkunci demi keamanan. Kosongkan jika tetap."
         serialNumber.isBlank() ->
-            "Minimal 6 karakter (wajib cocok dengan perangkat motor agar bisa terhubung)"
+            "Minimal 6 karakter (wajib cocok dengan perangkat $vehicleWord agar bisa terhubung)"
         serialNumber.trim().length < 6 ->
             "Kode kurang dari 6 karakter (${serialNumber.trim().length}/6)"
         else ->
-            "Valid • Kode Perangkat baru siap disimpan untuk motor ini"
+            "Valid • Kode Perangkat baru siap disimpan untuk $vehicleWord ini"
     }
 
     AlertDialog(
         onDismissRequest = handleDismiss,
         title = {
             Text(
-                text = if (initialMotor == null) "Tambah Profil Motor" else "Edit Profil Motor",
+                text = if (initialMotor == null) "Tambah Profil Kendaraan" else "Edit Profil Kendaraan",
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -228,18 +237,18 @@ internal fun MotorEditorDialog(
                 // Zero-Permission Photo Picker Preview & Controls
                 Surface(
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = if (isDarkDialog) androidx.compose.ui.graphics.Color(0xFF0B0D12) else androidx.compose.ui.graphics.Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(112.dp)
+                        .height(124.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         val displayPreview = previewBitmap ?: defaultPreviewBitmap
                         if (displayPreview != null) {
                             Image(
                                 bitmap = displayPreview,
-                                contentDescription = if (previewBitmap != null) "Pratinjau foto motor" else "Ilustrasi motor bawaan",
-                                contentScale = ContentScale.Crop,
+                                contentDescription = if (previewBitmap != null) "Pratinjau foto kendaraan" else "Ilustrasi kendaraan bawaan",
+                                contentScale = if (previewBitmap != null) ContentScale.Crop else ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -266,7 +275,7 @@ internal fun MotorEditorDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PhotoLibrary,
-                            contentDescription = "Pilih foto motor dari galeri",
+                            contentDescription = "Pilih foto kendaraan dari galeri",
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -296,7 +305,7 @@ internal fun MotorEditorDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nama Profil") },
-                    placeholder = { Text("Contoh: Vario Harian") },
+                    placeholder = { Text(if (isCarSelected) "Contoh: Avanza Harian" else "Contoh: Vario Harian") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -306,7 +315,7 @@ internal fun MotorEditorDialog(
                     value = brandModel,
                     onValueChange = { brandModel = it },
                     label = { Text("Merek & Tipe") },
-                    placeholder = { Text("Honda Vario 160") },
+                    placeholder = { Text(if (isCarSelected) "Toyota Avanza / Honda HRV" else "Honda Vario 160") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -469,26 +478,46 @@ internal fun MotorEditorDialog(
                         .testTag("input_motor_serial")
                 )
 
-                // Per-Motor Installed Hardware Capabilities (Custom Cockpit)
-                Text(
-                    text = "Fitur Tambahan di Motor",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    FilterChip(
-                        selected = hasSeatActuator,
-                        onClick = { hasSeatActuator = !hasSeatActuator },
-                        leadingIcon = if (hasSeatActuator) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        label = { Text("Pembuka Jok Otomatis", style = MaterialTheme.typography.labelMedium) },
-                        modifier = Modifier.testTag("chip_feat_seat")
+                // Per-Vehicle Installed Hardware Capabilities (Custom Cockpit)
+                if (isCarSelected) {
+                    Text(
+                        text = "Fitur Aktif di Mobil (AUTORA PRO)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Central Lock (Kunci/Buka Pintu), Interlock Rem, Sensor Pintu, AC & Audio (ACC), Lampu Hazard, dan Sirine Mobil aktif otomatis.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Fitur Tambahan di Motor",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = hasSeatActuator,
+                            onClick = { hasSeatActuator = !hasSeatActuator },
+                            leadingIcon = if (hasSeatActuator) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            label = { Text("Pembuka Jok Otomatis", style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.testTag("chip_feat_seat")
+                        )
+                    }
                 }
 
                 // Lightweight Oil Change & Service Log

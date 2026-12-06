@@ -67,7 +67,11 @@ import com.sarama.motor.R
 import com.sarama.motor.data.MotorEntity
 import com.sarama.motor.data.rememberMotorPhotoBitmap
 import com.sarama.motor.network.NetworkValidator
+import com.sarama.motor.ui.components.SaramaCarFilledIcon
+import com.sarama.motor.ui.components.SaramaDesignTokens
 import com.sarama.motor.ui.components.SaramaPageHeader
+import com.sarama.motor.ui.components.SaramaSectionLabel
+import com.sarama.motor.ui.components.SaramaSurfaceCard
 import com.sarama.motor.ui.components.SmartParkingCard
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.StatusOnline
@@ -121,20 +125,21 @@ fun PilihMotorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header_motors") {
+                val isCar = uiState.isCarMode
                 SaramaPageHeader(
-                    title = "Garasi Motor",
-                    subtitle = "Lokasi parkir GPS, pilih unit aktif, dan catatan servis."
+                    title = if (isCar) "Garasi Mobil" else "Garasi Motor",
+                    subtitle = if (isCar) {
+                        "Lokasi parkir GPS, profil AUTORA PRO, dan catatan servis."
+                    } else {
+                        "Lokasi parkir GPS, profil unit motor, dan catatan servis."
+                    },
+                    isCarMode = isCar,
+                    isConnected = uiState.isModuleConnected
                 )
             }
 
             item(key = "section_parking_label") {
-                Text(
-                    text = "LOKASI PARKIR TERAKHIR",
-                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.9.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
+                SaramaSectionLabel(text = "Lokasi Parkir Terakhir")
             }
 
             item(key = "motor_parking_card") {
@@ -150,46 +155,47 @@ fun PilihMotorScreen(
             }
 
             item(key = "section_fleet_label") {
-                Text(
-                    text = "UNIT MOTOR TERDAFTAR (${uiState.motors.size})",
-                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.9.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp)
+                SaramaSectionLabel(
+                    text = "Unit Kendaraan Terdaftar",
+                    countBadge = "${uiState.motors.size} unit",
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
             if (uiState.motors.isEmpty()) {
                 item(key = "empty_fleet_card") {
-                    Surface(
-                        shape = MotorCardShape,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("card_empty_garage")
+                    SaramaSurfaceCard(
+                        contentPadding = 22.dp,
+                        contentSpacing = 10.dp,
+                        modifier = Modifier.testTag("card_empty_garage")
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.TwoWheeler,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(34.dp)
-                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                shape = CircleShape,
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = SaramaDesignTokens.filledVehicleIcon(uiState.isCarMode),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = "Belum Ada Profil Kendaraan",
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Garasi masih kosong (0 unit). Tambahkan profil motor Anda untuk menyimpan nama kendaraan, nomor plat, dan riwayat ganti oli.",
+                                text = "Garasi masih kosong (0 unit). Tambahkan profil ${SaramaDesignTokens.vehicleNounLower(uiState.isCarMode)} Anda untuk menyimpan nama, nomor plat, kode perangkat, dan riwayat ganti oli.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -252,7 +258,7 @@ fun PilihMotorScreen(
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
-                contentDescription = "Tambah profil motor"
+                contentDescription = "Tambah profil kendaraan"
             )
         }
     }
@@ -341,7 +347,7 @@ fun PilihMotorScreen(
             },
             title = {
                 Text(
-                    text = "Hapus Profil Motor?",
+                    text = "Hapus Profil Kendaraan?",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -390,17 +396,25 @@ private fun MotorProfileCard(
 ) {
     val effectiveSerial = motor.serialNumber.ifBlank { fallbackGlobalSerial }
     val isDark = isCockpitDarkTheme()
+    val isCarProfile = remember(motor.category) { SaramaDesignTokens.isCarCategory(motor.category) }
     val primaryColor = MaterialTheme.colorScheme.primary
-    val cardContainerColor = if (motor.isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
+    val cardContainerColor = when {
+        motor.isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.38f else 0.48f)
+        isDark -> MaterialTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val cardBorderColor = when {
+        motor.isSelected -> primaryColor.copy(alpha = if (isDark) 0.52f else 0.45f)
+        isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
     }
 
     Surface(
         shape = MotorCardShape,
         color = cardContainerColor,
-        tonalElevation = if (motor.isSelected) 2.dp else 1.dp,
+        tonalElevation = if (isDark) (if (motor.isSelected) 2.dp else 1.dp) else 0.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        border = BorderStroke(1.dp, cardBorderColor),
         modifier = Modifier
             .fillMaxWidth()
             .clip(MotorCardShape)
@@ -438,7 +452,7 @@ private fun MotorProfileCard(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Filled.TwoWheeler,
+                                imageVector = if (isCarProfile) SaramaCarFilledIcon else Icons.Filled.TwoWheeler,
                                 contentDescription = motor.name,
                                 tint = if (motor.isSelected) {
                                     MaterialTheme.colorScheme.onPrimary
@@ -572,7 +586,12 @@ private fun MotorProfileCard(
                         )
                     }
                 }
-                if (motor.hasSeatActuator) {
+                if (isCarProfile) {
+                    ModuleCapabilityMiniBadge(
+                        icon = SaramaCarFilledIcon,
+                        label = "AUTORA PRO • Central Lock"
+                    )
+                } else if (motor.hasSeatActuator) {
                     ModuleCapabilityMiniBadge(iconRes = R.drawable.ic_motor_seat, label = "Buka Jok")
                 }
             }

@@ -290,9 +290,14 @@ fun SmartParkingCard(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(24.dp),
-        tonalElevation = 1.dp,
+        tonalElevation = if (isDark) 1.dp else 0.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.52f)
+        ),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
@@ -653,8 +658,15 @@ fun SaramaPageHeader(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
+    isCarMode: Boolean? = null,
+    isConnected: Boolean? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val brandText = when (isCarMode) {
+        true -> SaramaDesignTokens.brandTitle(true)
+        false -> SaramaDesignTokens.brandTitle(false)
+        null -> "SARAMA SMARTKEY"
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -667,7 +679,7 @@ fun SaramaPageHeader(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             AnimatedSaramaBrandTitle(
-                text = "BIKORA SMARTKEY",
+                text = brandText,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 10.sp,
                     letterSpacing = 1.5.sp
@@ -691,6 +703,12 @@ fun SaramaPageHeader(
         if (trailing != null) {
             Spacer(modifier = Modifier.width(8.dp))
             trailing()
+        } else if (isCarMode != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            SaramaVehicleContextBadge(
+                isCarMode = isCarMode,
+                isConnected = isConnected
+            )
         }
     }
 }

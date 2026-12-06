@@ -201,10 +201,13 @@ fun PasswordScreen(
                 title = "Kunci Aplikasi",
                 subtitle = "Atur PIN 4 digit atau Pola 3×3",
                 backTestTag = "btn_back_password",
+                isCarMode = uiState.isCarMode,
+                isConnected = uiState.isModuleConnected,
                 onBack = onBack
             )
         }
     ) { innerPadding ->
+        val isDarkScreen = com.sarama.motor.ui.theme.isCockpitDarkTheme()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -253,8 +256,13 @@ fun PasswordScreen(
                     item(key = "pin_setup_card") {
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            tonalElevation = 1.dp,
+                            color = if (isDarkScreen) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                            tonalElevation = if (isDarkScreen) 1.dp else 0.dp,
+                            shadowElevation = if (isDarkScreen) 0.dp else 1.5.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkScreen) 0.34f else 0.52f)
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -282,7 +290,7 @@ fun PasswordScreen(
                                     text = if (hasExistingPin) {
                                         "PIN 4 digit sudah tersimpan. Isi kolom di bawah jika ingin menggantinya."
                                     } else {
-                                        "Buat PIN 4 digit untuk mengunci akses Bikora SmartKey."
+                                        "Buat PIN 4 digit untuk mengunci akses Sarama SmartKey."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -785,13 +793,23 @@ fun SerialScreen(
         }
     }
 
+    val isCar = uiState.isCarMode
+    val vehicleLower = if (isCar) "mobil" else "motor"
+    val isDarkSerial = com.sarama.motor.ui.theme.isCockpitDarkTheme()
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
             GlassSubScreenTopBar(
                 title = "Kode & Info Perangkat",
-                subtitle = "Kunci akses perangkat Bikora SmartKey di motor",
+                subtitle = if (isCar) {
+                    "Kunci akses perangkat AUTORA PRO di mobil"
+                } else {
+                    "Kunci akses perangkat Bikora SmartKey di motor"
+                },
                 backTestTag = "btn_back_serial",
+                isCarMode = isCar,
+                isConnected = uiState.isModuleConnected,
                 onBack = onBack
             )
         }
@@ -828,7 +846,7 @@ fun SerialScreen(
                                 tint = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                             Text(
-                                text = "Kode Perangkat adalah kunci akses motor Anda. Pastikan sesuai dengan stiker perangkat agar aplikasi dapat terhubung. Kode tersimpan dikunci agar tidak bisa disalin orang lain.",
+                                text = "Kode Perangkat adalah kunci akses $vehicleLower Anda. Pastikan sesuai dengan stiker perangkat agar aplikasi dapat terhubung. Kode tersimpan dikunci agar tidak bisa disalin orang lain.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -839,8 +857,13 @@ fun SerialScreen(
                 item {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 1.dp,
+                        color = if (isDarkSerial) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        tonalElevation = if (isDarkSerial) 1.dp else 0.dp,
+                        shadowElevation = if (isDarkSerial) 0.dp else 1.5.dp,
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkSerial) 0.34f else 0.52f)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -866,9 +889,9 @@ fun SerialScreen(
                             }
                             Text(
                                 text = if (hasSavedSerial) {
-                                    "Kode aktif saat ini terkunci aman. Isi kode baru (minimal 6 karakter) hanya jika Anda mengganti perangkat motor."
+                                    "Kode aktif saat ini terkunci aman. Isi kode baru (minimal 6 karakter) hanya jika Anda mengganti perangkat $vehicleLower."
                                 } else {
-                                    "Masukkan Kode Perangkat (minimal 6 huruf/angka) yang tertera pada stiker Bikora SmartKey."
+                                    "Masukkan Kode Perangkat (minimal 6 huruf/angka) yang tertera pada stiker Sarama SmartKey."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -957,7 +980,7 @@ fun SerialScreen(
                                 uiState.isModuleConnected ->
                                     "Terhubung & Terverifikasi"
                                 else ->
-                                    "Terbaca otomatis saat motor terhubung"
+                                    "Terbaca otomatis saat $vehicleLower terhubung"
                             }
                             InfoKeyValueRow(
                                 label = "Versi Perangkat",
@@ -1003,7 +1026,7 @@ fun SerialScreen(
             title = { Text("Ganti Kode Perangkat?") },
             text = {
                 Text(
-                    text = "Pastikan Kode Perangkat baru sesuai dengan stiker pada perangkat di motor Anda. Jika tidak cocok, aplikasi tidak dapat terhubung.",
+                    text = "Pastikan Kode Perangkat baru sesuai dengan stiker pada perangkat di $vehicleLower Anda. Jika tidak cocok, aplikasi tidak dapat terhubung.",
                     style = MaterialTheme.typography.bodySmall
                 )
             },
@@ -1052,6 +1075,8 @@ private fun GlassSubScreenTopBar(
     title: String,
     subtitle: String,
     backTestTag: String,
+    isCarMode: Boolean? = null,
+    isConnected: Boolean? = null,
     onBack: () -> Unit
 ) {
     Box(
@@ -1085,6 +1110,8 @@ private fun GlassSubScreenTopBar(
             SaramaPageHeader(
                 title = title,
                 subtitle = subtitle,
+                isCarMode = isCarMode,
+                isConnected = isConnected,
                 modifier = Modifier.weight(1f)
             )
         }

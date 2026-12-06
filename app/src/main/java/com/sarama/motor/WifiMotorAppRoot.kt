@@ -389,8 +389,9 @@ internal fun WifiMotorAppRoot(
     }
 
     fun launchVoiceCommand() {
+        val vehicleWord = if (uiState.isCarMode) "mobil" else "motor"
         val promptLabel = if (uiState.settings.smartOfflineVoiceEnabled) {
-            "Ucapkan perintah motor"
+            "Ucapkan perintah $vehicleWord"
         } else {
             "Ucapkan Perintah"
         }
@@ -870,6 +871,7 @@ internal fun WifiMotorAppRoot(
                     AutoReconnectTopStatusBar(
                         visible = showAutoReconnectBar,
                         attempt = maxOf(uiState.autoReconnectAttempt, uiState.wsReconnectAttempt),
+                        isCarMode = uiState.isCarMode,
                         onRetryNow = onQuickReconnectDirect
                     )
                     if (showTopLevelNav && navMenuPosition == com.sarama.motor.data.NavMenuPosition.TOP) {
@@ -879,6 +881,7 @@ internal fun WifiMotorAppRoot(
                             isAutoReconnecting = uiState.isAutoReconnecting,
                             isSerialConfigured = uiState.settings.isSerialConfigured,
                             menuLayoutStyle = menuLayoutStyle,
+                            isCarMode = uiState.isCarMode,
                             onNavigate = navigateTopLevel
                         )
                     }
@@ -892,6 +895,7 @@ internal fun WifiMotorAppRoot(
                         isAutoReconnecting = uiState.isAutoReconnecting,
                         isSerialConfigured = uiState.settings.isSerialConfigured,
                         menuLayoutStyle = menuLayoutStyle,
+                        isCarMode = uiState.isCarMode,
                         onNavigate = navigateTopLevel
                     )
                 }
@@ -909,6 +913,7 @@ internal fun WifiMotorAppRoot(
                         isAutoReconnecting = uiState.isAutoReconnecting,
                         isSerialConfigured = uiState.settings.isSerialConfigured,
                         menuLayoutStyle = menuLayoutStyle,
+                        isCarMode = uiState.isCarMode,
                         onNavigate = navigateTopLevel
                     )
                 }
@@ -1184,6 +1189,7 @@ internal fun WifiMotorAppRoot(
 
     if (showOverlayPermissionDialog) {
         OverlayPermissionDialog(
+            isCarMode = uiState.isCarMode,
             onOpenSettings = {
                 showOverlayPermissionDialog = false
                 suppressNextBackgroundLock = true

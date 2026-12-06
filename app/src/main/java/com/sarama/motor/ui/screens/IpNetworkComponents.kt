@@ -100,62 +100,75 @@ import com.sarama.motor.viewmodel.HotspotProvisionUiState
 internal fun DiscoveredHostRow(
     host: DiscoveredHost,
     isSelected: Boolean,
+    isCarMode: Boolean = false,
     onCopyIp: () -> Unit,
     onUseHost: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer
-                }
-            )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Perangkat Motor",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (host.isLastConnected) "Terakhir terhubung • Siap digunakan" else "Siap digunakan",
-                style = MaterialTheme.typography.labelSmall,
-                color = when {
-                    isSelected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    host.isLastConnected -> MaterialTheme.colorScheme.tertiary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-        }
-        IconButton(
-            onClick = onCopyIp,
-            modifier = Modifier.testTag("btn_copy_host_${host.ip}")
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ContentCopy,
-                contentDescription = "Salin alamat perangkat",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        FilledTonalButton(
-            onClick = onUseHost,
-            modifier = Modifier.testTag("btn_use_host_${host.ip}")
-        ) {
-            if (isSelected) {
-                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Aktif")
+    val isDark = isCockpitDarkTheme()
+    val vehicleLabel = if (isCarMode) "Perangkat Mobil" else "Perangkat Motor"
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer
+            isDark -> MaterialTheme.colorScheme.surfaceContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
             } else {
-                Text("Pakai")
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.52f)
+            }
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = vehicleLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (host.isLastConnected) "Terakhir terhubung • Siap digunakan" else "Siap digunakan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when {
+                        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        host.isLastConnected -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            IconButton(
+                onClick = onCopyIp,
+                modifier = Modifier.testTag("btn_copy_host_${host.ip}")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "Salin alamat perangkat",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            FilledTonalButton(
+                onClick = onUseHost,
+                modifier = Modifier.testTag("btn_use_host_${host.ip}")
+            ) {
+                if (isSelected) {
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Aktif")
+                } else {
+                    Text("Pakai")
+                }
             }
         }
     }
@@ -268,12 +281,20 @@ private fun RadarCenterIcon(
 @Composable
 internal fun WifiProvisioningEntryCard(
     isModuleConnected: Boolean,
+    isCarMode: Boolean = false,
     onOpenProvisionDialog: () -> Unit
 ) {
+    val isDark = isCockpitDarkTheme()
+    val vehicleLower = if (isCarMode) "mobil" else "motor"
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp,
+        color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        tonalElevation = if (isDark) 1.dp else 0.dp,
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.52f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_wifi_provisioning_entry")
@@ -314,7 +335,7 @@ internal fun WifiProvisioningEntryCard(
                         text = if (isModuleConnected) {
                             "Perangkat sudah terhubung. Untuk ganti HP atau Hotspot, atur ulang koneksi lewat Tombol 4 Remote Fisik (3x cepat + tahan tombol ke-4)."
                         } else {
-                            "Untuk unit baru atau ganti HP: hubungkan perangkat motor ke nama dan sandi Hotspot HP Anda."
+                            "Untuk unit baru atau ganti HP: hubungkan perangkat $vehicleLower ke nama dan sandi Hotspot HP Anda."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -341,6 +362,7 @@ internal fun WifiProvisioningEntryCard(
 internal fun WifiProvisioningDialog(
     initialSerial: String,
     provisionState: HotspotProvisionUiState,
+    isCarMode: Boolean = false,
     onDismiss: () -> Unit,
     onOpenWifiSettings: () -> Unit,
     onOpenHotspotSettings: () -> Unit,
@@ -348,6 +370,8 @@ internal fun WifiProvisioningDialog(
     onSubmitProvision: (serial: String, ssid: String, password: String) -> Unit
 ) {
     val isDark = isCockpitDarkTheme()
+    val vehicleLabel = if (isCarMode) "Mobil" else "Motor"
+    val vehicleLower = if (isCarMode) "mobil" else "motor"
     val okTint = if (isDark) StatusOnline else StatusOnlineLight
     val errTint = if (isDark) StatusDanger else StatusDangerLight
 
@@ -369,7 +393,7 @@ internal fun WifiProvisioningDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = {
             Text(
-                text = "Pasangkan Perangkat Motor",
+                text = "Pasangkan Perangkat $vehicleLabel",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -405,7 +429,7 @@ internal fun WifiProvisioningDialog(
                             }
                             Text(
                                 text = provisionState.statusMessage
-                                    ?: "Nyalakan Hotspot HP Anda sekarang, lalu ketuk Cari & Sambungkan Motor untuk mulai mengendalikan motor.",
+                                    ?: "Nyalakan Hotspot HP Anda sekarang, lalu ketuk Cari & Sambungkan $vehicleLabel untuk mulai mengendalikan $vehicleLower.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )

@@ -64,11 +64,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sarama.motor.ui.components.SaramaDesignTokens
+import com.sarama.motor.ui.components.SaramaPageHeader
+import com.sarama.motor.ui.components.SaramaSectionLabel
+import com.sarama.motor.ui.components.SaramaSurfaceCard
 import com.sarama.motor.ui.components.openAndroidHotspotSettings
 import com.sarama.motor.ui.components.openAndroidWifiSettings
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.StatusDanger
 import com.sarama.motor.ui.theme.StatusDangerLight
+import com.sarama.motor.ui.theme.StatusInfo
+import com.sarama.motor.ui.theme.StatusInfoLight
 import com.sarama.motor.ui.theme.StatusOnline
 import com.sarama.motor.ui.theme.StatusOnlineLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
@@ -156,21 +162,33 @@ fun IpNetworkScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Cardless Top Branding & Title
+            val isCar = uiState.isCarMode
+            val vehicleLabel = SaramaDesignTokens.vehicleNoun(isCar)
+            val vehicleLower = SaramaDesignTokens.vehicleNounLower(isCar)
+            val infoTint = if (isDark) StatusInfo else StatusInfoLight
+
+            item(key = "network_page_header") {
+                SaramaPageHeader(
+                    title = "Jaringan & Koneksi",
+                    subtitle = if (isCar) {
+                        "Hotspot HP, BLE 5.0 Hybrid, dan pemasangan modul AUTORA PRO."
+                    } else {
+                        "Hotspot HP, pencarian otomatis, dan pemasangan modul SmartKey."
+                    },
+                    isCarMode = isCar,
+                    isConnected = uiState.isModuleConnected
+                )
+            }
+
+            // Unified Telemetry Connection Card
             item(key = "network_header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                SaramaSurfaceCard(
+                    highlighted = uiState.isModuleConnected,
+                    contentPadding = 16.dp,
+                    contentSpacing = 12.dp
                 ) {
-                    // Compact Header Strip & Status
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -189,13 +207,15 @@ fun IpNetworkScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Koneksi Motor",
+                                text = "Koneksi $vehicleLabel",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             val connectionHint = when {
-                                uiState.isModuleConnected -> "Motor siap dikendalikan"
+                                uiState.isModuleConnected && uiState.isBleActive -> "BLE 5.0 aktif • $vehicleLabel siap dikendalikan"
+                                uiState.isModuleConnected && uiState.isWebSocketConnected -> "WebSocket real-time aktif • Siap dikendalikan"
+                                uiState.isModuleConnected -> "$vehicleLabel siap dikendalikan"
                                 uiState.localNetwork.isHotspotActive -> "Hotspot HP aktif • Siap mencari"
                                 uiState.localNetwork.isWifiConnected -> "WiFi aktif • Siap mencari"
                                 else -> "Nyalakan Hotspot HP untuk menyambungkan"
@@ -203,7 +223,7 @@ fun IpNetworkScreen(
                             Text(
                                 text = connectionHint,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(
@@ -216,13 +236,54 @@ fun IpNetworkScreen(
                         }
                     }
 
-                    // Compact Action Bar (Hotspot & Quick Connect & Mode Toggle)
+                    // Live Transport Telemetry Chips (WiFi / WS / BLE)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val transportLabel = when {
+                            uiState.isBleActive -> "BLE 5.0 Aktif"
+                            uiState.isWebSocketConnected -> "WebSocket Real-time"
+                            uiState.isModuleConnected -> "HTTP Lokal"
+                            else -> "Siaga"
+                        }
+                        Surface(
+                            color = infoTint.copy(alpha = 0.14f),
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = transportLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = infoTint,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (uiState.moduleRssi != null && uiState.isModuleConnected) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "${uiState.moduleRssi} dBm",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Compact Action Bar (Hotspot & Quick Connect)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = { openAndroidHotspotSettings(context) },
+                            shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -236,6 +297,7 @@ fun IpNetworkScreen(
                         FilledTonalButton(
                             onClick = onQuickReconnect,
                             enabled = !uiState.isQuickReconnecting,
+                            shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1.1f)
@@ -251,226 +313,208 @@ fun IpNetworkScreen(
                             Text("Sambung Cepat", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-
-                    // Auto Scan Header Label
-                    Text(
-                        text = "PENCARIAN PERANGKAT OTOMATIS",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
                 }
+            }
+
+            item(key = "section_auto_scan_label") {
+                SaramaSectionLabel(text = "Pencarian Perangkat Otomatis")
             }
 
             // MODE OTOMATIS (AUTO SCAN)
             item(key = "auto_mode_panel") {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("card_auto_detect_ip")
+                SaramaSurfaceCard(
+                    contentPadding = 16.dp,
+                    contentSpacing = 12.dp,
+                    modifier = Modifier.testTag("card_auto_detect_ip")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
+                        RadarPulseBadge(
+                            isScanning = uiState.scanState.isScanning,
+                            accent = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Cari Perangkat di Hotspot HP",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Otomatis menemukan perangkat $vehicleLower di Hotspot HP Anda dan langsung menyimpannya.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (uiState.scanState.isScanning) {
+                        val progress = uiState.scanState.scannedCount.toFloat() /
+                            uiState.scanState.totalCount.coerceAtLeast(1)
+                        LinearProgressIndicator(
+                            progress = { progress },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                RadarPulseBadge(
-                                    isScanning = uiState.scanState.isScanning,
-                                    accent = MaterialTheme.colorScheme.primary
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Cari Perangkat di Hotspot HP",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Otomatis menemukan perangkat motor di Hotspot HP Anda dan langsung menyimpannya.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (uiState.scanState.isScanning) {
-                                val progress = uiState.scanState.scannedCount.toFloat() /
-                                    uiState.scanState.totalCount.coerceAtLeast(1)
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            uiState.scanState.statusNote?.let { note ->
-                                Text(
-                                    text = note,
-                                    fontFamily = JetBrainsMonoFamily,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (uiState.scanState.autoSavedIp != null) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    fontWeight = if (uiState.scanState.autoSavedIp != null) FontWeight.Bold else FontWeight.Normal,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            if (uiState.scanState.isScanning) {
-                                Button(
-                                    onClick = onStopScan,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.error
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("btn_stop_scan")
-                                ) {
-                                    Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Hentikan Pencarian")
-                                }
-                            } else {
-                                Button(
-                                    onClick = {
-                                        val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
-                                        onAutoScanAndSave("", port)
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("btn_auto_scan_and_save")
-                                ) {
-                                    Icon(Icons.Filled.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Cari & Sambungkan Motor")
-                                }
-                            }
-                            if (!uiState.isModuleConnected && !uiState.scanState.isScanning) {
-                                val hotspotReady = uiState.localNetwork.isHotspotActive || uiState.localNetwork.isWifiConnected
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                        .testTag("card_network_setup_checklist"),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SetupStepChip(
-                                        stepLabel = "1. Hotspot HP",
-                                        done = hotspotReady,
-                                        doneTint = onlineTint,
-                                        onClick = { openAndroidHotspotSettings(context) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("chip_checklist_hotspot")
-                                    )
-                                    SetupStepChip(
-                                        stepLabel = "2. Perangkat Siap",
-                                        done = false,
-                                        doneTint = onlineTint,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    SetupStepChip(
-                                        stepLabel = "3. Cari Motor",
-                                        done = false,
-                                        doneTint = onlineTint,
-                                        onClick = {
-                                            val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
-                                            onAutoScanAndSave("", port)
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("chip_checklist_autoscan")
-                                    )
-                                }
-                            }
-                        }
+                                .height(4.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                }
 
-
-
-                if (uiState.scanState.discoveredHosts.isNotEmpty()) {
-                    item(key = "discovered_hosts_header") {
+                    uiState.scanState.statusNote?.let { note ->
                         Text(
-                            text = "PERANGKAT DITEMUKAN (${uiState.scanState.discoveredHosts.size})",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-                    items(uiState.scanState.discoveredHosts, key = { it.ip }) { host ->
-                        DiscoveredHostRow(
-                            host = host,
-                            isSelected = host.ip == currentIp,
-                            onCopyIp = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("Alamat Perangkat", host.ip))
-                                Toast.makeText(context, "Alamat perangkat disalin", Toast.LENGTH_SHORT).show()
+                            text = note,
+                            fontFamily = JetBrainsMonoFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.scanState.autoSavedIp != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            onUseHost = {
-                                ipInput = host.ip
-                                portInput = host.port.toString()
-                                onSaveIpConfig(host.ip, host.port.toString())
-                            }
+                            fontWeight = if (uiState.scanState.autoSavedIp != null) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
 
-                item(key = "wifi_provisioning_entry") {
-                    WifiProvisioningEntryCard(
-                        isModuleConnected = uiState.isModuleConnected,
-                        onOpenProvisionDialog = {
-                            onClearHotspotProvisionMessage()
-                            showProvisionDialog = true
+                    if (uiState.scanState.isScanning) {
+                        Button(
+                            onClick = onStopScan,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_stop_scan")
+                        ) {
+                            Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Hentikan Pencarian")
                         }
-                    )
-                }
-
-                item(key = "advanced_manual_connection") {
-                    AdvancedManualConnectionCard(
-                        expanded = showAdvancedSubnet,
-                        onToggleExpanded = { showAdvancedSubnet = !showAdvancedSubnet },
-                        ipInput = ipInput,
-                        onIpChange = { ipInput = it },
-                        portInput = portInput,
-                        onPortChange = { portInput = it },
-                        subnetInput = subnetInput,
-                        onSubnetChange = { subnetInput = it },
-                        isScanning = uiState.scanState.isScanning,
-                        onSaveManualConfig = { onSaveIpConfig(ipInput, portInput) },
-                        onStartCustomScan = {
-                            val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
-                            onStartScan(subnetInput, port)
+                    } else {
+                        Button(
+                            onClick = {
+                                val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
+                                onAutoScanAndSave("", port)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_auto_scan_and_save")
+                        ) {
+                            Icon(Icons.Filled.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Cari & Sambungkan $vehicleLabel")
                         }
-                    )
+                    }
+                    if (!uiState.isModuleConnected && !uiState.scanState.isScanning) {
+                        val hotspotReady = uiState.localNetwork.isHotspotActive || uiState.localNetwork.isWifiConnected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("card_network_setup_checklist"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SetupStepChip(
+                                stepLabel = "1. Hotspot HP",
+                                done = hotspotReady,
+                                doneTint = onlineTint,
+                                onClick = { openAndroidHotspotSettings(context) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("chip_checklist_hotspot")
+                            )
+                            SetupStepChip(
+                                stepLabel = "2. Modul Siap",
+                                done = false,
+                                doneTint = onlineTint,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SetupStepChip(
+                                stepLabel = "3. Cari $vehicleLabel",
+                                done = false,
+                                doneTint = onlineTint,
+                                onClick = {
+                                    val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
+                                    onAutoScanAndSave("", port)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("chip_checklist_autoscan")
+                            )
+                        }
+                    }
                 }
-
-                item(key = "network_bottom_spacer") { Spacer(modifier = Modifier.height(12.dp)) }
             }
+
+            if (uiState.scanState.discoveredHosts.isNotEmpty()) {
+                item(key = "discovered_hosts_header") {
+                    SaramaSectionLabel(
+                        text = "Perangkat Ditemukan",
+                        countBadge = "${uiState.scanState.discoveredHosts.size} unit"
+                    )
+                }
+                items(uiState.scanState.discoveredHosts, key = { it.ip }) { host ->
+                    DiscoveredHostRow(
+                        host = host,
+                        isSelected = host.ip == currentIp,
+                        isCarMode = isCar,
+                        onCopyIp = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Alamat Perangkat", host.ip))
+                            Toast.makeText(context, "Alamat perangkat disalin", Toast.LENGTH_SHORT).show()
+                        },
+                        onUseHost = {
+                            ipInput = host.ip
+                            portInput = host.port.toString()
+                            onSaveIpConfig(host.ip, host.port.toString())
+                        }
+                    )
+                }
+            }
+
+            item(key = "wifi_provisioning_entry") {
+                WifiProvisioningEntryCard(
+                    isModuleConnected = uiState.isModuleConnected,
+                    isCarMode = isCar,
+                    onOpenProvisionDialog = {
+                        onClearHotspotProvisionMessage()
+                        showProvisionDialog = true
+                    }
+                )
+            }
+
+            item(key = "advanced_manual_connection") {
+                AdvancedManualConnectionCard(
+                    expanded = showAdvancedSubnet,
+                    onToggleExpanded = { showAdvancedSubnet = !showAdvancedSubnet },
+                    ipInput = ipInput,
+                    onIpChange = { ipInput = it },
+                    portInput = portInput,
+                    onPortChange = { portInput = it },
+                    subnetInput = subnetInput,
+                    onSubnetChange = { subnetInput = it },
+                    isScanning = uiState.scanState.isScanning,
+                    onSaveManualConfig = { onSaveIpConfig(ipInput, portInput) },
+                    onStartCustomScan = {
+                        val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
+                        onStartScan(subnetInput, port)
+                    }
+                )
+            }
+
+            item(key = "network_bottom_spacer") { Spacer(modifier = Modifier.height(12.dp)) }
         }
+    }
 
     if (showProvisionDialog) {
         val currentSerial = uiState.selectedMotor?.serialNumber?.takeIf { it.isNotBlank() }
@@ -478,6 +522,7 @@ fun IpNetworkScreen(
         WifiProvisioningDialog(
             initialSerial = currentSerial,
             provisionState = uiState.hotspotProvisionState,
+            isCarMode = uiState.isCarMode,
             onDismiss = {
                 showProvisionDialog = false
                 onClearHotspotProvisionMessage()

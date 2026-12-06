@@ -324,10 +324,19 @@ fun SettingsHubScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val isCar = uiState.isCarMode
+            val vehicleLower = if (isCar) "mobil" else "motor"
+
             item(key = "settings_header") {
                 SaramaPageHeader(
                     title = "Setelan",
-                    subtitle = "Koneksi, keamanan PIN, tampilan kokpit, dan suara."
+                    subtitle = if (isCar) {
+                        "Koneksi AUTORA PRO, keamanan kunci, tampilan kokpit, dan suara."
+                    } else {
+                        "Koneksi SmartKey, keamanan kunci, tampilan kokpit, dan suara."
+                    },
+                    isCarMode = isCar,
+                    isConnected = uiState.isModuleConnected
                 )
             }
 
@@ -382,7 +391,7 @@ fun SettingsHubScreen(
                                 subtitle = if (settings.hasValidSerial) {
                                     "Kode aktif: ${NetworkValidator.maskSerialNumber(settings.deviceSerial)}"
                                 } else {
-                                    "Masukkan kode unik perangkat motor"
+                                    "Masukkan kode unik perangkat $vehicleLower"
                                 },
                                 icon = Icons.Filled.Key,
                                 iconTint = if (settings.isSerialConfigured) connectionTint else warningTint,
@@ -394,7 +403,7 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Sambung Otomatis",
-                                subtitle = "Otomatis menyambungkan motor saat Hotspot HP dinyalakan",
+                                subtitle = "Otomatis menyambungkan $vehicleLower saat Hotspot HP dinyalakan",
                                 icon = Icons.Filled.Sync,
                                 iconTint = connectionTint,
                                 checked = settings.autoReconnectEnabled,
@@ -413,7 +422,7 @@ fun SettingsHubScreen(
                                 subtitle = if (settings.backgroundDiscoveryEnabled && bgState.isRunning) {
                                     bgState.statusText
                                 } else {
-                                    "Tetap mencari perangkat motor secara otomatis saat aplikasi aktif"
+                                    "Tetap mencari perangkat $vehicleLower secara otomatis saat aplikasi aktif"
                                 },
                                 icon = Icons.Filled.Radar,
                                 iconTint = if (settings.backgroundDiscoveryEnabled) bgStatusColor else connectionTint,

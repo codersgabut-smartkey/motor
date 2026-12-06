@@ -91,9 +91,11 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun OverlayPermissionDialog(
+    isCarMode: Boolean = false,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val vehicleLabel = if (isCarMode) "Mobil" else "Motor"
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -105,7 +107,7 @@ internal fun OverlayPermissionDialog(
         },
         text = {
             Text(
-                text = "Untuk menampilkan tombol cepat Hidup / Mati Motor di atas aplikasi lain, izinkan opsi \"Tampilkan di atas aplikasi lain\" untuk Bikora SmartKey.",
+                text = "Untuk menampilkan tombol cepat Hidup / Mati $vehicleLabel di atas aplikasi lain, izinkan opsi \"Tampilkan di atas aplikasi lain\" untuk Sarama SmartKey.",
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -135,12 +137,14 @@ internal fun OverlayPermissionDialog(
 internal fun AutoReconnectTopStatusBar(
     visible: Boolean,
     attempt: Int,
+    isCarMode: Boolean = false,
     onRetryNow: () -> Unit
 ) {
     val isDark = isCockpitDarkTheme()
     val bannerBg = if (isDark) StatusWarningContainerDark else StatusWarningContainerLight
     val bannerText = if (isDark) StatusWarningBright else StatusWarningOnLight
     val bannerAccent = if (isDark) StatusWarning else StatusWarningLight
+    val vehicleNoun = if (isCarMode) "mobil" else "motor"
 
     AnimatedVisibility(
         visible = visible,
@@ -171,9 +175,9 @@ internal fun AutoReconnectTopStatusBar(
                     )
                     Text(
                         text = if (attempt > 0) {
-                            "Menyambung ulang perangkat (#$attempt)..."
+                            "Menyambung ulang perangkat $vehicleNoun (#$attempt)..."
                         } else {
-                            "Menyambung ulang perangkat motor..."
+                            "Menyambung ulang perangkat $vehicleNoun..."
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -216,12 +220,13 @@ internal fun CockpitFloatingNavBar(
     isAutoReconnecting: Boolean,
     isSerialConfigured: Boolean,
     menuLayoutStyle: com.sarama.motor.data.MenuLayoutStyle = com.sarama.motor.data.MenuLayoutStyle.CLASSIC,
+    isCarMode: Boolean = false,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
-    val destinations = remember(menuLayoutStyle) {
-        com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle)
+    val destinations = remember(menuLayoutStyle, isCarMode) {
+        com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle, isCarMode)
     }
 
     when (menuLayoutStyle) {
@@ -640,12 +645,13 @@ internal fun CockpitTopNavBar(
     isAutoReconnecting: Boolean,
     isSerialConfigured: Boolean,
     menuLayoutStyle: com.sarama.motor.data.MenuLayoutStyle = com.sarama.motor.data.MenuLayoutStyle.CLASSIC,
+    isCarMode: Boolean = false,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
-    val destinations = remember(menuLayoutStyle) {
-        com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle)
+    val destinations = remember(menuLayoutStyle, isCarMode) {
+        com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle, isCarMode)
     }
     val navSurfaceColor = when (menuLayoutStyle) {
         com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD ->
@@ -812,12 +818,13 @@ internal fun CockpitSideNavRail(
     isAutoReconnecting: Boolean,
     isSerialConfigured: Boolean,
     menuLayoutStyle: com.sarama.motor.data.MenuLayoutStyle = com.sarama.motor.data.MenuLayoutStyle.CLASSIC,
+    isCarMode: Boolean = false,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
-    val destinations = remember(menuLayoutStyle) {
-        com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle)
+    val destinations = remember(menuLayoutStyle, isCarMode) {
+        com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle, isCarMode)
     }
     Surface(
         color = if (menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD && isDark) {

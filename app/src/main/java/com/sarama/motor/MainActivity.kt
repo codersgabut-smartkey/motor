@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
                         customBackgroundPath = uiState.settings.customBackgroundPath,
                         backgroundDimLevel = uiState.settings.backgroundDimLevel,
                         activeMotorName = uiState.selectedMotor?.name,
+                        isCarMode = uiState.isCarMode,
                         hasPin = uiState.settings.hasAppPin,
                         hasPattern = uiState.settings.hasAppPattern,
                         preferredLockMethod = uiState.settings.effectivePrimaryLockMethod,

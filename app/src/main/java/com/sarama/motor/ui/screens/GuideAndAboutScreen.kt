@@ -188,6 +188,68 @@ private val usageGuideSteps = listOf(
     )
 )
 
+private val carUsageGuideSteps = listOf(
+    GuideStep(
+        id = "hotspot",
+        number = "01",
+        title = "Pasangkan Unit AUTORA PRO & Hotspot HP",
+        summary = "Hubungkan modul ESP32-C3 mobil ke Hotspot HP atau BLE 5.0 dengan cepat",
+        icon = Icons.Filled.WifiTethering,
+        points = listOf(
+            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi pada stiker modul. Mode Pengaturan Awal otomatis menutup setelah 10 menit demi keamanan.",
+            "Buka menu Jaringan → Pasangkan Perangkat / Ganti HP, lalu ketuk Cek Perangkat agar Kode Perangkat otomatis terisi.",
+            "Simpan Nama & Sandi Hotspot HP. Untuk pemakaian harian, nyalakan Hotspot HP atau Bluetooth (BLE 5.0) agar AUTORA PRO langsung terhubung otomatis."
+        )
+    ),
+    GuideStep(
+        id = "autoscan",
+        number = "02",
+        title = "Pencarian Otomatis & Hybrid BLE 5.0",
+        summary = "Deteksi perangkat mobil otomatis melalui WiFi Hotspot maupun BLE jarak dekat",
+        icon = Icons.Filled.Radar,
+        points = listOf(
+            "Ketuk Cari & Sambungkan Mobil di menu Jaringan untuk mendeteksi modul AUTORA PRO secara instan.",
+            "Saat berada di dekat mobil, koneksi real-time WebSocket dan BLE 5.0 menjaga respon tombol tetap cepat dan stabil."
+        )
+    ),
+    GuideStep(
+        id = "serial",
+        number = "03",
+        title = "Kode Perangkat & Proteksi Pemilik",
+        summary = "Setiap modul mobil dilindungi kode unik dan penguncian akses otomatis",
+        icon = Icons.Filled.Key,
+        points = listOf(
+            "Setiap unit AUTORA PRO memiliki Kode Perangkat unik yang wajib cocok antara aplikasi dan modul ESP32-C3.",
+            "Begitu tersambung, kode disembunyikan secara otomatis. Percobaan akses salah berulang akan mengunci akses sementara demi keamanan kendaraan."
+        )
+    ),
+    GuideStep(
+        id = "control",
+        number = "04",
+        title = "Kendali Harian Mobil (AUTORA PRO)",
+        summary = "Central Lock, Kontak, AC & Audio, Start/Stop Mesin, Hazard & Sirine",
+        icon = Icons.Filled.PowerSettingsNew,
+        points = listOf(
+            "Central Lock: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci/membuka seluruh pintu mobil dengan indikator sein.",
+            "AC & Audio (ACC) dan Kontak: nyalakan kelistrikan kabin (ACC) atau kontak utama secara terpisah langsung dari kokpit.",
+            "Start / Stop Mesin & Interlock Rem: pastikan kondisi parkir aman; perintah darurat/matikan (Kontak OFF, Mesin Stop, Mode Aman, Sirine OFF) menembus antrean instan 0 ms tanpa jeda.",
+            "Lampu Hazard & Sirine Mobil: bantu pencarian mobil di area parkir luas atau tanda bahaya darurat."
+        )
+    ),
+    GuideStep(
+        id = "safety",
+        number = "05",
+        title = "Sensor Pintu/Rem, Mode Aman & Hemat Aki 12V",
+        summary = "Proteksi kabin aktif saat parkir & manajemen daya standby aki mobil",
+        icon = Icons.Filled.BatterySaver,
+        points = listOf(
+            "Mode Aman mengaktifkan proteksi alarm terhadap pembukaan pintu paksa, injakan rem, maupun getaran bodi saat mobil ditinggal parkir.",
+            "Peredam klik cepat (anti-rapid-click 320 ms UI / 350 ms firmware) mencegah relay HKE 12V bergetar atau memicu bunyi error saat tombol ditekan berulang kali.",
+            "Mode Hemat Daya menjaga konsumsi arus standby aki 12V tetap minimal saat mobil diparkir dalam waktu lama."
+        )
+    )
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuideAndAboutScreen(
@@ -195,6 +257,8 @@ fun GuideAndAboutScreen(
     uiState: WifiMotorUiState? = null,
     onOpenWifiProvisioning: (() -> Unit)? = null
 ) {
+    val isCar = uiState?.isCarMode == true
+    val activeGuideSteps = remember(isCar) { if (isCar) carUsageGuideSteps else usageGuideSteps }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var expandedStepId by remember { mutableStateOf("hotspot") }
     var isCheckingUpdate by remember { mutableStateOf(false) }
@@ -212,6 +276,11 @@ fun GuideAndAboutScreen(
 
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
+    val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+    val cardBorder = androidx.compose.foundation.BorderStroke(
+        width = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.52f)
+    )
     val creatorName = "Ahmad Nurdin (SaramaByteCraft)"
     val creatorEmail = "codersgabut@gmail.com"
     val whatsappUrl = "https://wa.me/62811361414"
@@ -231,7 +300,13 @@ fun GuideAndAboutScreen(
             item(key = "guide_header") {
                 SaramaPageHeader(
                     title = "Panduan",
-                    subtitle = "Langkah cepat pemasangan & kontak dukungan resmi."
+                    subtitle = if (isCar) {
+                        "Langkah pemasangan AUTORA PRO mobil & dukungan resmi."
+                    } else {
+                        "Langkah cepat pemasangan SmartKey motor & dukungan resmi."
+                    },
+                    isCarMode = isCar,
+                    isConnected = uiState?.isModuleConnected
                 )
             }
 
@@ -269,8 +344,10 @@ fun GuideAndAboutScreen(
                             }
                             Surface(
                                 shape = GuideHeroShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 1.dp,
+                                color = cardBg,
+                                tonalElevation = if (isDark) 1.dp else 0.dp,
+                                shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                                border = cardBorder,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -289,7 +366,7 @@ fun GuideAndAboutScreen(
                                             shape = CircleShape
                                         ) {
                                             Text(
-                                                text = "PANDUAN RINGKAS",
+                                                text = if (isCar) "PANDUAN MOBIL" else "PANDUAN MOTOR",
                                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.9.sp),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -302,7 +379,7 @@ fun GuideAndAboutScreen(
                                             shape = CircleShape
                                         ) {
                                             Text(
-                                                text = "HOTSPOT HP",
+                                                text = if (isCar) "WIFI + BLE 5.0" else "HOTSPOT HP",
                                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 color = hotspotBadgeTint,
@@ -311,13 +388,17 @@ fun GuideAndAboutScreen(
                                         }
                                     }
                                     Text(
-                                        text = "Mulai Cepat Bikora SmartKey",
+                                        text = if (isCar) "Mulai Cepat AUTORA PRO" else "Mulai Cepat Bikora SmartKey",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Ikuti 5 langkah ringkas berikut dari pemasangan pertama unit baru hingga kendali harian lewat Hotspot HP.",
+                                        text = if (isCar) {
+                                            "Ikuti 5 langkah ringkas berikut dari pemasangan awal modul mobil hingga kendali Central Lock, AC, dan Start/Stop harian."
+                                        } else {
+                                            "Ikuti 5 langkah ringkas berikut dari pemasangan pertama unit baru hingga kendali harian lewat Hotspot HP."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -344,7 +425,7 @@ fun GuideAndAboutScreen(
                             }
                         }
 
-                        usageGuideSteps.forEach { step ->
+                        activeGuideSteps.forEach { step ->
                             item(key = "guide_step_${step.id}") {
                                 val isExpanded = expandedStepId == step.id
                                 PremiumGuideStepCard(
@@ -363,8 +444,10 @@ fun GuideAndAboutScreen(
                         item(key = "creator_hero_panel") {
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 1.dp,
+                                color = cardBg,
+                                tonalElevation = if (isDark) 1.dp else 0.dp,
+                                shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                                border = cardBorder,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -381,7 +464,7 @@ fun GuideAndAboutScreen(
                                     if (creatorIconBitmap != null) {
                                         Image(
                                             bitmap = creatorIconBitmap!!,
-                                            contentDescription = "Ikon Bikora SmartKey",
+                                            contentDescription = "Ikon Sarama SmartKey",
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
                                                 .size(72.dp)
@@ -396,21 +479,25 @@ fun GuideAndAboutScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.TwoWheeler,
-                                                contentDescription = "Ikon Bikora SmartKey",
+                                                imageVector = com.sarama.motor.ui.components.SaramaDesignTokens.filledVehicleIcon(isCar),
+                                                contentDescription = "Ikon Sarama SmartKey",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(36.dp)
                                             )
                                         }
                                     }
                                     com.sarama.motor.ui.components.AnimatedSaramaBrandTitle(
-                                        text = "BIKORA SMARTKEY",
+                                        text = if (isCar) "AUTORA PRO SMARTKEY" else "BIKORA SMARTKEY",
                                         style = MaterialTheme.typography.titleLarge,
                                         baseColor = MaterialTheme.colorScheme.onSurface,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Kendali Kunci Motor Pintar • v${BuildConfig.VERSION_NAME}",
+                                        text = if (isCar) {
+                                            "Kendali Kunci Mobil Pintar • v${BuildConfig.VERSION_NAME}"
+                                        } else {
+                                            "Kendali Kunci Motor Pintar • v${BuildConfig.VERSION_NAME}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         textAlign = TextAlign.Center
@@ -422,8 +509,10 @@ fun GuideAndAboutScreen(
                         item(key = "creator_info_panel") {
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 1.dp,
+                                color = cardBg,
+                                tonalElevation = if (isDark) 1.dp else 0.dp,
+                                shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                                border = cardBorder,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
