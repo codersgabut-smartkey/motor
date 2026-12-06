@@ -136,24 +136,24 @@ enum class MenuLayoutStyle(
     val description: String
 ) {
     CLASSIC(
-        label = "Klasik",
-        badge = "5 Tab",
-        description = "Tampilan asli 5 tab dengan seluruh tombol kokpit langsung terbuka"
+        label = "Obsidian Radar",
+        badge = "Dark Pro",
+        description = "Kokpit Obsidian Carbon dengan siluet kendaraan, radar proximity & tombol Start LED ring"
     ),
     MODERN_COMPACT(
-        label = "Modern",
-        badge = "4 Tab",
-        description = "Kapsul melayang 4 tab, fokus 4 aksi harian & laci kontrol modul"
+        label = "Obsidian 4-Tab",
+        badge = "Compact",
+        description = "Kokpit Obsidian Radar dengan bar navigasi kapsul melayang 4 tab"
     ),
     SPORT_HUD(
-        label = "Sport HUD",
+        label = "Sport Racing HUD",
         badge = "HUD",
-        description = "Gaya instrumen balap dengan strip telemetri live & tombol taktis"
+        description = "Kokpit balap Carbon Red-Amber dengan busur telemetri HUD & Slide-to-Start"
     ),
     MINIMAL_ZEN(
-        label = "Minimalis",
-        badge = "Fokus",
-        description = "Bar ikon kapsul bersih & kokpit satu tangan super lapang"
+        label = "Daylight Pearl",
+        badge = "Outdoor",
+        description = "Tampilan putih-titanium mewah & kontras tinggi untuk pemakaian siang hari"
     );
 
     val usesCompactFourTabs: Boolean

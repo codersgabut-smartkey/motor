@@ -129,6 +129,7 @@ fun DashboardScreen(
     onDismissVoiceShutdown: () -> Unit = {},
     onDismissLowBatteryAlert: () -> Unit = {},
     onUpdateVehicleMode: (com.sarama.motor.data.VehicleMode) -> Unit = {},
+    onCycleThemeStyle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -262,68 +263,21 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // ZONE 0: Switcher Mode Kendaraan (Auto via Serial CAR / Manual Motor / Manual Mobil)
-            item(key = "zone_0_vehicle_mode_switcher") {
-                com.sarama.motor.ui.components.VehicleModeSwitcherBar(
-                    selectedPreference = uiState.settings.vehicleMode,
-                    effectiveMode = uiState.effectiveVehicleMode,
-                    serialNumber = activeMotor?.serialNumber?.ifBlank { uiState.settings.deviceSerial }
-                        ?: uiState.settings.deviceSerial,
-                    onSelectMode = onUpdateVehicleMode,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-            }
-
-            // ZONE 1: Kokpit Modular (Mobil atau Motor sesuai mode aktif)
-            item(key = "zone_1_cockpit_console") {
-                if (uiState.isCarMode) {
-                    com.sarama.motor.ui.components.CarCockpitPanel(
-                        uiState = uiState,
-                        onExecuteAction = onExecuteAction,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                } else {
-                SmartCockpitConsoleSurface(
-                    targetIp = formattedIp,
-                    isHotspotReady = uiState.localNetwork.isHotspotActive || uiState.localNetwork.isWifiConnected,
-                    isHotspotActive = uiState.localNetwork.isHotspotActive,
-                    isWebSocketConnected = uiState.isWebSocketConnected,
-                    autoReconnectAttempt = uiState.autoReconnectAttempt,
-                    wsSignalStatus = wsSignalStatus,
-                    motorName = activeMotor?.name ?: "Bikora SmartKey",
-                    brandModel = activeMotor?.brandModel ?: "Smart Keyless",
-                    plateNumber = activeMotor?.plateNumber.orEmpty(),
-                    motorPhotoPath = activeMotor?.photoPath.orEmpty(),
-                    isModuleConnected = uiState.isModuleConnected,
-                    isQuickReconnecting = uiState.isQuickReconnecting,
-                    isAutoReconnecting = uiState.isAutoReconnecting,
-                    isScanning = uiState.scanState.isScanning,
-                    ignitionOn = uiState.ignitionOn,
-                    lockModeAman = uiState.lockModeAman,
-                    autoStartOn = uiState.settings.autoStartEnabled,
-                    remoteFisikOn = uiState.remoteFisikOn,
-                    showAutoStartIndicator = showAutoStart,
-                    showRemoteIndicator = showRemoteFisik,
-                    isStarterPressed = uiState.isStarterPressed,
-                    engineStartedInCycle = uiState.engineStartedInCycle,
-                    safeHoldEnabled = uiState.settings.safeHoldButtonsEnabled,
-                    connectionState = uiState.connectionState,
-                    showStarter = showStarter && !uiState.settings.fingerprintMotorControlEnabled,
-                    showFingerprintStart = uiState.settings.fingerprintMotorControlEnabled,
-                    showIgnition = showIgnition && (!uiState.settings.fingerprintMotorControlEnabled || uiState.ignitionOn),
-                    showModeAman = showModeAman,
-                    moduleBatteryVolts = uiState.moduleBatteryVolts,
-                    isBleActive = uiState.isBleActive,
-                    smartClickCount = uiState.smartClickCount,
-                    isSmartProcessing = uiState.isSmartProcessing,
-                    onConfigureIpClick = onOpenNetworkScreen,
-                    onCopyIpLongClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("Alamat Perangkat", targetIp))
-                        Toast.makeText(context, "Alamat perangkat disalin", Toast.LENGTH_SHORT).show()
-                    },
-                    onRefreshClick = {
-                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
+            // ZONE 1: Kokpit Otomotif Premium 3-Tema (Obsidian Radar / Sport Racing HUD / Daylight Pearl)
+            item(key = "zone_1_premium_automotive_cockpit") {
+                com.sarama.motor.ui.components.PremiumAutomotiveCockpit(
+                    uiState = uiState,
+                    onSelectVehicleMode = onUpdateVehicleMode,
+                    onCycleThemeStyle = onCycleThemeStyle,
+                    onExecuteAction = onExecuteAction,
+                    onToggleIgnition = onToggleIgnition,
+                    onToggleAutoStart = onToggleAutoStart,
+                    onToggleSilence = onToggleSilence,
+                    onToggleVibrationSensor = onToggleVibrationSensor,
+                    onOpenWarmUpSheet = { showWarmUpSheet = true },
+                    onOpenVehiclePicker = { showMotorPickerSheet = true },
+                    onRefreshConnection = {
+                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
                         if (uiState.isModuleConnected) {
                             onRefreshNetwork()
                             onExecuteAction(MotorAction.STATUS)
@@ -331,55 +285,8 @@ fun DashboardScreen(
                             onQuickReconnect()
                         }
                     },
-                    onQuickSwitchMotorClick = {
-                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
-                        showMotorPickerSheet = true
-                    },
-                    onToggleGloveMode = {
-                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
-                        onToggleGloveMode()
-                    },
-                    onOpenHotspotSettings = { openAndroidHotspotSettings(context) },
-                    onAutoScan = onAutoScanAndSave,
-                    onStarterPressDown = onStarterPressDown,
-                    onStarterRelease = onStarterRelease,
-                    onFingerprintStartClick = {
-                        if (!uiState.isModuleConnected) {
-                            onPromptOffline()
-                            return@SmartCockpitConsoleSurface
-                        }
-                        if (!acceptDockUiTap()) return@SmartCockpitConsoleSurface
-                        val motorCurrentlyOn = uiState.ignitionOn
-                        com.sarama.motor.network.BiometricAuthHelper.authenticate(
-                            context = context,
-                            title = if (motorCurrentlyOn) "Matikan Motor via Sidik Jari" else "Hidupkan Motor via Sidik Jari",
-                            subtitle = if (motorCurrentlyOn) {
-                                "Tempelkan sidik jari untuk mematikan kontak dan mesin"
-                            } else {
-                                "Tempelkan sidik jari untuk langsung menghidupkan mesin"
-                            },
-                            mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
-                            negativeButtonText = "Batal",
-                            onNegativeButton = {},
-                            onSuccess = {
-                                if (motorCurrentlyOn) {
-                                    onExecuteAction(MotorAction.IGNITION_OFF)
-                                } else {
-                                    onExecuteAction(MotorAction.DIRECT_START)
-                                }
-                            },
-                            onError = { errMsg ->
-                                if (errMsg.isNotBlank()) {
-                                    Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        )
-                    },
-                    onToggleIgnition = onToggleIgnition,
-                    onModeAman = { onExecuteAction(MotorAction.MODE_AMAN) },
-                    onModeNormal = { onExecuteAction(MotorAction.MODE_NORMAL) }
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 )
-                }
             }
 
 
