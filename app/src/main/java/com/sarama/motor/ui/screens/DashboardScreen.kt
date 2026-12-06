@@ -317,7 +317,11 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = "Ketuk untuk memasukkan Kode Perangkat motor",
+                                text = if (uiState.isCarMode) {
+                                    "Ketuk untuk memasukkan Kode Perangkat mobil"
+                                } else {
+                                    "Ketuk untuk memasukkan Kode Perangkat motor"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             )
@@ -374,7 +378,7 @@ fun DashboardScreen(
                             if (uiState.isCarMode) {
                                 // ESP32-C3 Mobil (AUTORA PRO): tanpa Remote RF / Hemat Aki Motor
                                 CleanUtilityChip(
-                                    label = if (hasSavedParking) "Parkir ✓" else "Parkir",
+                                    label = if (hasSavedParking) "Parkir ✓" else "Lokasi Parkir",
                                     iconRes = R.drawable.ic_btn_parking_pin,
                                     active = hasSavedParking,
                                     accent = skyAccent,
@@ -385,7 +389,7 @@ fun DashboardScreen(
                                     }
                                 )
                                 CleanUtilityChip(
-                                    label = "Sirine",
+                                    label = "Sirine Mobil",
                                     iconRes = R.drawable.ic_btn_siren_horn,
                                     active = false,
                                     accent = primaryAccent,
@@ -396,7 +400,7 @@ fun DashboardScreen(
                                     }
                                 )
                                 CleanUtilityChip(
-                                    label = "Floating",
+                                    label = if (floatingRunning) "Floating ON" else "Floating",
                                     iconRes = R.drawable.ic_btn_floating_widget,
                                     active = floatingRunning,
                                     accent = emeraldAccent,

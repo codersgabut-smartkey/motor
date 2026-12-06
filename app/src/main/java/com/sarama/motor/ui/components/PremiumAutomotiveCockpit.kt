@@ -468,8 +468,8 @@ private fun ObsidianRadarCockpit(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     GlassActionTile(
-                        title = "KUNCI",
-                        subtitle = if (uiState.carDoorsLocked) "Terkunci" else "Central Lock",
+                        title = "KUNCI PINTU",
+                        subtitle = if (uiState.carDoorsLocked) "Pintu Terkunci" else "Ketuk untuk Kunci",
                         iconRes = R.drawable.ic_btn_lock_door,
                         active = uiState.carDoorsLocked,
                         accent = HazardAmber,
@@ -478,8 +478,8 @@ private fun ObsidianRadarCockpit(
                         onClick = { onExecuteAction(MotorAction.CAR_LOCK) }
                     )
                     GlassActionTile(
-                        title = "BUKA",
-                        subtitle = "Unlock Pintu",
+                        title = "BUKA PINTU",
+                        subtitle = if (!uiState.carDoorsLocked && uiState.isModuleConnected) "Pintu Terbuka" else "Ketuk untuk Buka",
                         iconRes = R.drawable.ic_btn_unlock_door,
                         active = !uiState.carDoorsLocked && uiState.isModuleConnected,
                         accent = CarIceBlue,
@@ -493,8 +493,8 @@ private fun ObsidianRadarCockpit(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     GlassActionTile(
-                        title = "ACC / AC",
-                        subtitle = if (uiState.carAcOn) "ACC Aktif" else "Audio & AC",
+                        title = "AC & AUDIO",
+                        subtitle = if (uiState.carAcOn) "ACC & AC Menyala" else "ACC & AC Mati",
                         iconRes = R.drawable.ic_btn_ac_fan,
                         active = uiState.carAcOn,
                         accent = CarIceBlue,
@@ -503,8 +503,8 @@ private fun ObsidianRadarCockpit(
                         onClick = { onExecuteAction(if (uiState.carAcOn) MotorAction.CAR_AC_OFF else MotorAction.CAR_AC_ON) }
                     )
                     GlassActionTile(
-                        title = "HAZARD",
-                        subtitle = if (uiState.carHazardOn) "Berkedip" else "Sein / Finder",
+                        title = "LAMPU HAZARD",
+                        subtitle = if (uiState.carHazardOn) "Lampu Berkedip" else "Lampu Mati",
                         iconRes = R.drawable.ic_btn_hazard,
                         active = uiState.carHazardOn,
                         accent = HazardAmber,
@@ -519,8 +519,8 @@ private fun ObsidianRadarCockpit(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     GlassActionTile(
-                        title = "KONTAK",
-                        subtitle = if (uiState.ignitionOn) "ON Aktif" else "OFF",
+                        title = "KONTAK MOTOR",
+                        subtitle = if (uiState.ignitionOn) "Kontak Menyala" else "Kontak Mati",
                         iconRes = R.drawable.ic_btn_ignition_key,
                         active = uiState.ignitionOn,
                         accent = MotorEmerald,
@@ -530,7 +530,7 @@ private fun ObsidianRadarCockpit(
                     )
                     GlassActionTile(
                         title = "BUKA JOK",
-                        subtitle = "Selenoid 1 dtk",
+                        subtitle = "Buka Bagasi Jok",
                         iconRes = R.drawable.ic_btn_seat_open,
                         active = false,
                         accent = MotorCyan,
@@ -545,7 +545,7 @@ private fun ObsidianRadarCockpit(
                 ) {
                     GlassActionTile(
                         title = "CARI MOTOR",
-                        subtitle = "Beep 3x3",
+                        subtitle = "Buzzer & Lampu Sein",
                         iconRes = R.drawable.ic_btn_finder_radar,
                         active = false,
                         accent = CarIceBlue,
@@ -555,7 +555,7 @@ private fun ObsidianRadarCockpit(
                     )
                     GlassActionTile(
                         title = "MODE AMAN",
-                        subtitle = if (uiState.lockModeAman) "Immobilizer ON" else "Normal",
+                        subtitle = if (uiState.lockModeAman) "Motor Terkunci Aman" else "Mode Normal",
                         iconRes = R.drawable.ic_btn_shield_safe,
                         active = uiState.lockModeAman,
                         accent = AlertCrimson,
@@ -756,15 +756,19 @@ private fun SportRacingHudCockpit(
                 )
             }
 
-            // Status Strip: KONTAK ON | SARAMA SMARTKEY | IMMOBILIZER
+            // Status Strip: KONTAK / ACC | SARAMA SMARTKEY | IMMOBILIZER
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (uiState.ignitionOn) "KONTAK ON" else "KONTAK OFF",
-                    color = if (uiState.ignitionOn) RacingAmber else hudMuted,
+                    text = if (isCar) {
+                        if (uiState.carAcOn || uiState.ignitionOn) "ACC / MESIN ON" else "MESIN MATI"
+                    } else {
+                        if (uiState.ignitionOn) "KONTAK ON" else "KONTAK OFF"
+                    },
+                    color = if (uiState.ignitionOn || (isCar && uiState.carAcOn)) RacingAmber else hudMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontStyle = FontStyle.Italic
@@ -779,7 +783,7 @@ private fun SportRacingHudCockpit(
                         letterSpacing = 1.5.sp
                     )
                     Text(
-                        text = if (isCar) "AUTORA PRO HUD" else "BIKORA PRO HUD",
+                        text = if (isCar) "AUTORA PRO MOBIL" else "BIKORA PRO MOTOR",
                         color = RacingAmber,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
@@ -787,7 +791,7 @@ private fun SportRacingHudCockpit(
                     )
                 }
                 Text(
-                    text = if (uiState.lockModeAman) "IMMOBILIZER" else "READY",
+                    text = if (uiState.lockModeAman) "TERKUNCI AMAN" else "SIAP PAKAI",
                     color = if (uiState.lockModeAman) RacingRed else MotorEmerald,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -816,7 +820,11 @@ private fun SportRacingHudCockpit(
             ) {
                 RacingLedSwitchTile(
                     title = if (isCar) "KUNCI PINTU" else "MODE AMAN",
-                    subtitle = if (isCar) (if (uiState.carDoorsLocked) "TERKUNCI" else "LOCK") else (if (uiState.lockModeAman) "AMAN AKTIF" else "NORMAL"),
+                    subtitle = if (isCar) {
+                        if (uiState.carDoorsLocked) "PINTU TERKUNCI" else "KETUK KUNCI"
+                    } else {
+                        if (uiState.lockModeAman) "MOTOR TERKUNCI" else "MODE NORMAL"
+                    },
                     ledActive = if (isCar) uiState.carDoorsLocked else uiState.lockModeAman,
                     ledColor = RacingRed,
                     darkSurface = isDarkTheme,
@@ -831,7 +839,11 @@ private fun SportRacingHudCockpit(
                 )
                 RacingLedSwitchTile(
                     title = if (isCar) "BUKA PINTU" else "BUKA JOK",
-                    subtitle = if (isCar) "UNLOCK" else "SELENOID",
+                    subtitle = if (isCar) {
+                        if (!uiState.carDoorsLocked && uiState.isModuleConnected) "PINTU TERBUKA" else "KETUK BUKA"
+                    } else {
+                        "BUKA BAGASI JOK"
+                    },
                     ledActive = isCar && !uiState.carDoorsLocked,
                     ledColor = RacingAmber,
                     darkSurface = isDarkTheme,
@@ -844,8 +856,12 @@ private fun SportRacingHudCockpit(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 RacingLedSwitchTile(
-                    title = if (isCar) "HAZARD" else "FINDER",
-                    subtitle = if (isCar) "SEIN / SIRINE" else "CARI MOTOR",
+                    title = if (isCar) "LAMPU HAZARD" else "CARI MOTOR",
+                    subtitle = if (isCar) {
+                        if (uiState.carHazardOn) "BERKEDIP AKTIF" else "HAZARD MATI"
+                    } else {
+                        "BUZZER & SEIN"
+                    },
                     ledActive = uiState.carHazardOn,
                     ledColor = RacingAmber,
                     darkSurface = isDarkTheme,
@@ -853,8 +869,12 @@ private fun SportRacingHudCockpit(
                     onClick = { onExecuteAction(if (isCar) MotorAction.CAR_HAZARD_TOGGLE else MotorAction.FIND_MOTOR) }
                 )
                 RacingLedSwitchTile(
-                    title = if (isCar) "ACC / AC" else "KONTAK",
-                    subtitle = if (isCar) (if (uiState.carAcOn) "ACC ON" else "ACC OFF") else (if (uiState.ignitionOn) "IGN ON" else "IGN OFF"),
+                    title = if (isCar) "AC & AUDIO" else "KONTAK MOTOR",
+                    subtitle = if (isCar) {
+                        if (uiState.carAcOn) "ACC MENYALA" else "ACC MATI"
+                    } else {
+                        if (uiState.ignitionOn) "KONTAK MENYALA" else "KONTAK MATI"
+                    },
                     ledActive = if (isCar) uiState.carAcOn else uiState.ignitionOn,
                     ledColor = MotorEmerald,
                     darkSurface = isDarkTheme,
@@ -1043,11 +1063,11 @@ private fun DaylightPearlCockpit(
                         }
                 ) {
                     Text(
-                        text = "Kunci",
+                        text = if (isCar) "Kunci Pintu" else "Mode Aman",
                         color = PearlInk,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
 
@@ -1077,11 +1097,11 @@ private fun DaylightPearlCockpit(
                         }
                 ) {
                     Text(
-                        text = "Buka",
+                        text = if (isCar) "Buka Pintu" else "Mode Normal",
                         color = PearlInk,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
             }
@@ -1092,10 +1112,14 @@ private fun DaylightPearlCockpit(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 GlassActionTile(
-                    title = if (isCar) "Kontak / ACC" else "Kontak",
-                    subtitle = if (uiState.ignitionOn || uiState.carAcOn) "Aktif" else "Nonaktif",
+                    title = if (isCar) "AC & Audio" else "Kontak Motor",
+                    subtitle = if (isCar) {
+                        if (uiState.carAcOn) "ACC & AC Menyala" else "ACC & AC Mati"
+                    } else {
+                        if (uiState.ignitionOn) "Kontak Menyala" else "Kontak Mati"
+                    },
                     iconRes = if (isCar) R.drawable.ic_btn_ac_fan else R.drawable.ic_btn_ignition_key,
-                    active = uiState.ignitionOn || uiState.carAcOn,
+                    active = if (isCar) uiState.carAcOn else uiState.ignitionOn,
                     accent = PearlBlue,
                     darkSurface = false,
                     modifier = Modifier.weight(1f),
@@ -1105,8 +1129,12 @@ private fun DaylightPearlCockpit(
                     }
                 )
                 GlassActionTile(
-                    title = if (isCar) "Hazard / Sein" else "Buka Jok",
-                    subtitle = if (isCar) (if (uiState.carHazardOn) "Berkedip" else "Siaga") else "Selenoid",
+                    title = if (isCar) "Lampu Hazard" else "Buka Jok",
+                    subtitle = if (isCar) {
+                        if (uiState.carHazardOn) "Lampu Berkedip" else "Lampu Mati"
+                    } else {
+                        "Buka Bagasi Jok"
+                    },
                     iconRes = if (isCar) R.drawable.ic_btn_hazard else R.drawable.ic_btn_seat_open,
                     active = isCar && uiState.carHazardOn,
                     accent = MotorEmerald,
@@ -1120,8 +1148,8 @@ private fun DaylightPearlCockpit(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 GlassActionTile(
-                    title = "Cari Kendaraan",
-                    subtitle = "Beep & Sein",
+                    title = if (isCar) "Cari Mobil" else "Cari Motor",
+                    subtitle = if (isCar) "Sirine & Lampu Sein" else "Buzzer & Lampu Sein",
                     iconRes = if (isCar) R.drawable.ic_btn_siren_horn else R.drawable.ic_btn_finder_radar,
                     active = false,
                     accent = PearlBlue,
@@ -1132,9 +1160,9 @@ private fun DaylightPearlCockpit(
                 GlassActionTile(
                     title = if (isCar) "Mode Aman" else "Pemanas Mesin",
                     subtitle = if (isCar) {
-                        if (uiState.lockModeAman) "Immobilizer ON" else "Normal"
+                        if (uiState.lockModeAman) "Mobil Terkunci Aman" else "Mode Normal"
                     } else {
-                        if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "Warm-Up Timer"
+                        if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "Atur Waktu Panas"
                     },
                     iconRes = if (isCar) R.drawable.ic_btn_shield_safe else R.drawable.ic_btn_warmup_timer,
                     active = if (isCar) uiState.lockModeAman else uiState.warmUpTimer.isRunning,
@@ -2225,10 +2253,15 @@ private fun HyperGlassFloatingCockpit(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isCar) "Kunci" else "Aman",
+                        text = if (isCar) {
+                            if (uiState.carDoorsLocked) "Terkunci" else "Kunci Pintu"
+                        } else {
+                            if (uiState.lockModeAman) "Aman Aktif" else "Mode Aman"
+                        },
                         color = ink,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
 
@@ -2255,9 +2288,9 @@ private fun HyperGlassFloatingCockpit(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (isRunning) "STOP" else "START",
+                            text = if (isRunning) "MATIKAN" else if (isCar) "START" else "STARTER",
                             color = if (isDarkTheme) Color(0xFF06121A) else Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Black
                         )
                     }
@@ -2282,10 +2315,15 @@ private fun HyperGlassFloatingCockpit(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isCar) "Buka" else "Jok",
+                        text = if (isCar) {
+                            if (!uiState.carDoorsLocked && uiState.isModuleConnected) "Terbuka" else "Buka Pintu"
+                        } else {
+                            "Buka Jok"
+                        },
                         color = ink,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }
@@ -2296,7 +2334,11 @@ private fun HyperGlassFloatingCockpit(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 HyperStatusPill(
-                    label = if (isCar) "ACC / AC" else "Kontak",
+                    label = if (isCar) {
+                        if (uiState.carAcOn) "AC & Audio ON" else "AC & Audio"
+                    } else {
+                        if (uiState.ignitionOn) "Kontak ON" else "Kontak Motor"
+                    },
                     iconRes = if (isCar) R.drawable.ic_btn_ac_fan else R.drawable.ic_btn_ignition_key,
                     active = if (isCar) uiState.carAcOn else uiState.ignitionOn,
                     accent = accent,
@@ -2311,7 +2353,11 @@ private fun HyperGlassFloatingCockpit(
                     }
                 )
                 HyperStatusPill(
-                    label = if (isCar) "Hazard" else "Cari Motor",
+                    label = if (isCar) {
+                        if (uiState.carHazardOn) "Hazard Aktif" else "Lampu Hazard"
+                    } else {
+                        "Cari Motor"
+                    },
                     iconRes = if (isCar) R.drawable.ic_btn_hazard else R.drawable.ic_btn_finder_radar,
                     active = isCar && uiState.carHazardOn,
                     accent = HazardAmber,
@@ -2328,7 +2374,11 @@ private fun HyperGlassFloatingCockpit(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 HyperStatusPill(
-                    label = if (isCar) "Sirine" else "Pemanas",
+                    label = if (isCar) {
+                        "Sirine Mobil"
+                    } else {
+                        if (uiState.warmUpTimer.isRunning) "Pemanas ${uiState.warmUpTimer.formattedRemaining}" else "Pemanas Mesin"
+                    },
                     iconRes = if (isCar) R.drawable.ic_btn_siren_horn else R.drawable.ic_btn_warmup_timer,
                     active = !isCar && uiState.warmUpTimer.isRunning,
                     accent = MotorEmerald,
@@ -2343,7 +2393,11 @@ private fun HyperGlassFloatingCockpit(
                     }
                 )
                 HyperStatusPill(
-                    label = if (isCar) "Mode Aman" else "Senyap",
+                    label = if (isCar) {
+                        if (uiState.lockModeAman) "Aman Aktif" else "Mode Aman"
+                    } else {
+                        if (uiState.settings.silenceMode) "Senyap Aktif" else "Mode Senyap"
+                    },
                     iconRes = if (isCar) R.drawable.ic_btn_shield_safe else R.drawable.ic_btn_siren_horn,
                     active = if (isCar) uiState.lockModeAman else uiState.settings.silenceMode,
                     accent = if (isCar) AlertCrimson else accent,
@@ -2600,10 +2654,15 @@ private fun OneHandThumbCockpit(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (isCar) "Kunci" else "Aman",
+                            text = if (isCar) {
+                                if (uiState.carDoorsLocked) "Terkunci" else "Kunci Pintu"
+                            } else {
+                                if (uiState.lockModeAman) "Aman Aktif" else "Mode Aman"
+                            },
                             color = ink,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
 
@@ -2630,11 +2689,11 @@ private fun OneHandThumbCockpit(
                             modifier = Modifier.size(24.dp)
                         )
                         Text(
-                            text = if (isRunning) "STOP" else "ENGINE",
+                            text = if (isRunning) "MATIKAN" else if (isCar) "NYALAKAN" else "STARTER",
                             color = if (isDarkTheme) Color(0xFF06131A) else Color.White,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp
+                            letterSpacing = 0.6.sp
                         )
                     }
 
@@ -2656,10 +2715,15 @@ private fun OneHandThumbCockpit(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (isCar) "Buka" else "Jok",
+                            text = if (isCar) {
+                                if (!uiState.carDoorsLocked && uiState.isModuleConnected) "Terbuka" else "Buka Pintu"
+                            } else {
+                                "Buka Jok"
+                            },
                             color = ink,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -2670,7 +2734,11 @@ private fun OneHandThumbCockpit(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     HyperStatusPill(
-                        label = if (isCar) "ACC / AC" else "Kontak",
+                        label = if (isCar) {
+                            if (uiState.carAcOn) "AC & Audio ON" else "AC & Audio"
+                        } else {
+                            if (uiState.ignitionOn) "Kontak ON" else "Kontak Motor"
+                        },
                         iconRes = if (isCar) R.drawable.ic_btn_ac_fan else R.drawable.ic_btn_ignition_key,
                         active = if (isCar) uiState.carAcOn else uiState.ignitionOn,
                         accent = accent,
@@ -2685,7 +2753,11 @@ private fun OneHandThumbCockpit(
                         }
                     )
                     HyperStatusPill(
-                        label = if (isCar) "Hazard" else "Finder",
+                        label = if (isCar) {
+                            if (uiState.carHazardOn) "Hazard Aktif" else "Lampu Hazard"
+                        } else {
+                            "Cari Motor"
+                        },
                         iconRes = if (isCar) R.drawable.ic_btn_hazard else R.drawable.ic_btn_finder_radar,
                         active = isCar && uiState.carHazardOn,
                         accent = HazardAmber,
