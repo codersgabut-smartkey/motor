@@ -709,11 +709,15 @@ fun SettingsHubScreen(
                     }
 
                     item(key = "cat_security_app_lock") {
+                        var appLockPanelExpanded by remember(settings.requireAppPin) {
+                            mutableStateOf(settings.requireAppPin && settings.hasAnyAppLockCredential)
+                        }
+                        val lockSwitchChecked = appLockPanelExpanded || (settings.requireAppPin && settings.hasAnyAppLockCredential)
                         val activeMethodsSummary = buildList {
                             if (settings.hasAppPin) add("PIN")
                             if (settings.hasAppPattern) add("Pola")
-                            if (settings.requireAppPin && settings.fingerprintUnlockEnabled) add("Sidik Jari")
-                            if (settings.requireAppPin && settings.faceUnlockEnabled) add("Wajah")
+                            if (settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential) add("Sidik Jari")
+                            if (settings.faceUnlockEnabled && settings.hasEnrolledFace && settings.hasAnyAppLockCredential) add("Wajah")
                         }.joinToString(" • ")
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -726,384 +730,242 @@ fun SettingsHubScreen(
                             )
                             GroupedSettingsPanel {
                                 SettingsSwitchRow(
-                                    title = "Kunci Saat Aplikasi Dibuka",
+                                    title = "Kunci Aplikasi",
                                     subtitle = when {
                                         settings.requireAppPin && activeMethodsSummary.isNotBlank() ->
                                             "Aktif: $activeMethodsSummary"
+                                        appLockPanelExpanded ->
+                                            "Pilih metode kunci di bawah (PIN, Pola, Sidik Jari, Wajah)"
                                         settings.hasAnyAppLockCredential ->
-                                            "Nonaktif • kunci tersimpan siap diaktifkan"
+                                            "Nonaktif • geser untuk mengaktifkan kunci"
                                         else ->
-                                            "Atur PIN atau Pola terlebih dahulu"
+                                            "Nonaktif • geser untuk memilih PIN, Pola, Sidik Jari, atau Wajah"
                                     },
                                     icon = Icons.Filled.Lock,
-                                    iconTint = if (settings.requireAppPin) securityTint else connectionTint,
-                                    checked = settings.requireAppPin && settings.hasAnyAppLockCredential,
+                                    iconTint = if (lockSwitchChecked) securityTint else connectionTint,
+                                    checked = lockSwitchChecked,
                                     testTag = "switch_require_pin",
                                     onCheckedChange = { enabled ->
                                         when {
                                             enabled && !settings.hasAnyAppLockCredential -> {
-                                                Toast.makeText(
-                                                    context,
-                                                    "Buat PIN 4 digit atau Pola 3×3 terlebih dahulu",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                                onOpenPasswordScreen()
+                                                appLockPanelExpanded = true
                                             }
                                             !enabled && settings.requireAppPin -> {
                                                 requestProtectedAccess(ProtectedSettingsAction.DISABLE_APP_PIN_LOCK)
                                             }
-                                            else -> onToggleRequirePin(enabled)
+                                            !enabled -> {
+                                                appLockPanelExpanded = false
+                                                onToggleRequirePin(false)
+                                            }
+                                            else -> {
+                                                appLockPanelExpanded = true
+                                                onToggleRequirePin(true)
+                                            }
                                         }
                                     }
                                 )
 
-                                AnimatedVisibility(visible = settings.requireAppPin && settings.hasAnyAppLockCredential) {
+                                AnimatedVisibility(visible = lockSwitchChecked) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 2.dp, bottom = 6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            .padding(top = 6.dp, bottom = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                        Spacer(modifier = Modifier.height(2.dp))
+
+                                        // 2x2 Grid Ringkas: PIN | POLA | SIDIK JARI | WAJAH
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text(
-                                                text = "Jeda Kunci Otomatis",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = settings.autoLockDelay.shortLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = securityTint
-                                            )
-                                        }
-                                        val delayOptions = AutoLockDelay.entries
-                                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                            delayOptions.forEachIndexed { idx, delayOption ->
-                                                SegmentedButton(
-                                                    selected = settings.autoLockDelay == delayOption,
-                                                    onClick = {
-                                                        HapticHelper.vibrateTick(context, strong = false)
-                                                        onSelectAutoLockDelay(delayOption)
-                                                    },
-                                                    shape = SegmentedButtonDefaults.itemShape(
-                                                        index = idx,
-                                                        count = delayOptions.size
-                                                    ),
-                                                    icon = {},
-                                                    modifier = Modifier
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("btn_auto_lock_${delayOption.name.lowercase()}")
-                                                ) {
-                                                    Text(
-                                                        text = delayOption.shortLabel,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Text(
-                                            text = "${settings.autoLockDelay.description} • Batas salah 5x (jeda 30 dtk)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                SettingsNavRow(
-                                    title = "PIN 4 Digit",
-                                    subtitle = if (settings.hasAppPin) {
-                                        if (settings.requireAppPin) "Siap digunakan saat membuka aplikasi" else "Tersimpan"
-                                    } else {
-                                        "Buat kode angka 4 digit"
-                                    },
-                                    icon = Icons.Filled.Password,
-                                    iconTint = securityTint,
-                                    badgeText = when {
-                                        settings.hasAppPin && settings.requireAppPin -> "Aktif"
-                                        settings.hasAppPin -> "Tersimpan"
-                                        else -> "Atur"
-                                    },
-                                    badgeColor = when {
-                                        settings.hasAppPin && settings.requireAppPin -> onlineTint
-                                        settings.hasAppPin -> connectionTint
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    testTag = "tile_password_settings",
-                                    onClick = onOpenPasswordScreen
-                                )
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                SettingsNavRow(
-                                    title = "Pola (3×3)",
-                                    subtitle = if (settings.hasAppPattern) {
-                                        if (settings.requireAppPin) "Pola gambar titik siap digunakan" else "Tersimpan"
-                                    } else {
-                                        "Gambar pola 3×3 minimal 4 titik"
-                                    },
-                                    icon = PatternGridIcon,
-                                    iconTint = securityTint,
-                                    badgeText = when {
-                                        settings.hasAppPattern && settings.requireAppPin -> "Aktif"
-                                        settings.hasAppPattern -> "Tersimpan"
-                                        else -> "Atur"
-                                    },
-                                    badgeColor = when {
-                                        settings.hasAppPattern && settings.requireAppPin -> onlineTint
-                                        settings.hasAppPattern -> connectionTint
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    testTag = "tile_pattern_settings",
-                                    onClick = onOpenPatternScreen
-                                )
-
-                                if (settings.hasAppPin && settings.hasAppPattern) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Layar Kunci Utama",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        SingleChoiceSegmentedButtonRow {
-                                            AppLockMethod.entries.forEachIndexed { idx, method ->
-                                                SegmentedButton(
-                                                    selected = settings.effectivePrimaryLockMethod == method,
-                                                    onClick = {
-                                                        HapticHelper.vibrateTick(context, strong = false)
-                                                        onSelectPreferredLockMethod(method)
-                                                    },
-                                                    shape = SegmentedButtonDefaults.itemShape(
-                                                        index = idx,
-                                                        count = AppLockMethod.entries.size
-                                                    ),
-                                                    icon = {},
-                                                    modifier = Modifier
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("btn_primary_lock_${method.name.lowercase()}")
-                                                ) {
-                                                    Text(
-                                                        text = method.shortLabel,
-                                                        style = MaterialTheme.typography.labelMedium
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                val fingerprintSubtitle = when {
-                                    !settings.hasAnyAppLockCredential -> "Aktifkan PIN atau Pola dulu"
-                                    biometricAvailability == BiometricAvailability.READY ->
-                                        "Buka cepat dengan sensor sidik jari HP"
-                                    biometricAvailability == BiometricAvailability.DEVICE_CREDENTIAL_ONLY ->
-                                        "Menggunakan kunci layar bawaan HP"
-                                    biometricAvailability == BiometricAvailability.NOT_ENROLLED ->
-                                        "Belum terdaftar di Pengaturan HP"
-                                    else ->
-                                        "Sensor sidik jari tidak terdeteksi"
-                                }
-                                SettingsSwitchRow(
-                                    title = "Sidik Jari",
-                                    subtitle = fingerprintSubtitle,
-                                    icon = Icons.Filled.Fingerprint,
-                                    iconTint = securityTint,
-                                    checked = settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential,
-                                    testTag = "switch_fingerprint_unlock",
-                                    onCheckedChange = { enabled ->
-                                        bioCaps = BiometricAuthHelper.getCapabilities(context)
-                                        if (enabled && !settings.hasAnyAppLockCredential) {
-                                            Toast.makeText(
-                                                context,
-                                                "Buat PIN atau Pola dulu sebagai cadangan sebelum mengaktifkan Sidik Jari.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                            onOpenPasswordScreen()
-                                            return@SettingsSwitchRow
-                                        }
-                                        if (enabled && bioCaps.availability == BiometricAvailability.NOT_ENROLLED) {
-                                            Toast.makeText(
-                                                context,
-                                                "Daftarkan sidik jari di Pengaturan HP terlebih dahulu.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                        onToggleFingerprintUnlock(enabled)
-                                    }
-                                )
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                val faceSubtitle = when {
-                                    !settings.hasAnyAppLockCredential -> "Atur PIN atau Pola dulu sebagai cadangan"
-                                    settings.faceUnlockEnabled && settings.hasEnrolledFace ->
-                                        "Aktif • scan wajah otomatis lewat kamera depan"
-                                    settings.hasEnrolledFace ->
-                                        "Wajah tersimpan (nonaktif)"
-                                    else ->
-                                        "Belum terdaftar — aktifkan untuk mendaftarkan wajah"
-                                }
-                                SettingsSwitchRow(
-                                    title = "Pengenalan Wajah (Otomatis)",
-                                    subtitle = faceSubtitle,
-                                    icon = Icons.Filled.Face,
-                                    iconTint = securityTint,
-                                    checked = settings.faceUnlockEnabled && settings.hasEnrolledFace && settings.hasAnyAppLockCredential,
-                                    testTag = "switch_face_unlock",
-                                    onCheckedChange = { enabled ->
-                                        if (enabled && !settings.hasAnyAppLockCredential) {
-                                            Toast.makeText(
-                                                context,
-                                                "Buat PIN atau Pola dulu sebagai cadangan sebelum mengaktifkan Pengenalan Wajah.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                            onOpenPasswordScreen()
-                                            return@SettingsSwitchRow
-                                        }
-                                        if (enabled && !settings.hasEnrolledFace) {
-                                            requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA)
-                                            return@SettingsSwitchRow
-                                        }
-                                        onToggleFaceUnlock(enabled)
-                                    }
-                                )
-
-                                if (settings.hasEnrolledFace && settings.hasAnyAppLockCredential) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                    SettingsSwitchRow(
-                                        title = "Wajib Mata Terbuka",
-                                        subtitle = "Mencegah buka kunci saat mata terpejam atau tertidur",
-                                        icon = Icons.Filled.Face,
-                                        iconTint = securityTint,
-                                        checked = settings.faceRequireEyesOpen,
-                                        testTag = "switch_face_require_eyes_open",
-                                        onCheckedChange = { enabled ->
-                                            if (!enabled && settings.faceRequireEyesOpen) {
-                                                requestProtectedAccess(ProtectedSettingsAction.DISABLE_FACE_EYES_OPEN)
-                                            } else {
-                                                onToggleFaceRequireEyesOpen(enabled)
-                                            }
-                                        }
-                                    )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                    SettingsSwitchRow(
-                                        title = "Sembunyikan Pratinjau Kamera",
-                                        subtitle = "Tetap pindai wajah otomatis hanya dengan ikon cincin animasi",
-                                        icon = Icons.Filled.Shield,
-                                        iconTint = connectionTint,
-                                        checked = settings.hideFaceCameraPreview,
-                                        testTag = "switch_hide_face_preview",
-                                        onCheckedChange = onToggleHideFaceCameraPreview
-                                    )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                    SettingsNavRow(
-                                        title = "Kelola Data Wajah",
-                                        subtitle = "Dilindungi Biometrik/PIN • Pindai ulang atau hapus data wajah",
-                                        icon = Icons.Filled.Face,
-                                        iconTint = connectionTint,
-                                        badgeText = "Terdaftar",
-                                        badgeColor = onlineTint,
-                                        testTag = "tile_manage_face_data",
-                                        onClick = { requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA) }
-                                    )
-                                }
-
-                                val showTestLockRow = (settings.requireAppPin && settings.hasAnyAppLockCredential) ||
-                                    (settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential)
-                                AnimatedVisibility(visible = showTestLockRow) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        if (settings.requireAppPin && settings.hasAnyAppLockCredential) {
-                                            FilledTonalButton(
-                                                onClick = { onLockAppNow() },
+                                            CompactLockMethodTile(
+                                                title = "PIN",
+                                                status = if (settings.hasAppPin) "Aktif" else "Atur",
+                                                icon = Icons.Filled.Password,
+                                                active = settings.hasAppPin,
+                                                accent = securityTint,
+                                                activeTint = onlineTint,
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("btn_test_lock_screen")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Lock,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Uji Layar Kunci", style = MaterialTheme.typography.labelMedium)
-                                            }
+                                                    .testTag("tile_password_settings"),
+                                                onClick = onOpenPasswordScreen
+                                            )
+                                            CompactLockMethodTile(
+                                                title = "POLA",
+                                                status = if (settings.hasAppPattern) "Aktif" else "Atur",
+                                                icon = PatternGridIcon,
+                                                active = settings.hasAppPattern,
+                                                accent = securityTint,
+                                                activeTint = onlineTint,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("tile_pattern_settings"),
+                                                onClick = onOpenPatternScreen
+                                            )
                                         }
-                                        if (settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential) {
-                                            if (bioCaps.canUseAnyBiometric) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        BiometricAuthHelper.authenticate(
-                                                            context = context,
-                                                            title = "Uji Sidik Jari Bikora SmartKey",
-                                                            mode = BiometricPromptMode.FINGERPRINT,
-                                                            negativeButtonText = "Tutup",
-                                                            onSuccess = {
-                                                                Toast.makeText(
-                                                                    context,
-                                                                    "Sidik jari berhasil diverifikasi!",
-                                                                    Toast.LENGTH_SHORT
-                                                                ).show()
-                                                            },
-                                                            onAttemptFailed = { msg ->
-                                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                                            },
-                                                            onError = { msg ->
-                                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                                            }
-                                                        )
-                                                    },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("btn_test_biometric")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Fingerprint,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("Uji Sidik Jari", style = MaterialTheme.typography.labelMedium)
+
+                                        val fingerprintActive = settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential
+                                        val faceActive = settings.faceUnlockEnabled && settings.hasEnrolledFace && settings.hasAnyAppLockCredential
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CompactLockMethodTile(
+                                                title = "SIDIK JARI",
+                                                status = when {
+                                                    fingerprintActive -> "Aktif"
+                                                    !settings.hasAnyAppLockCredential -> "Atur PIN/Pola"
+                                                    biometricAvailability == BiometricAvailability.NOT_ENROLLED -> "Atur di HP"
+                                                    else -> "Nonaktif"
+                                                },
+                                                icon = Icons.Filled.Fingerprint,
+                                                active = fingerprintActive,
+                                                accent = securityTint,
+                                                activeTint = onlineTint,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("switch_fingerprint_unlock"),
+                                                onClick = {
+                                                    bioCaps = BiometricAuthHelper.getCapabilities(context)
+                                                    val next = !fingerprintActive
+                                                    if (next && !settings.hasAnyAppLockCredential) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            "Atur PIN atau Pola dulu sebagai cadangan.",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                        onOpenPasswordScreen()
+                                                        return@CompactLockMethodTile
+                                                    }
+                                                    if (next && bioCaps.availability == BiometricAvailability.NOT_ENROLLED) {
+                                                        BiometricAuthHelper.openBiometricEnrollSettings(context)
+                                                        return@CompactLockMethodTile
+                                                    }
+                                                    onToggleFingerprintUnlock(next)
                                                 }
-                                            } else if (biometricAvailability == BiometricAvailability.NOT_ENROLLED) {
-                                                OutlinedButton(
-                                                    onClick = { BiometricAuthHelper.openBiometricEnrollSettings(context) },
+                                            )
+                                            CompactLockMethodTile(
+                                                title = "WAJAH",
+                                                status = when {
+                                                    faceActive -> "Aktif"
+                                                    settings.hasEnrolledFace -> "Tersimpan"
+                                                    !settings.hasAnyAppLockCredential -> "Atur PIN/Pola"
+                                                    else -> "Daftarkan"
+                                                },
+                                                icon = Icons.Filled.Face,
+                                                active = faceActive,
+                                                accent = securityTint,
+                                                activeTint = onlineTint,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("switch_face_unlock"),
+                                                onClick = {
+                                                    val next = !faceActive
+                                                    if (next && !settings.hasAnyAppLockCredential) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            "Atur PIN atau Pola dulu sebagai cadangan.",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                        onOpenPasswordScreen()
+                                                        return@CompactLockMethodTile
+                                                    }
+                                                    if (next && !settings.hasEnrolledFace) {
+                                                        requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA)
+                                                        return@CompactLockMethodTile
+                                                    }
+                                                    onToggleFaceUnlock(next)
+                                                }
+                                            )
+                                        }
+
+                                        // Jeda Kunci Otomatis (hanya tampil saat kredensial aktif)
+                                        if (settings.hasAnyAppLockCredential) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Jeda Kunci Otomatis",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = settings.autoLockDelay.shortLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = securityTint
+                                                )
+                                            }
+                                            val delayOptions = AutoLockDelay.entries
+                                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                                delayOptions.forEachIndexed { idx, delayOption ->
+                                                    SegmentedButton(
+                                                        selected = settings.autoLockDelay == delayOption,
+                                                        onClick = {
+                                                            HapticHelper.vibrateTick(context, strong = false)
+                                                            onSelectAutoLockDelay(delayOption)
+                                                        },
+                                                        shape = SegmentedButtonDefaults.itemShape(
+                                                            index = idx,
+                                                            count = delayOptions.size
+                                                        ),
+                                                        icon = {},
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("btn_auto_lock_${delayOption.name.lowercase()}")
+                                                    ) {
+                                                        Text(
+                                                            text = delayOption.shortLabel,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Aksi singkat: Kelola Wajah (jika terdaftar) & Uji Kunci
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                FilledTonalButton(
+                                                    onClick = { onLockAppNow() },
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .minimumInteractiveComponentSize()
-                                                        .testTag("btn_enroll_biometric")
+                                                        .testTag("btn_test_lock_screen")
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Filled.Fingerprint,
+                                                        imageVector = Icons.Filled.Lock,
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
+                                                        modifier = Modifier.size(15.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("Atur Sidik Jari HP", style = MaterialTheme.typography.labelMedium)
+                                                    Text("Uji Kunci", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                                if (settings.hasEnrolledFace) {
+                                                    OutlinedButton(
+                                                        onClick = { requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA) },
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("tile_manage_face_data")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Filled.Face,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Kelola Wajah", style = MaterialTheme.typography.labelMedium)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1566,116 +1428,6 @@ fun SettingsHubScreen(
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    SettingsIconBadge(
-                                        icon = Icons.Filled.Palette,
-                                        contentDescription = "Warna Aksen",
-                                        tint = appearanceTint
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Warna Aksen",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = settings.accentTheme.label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AccentTheme.entries.forEach { accent ->
-                                        val isSelected = settings.accentTheme == accent
-                                        val isDynamic = accent == AccentTheme.DYNAMIC
-                                        val swatchColor = if (isDynamic) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            Color(accent.previewColorHex)
-                                        }
-                                        val dynamicBrush = Brush.linearGradient(
-                                            listOf(
-                                                MaterialTheme.colorScheme.primary,
-                                                MaterialTheme.colorScheme.tertiary
-                                            )
-                                        )
-                                        val onSelectSwatch = remember(onSelectAccentTheme, accent, context) {
-                                            {
-                                                HapticHelper.vibrateTick(context, strong = false)
-                                                onSelectAccentTheme(accent)
-                                            }
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clip(CircleShape)
-                                                .clickable(onClick = onSelectSwatch)
-                                                .testTag("swatch_accent_${accent.name.lowercase()}"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .then(
-                                                        if (isDynamic) {
-                                                            Modifier.background(dynamicBrush)
-                                                        } else {
-                                                            Modifier.background(swatchColor)
-                                                        }
-                                                    )
-                                                    .border(
-                                                        width = if (isSelected) 3.dp else 1.dp,
-                                                        color = if (isSelected) {
-                                                            MaterialTheme.colorScheme.onSurface
-                                                        } else {
-                                                            MaterialTheme.colorScheme.outlineVariant
-                                                        },
-                                                        shape = CircleShape
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                val iconTint = if (swatchColor.luminance() > 0.44f) Color(0xFF0A0D12) else Color.White
-                                                when {
-                                                    isSelected -> {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Check,
-                                                            contentDescription = "Tema ${accent.label} terpilih",
-                                                            tint = iconTint,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                    isDynamic -> {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Palette,
-                                                            contentDescription = "Tema ${accent.label}",
-                                                            tint = iconTint,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Layar Tetap Menyala",
                                 subtitle = "Layar tidak redup saat ponsel terpasang di stang",
@@ -1866,4 +1618,70 @@ fun SettingsHubScreen(
         )
     }
 }
+
+@Composable
+private fun CompactLockMethodTile(
+    title: String,
+    status: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    active: Boolean,
+    accent: Color,
+    activeTint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val tileTint = if (active) activeTint else accent
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (active) activeTint.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) activeTint.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tileTint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = tileTint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (active) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 
