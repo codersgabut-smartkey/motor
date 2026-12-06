@@ -165,6 +165,49 @@ enum class MenuLayoutStyle(
     }
 }
 
+enum class VehicleMode(
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    AUTO("Otomatis (Serial)", "Auto", "Deteksi otomatis: prefix serial CAR -> Mobil, lainnya -> Motor"),
+    MOTOR("Mode Motor", "Motor", "Tampilkan kokpit & perintah khusus sepeda motor"),
+    CAR("Mode Mobil", "Mobil", "Tampilkan kokpit & perintah khusus mobil (ACC, ON, Start, Central Lock, Sein)");
+
+    companion object {
+        fun fromStored(value: String?): VehicleMode =
+            entries.firstOrNull { it.name == value } ?: AUTO
+
+        fun isCarSerial(serial: String?): Boolean =
+            serial?.trim()?.uppercase()?.startsWith("CAR") == true
+
+        fun isCarCategory(category: String?): Boolean {
+            val c = category?.trim()?.lowercase().orEmpty()
+            return c.contains("mobil") || c.contains("car") || c.contains("suv") ||
+                c.contains("mpv") || c.contains("sedan") || c.contains("pickup")
+        }
+
+        fun resolveEffective(
+            preferred: VehicleMode,
+            motor: MotorEntity?,
+            liveVehicleType: String = "",
+            deviceSerialFallback: String = ""
+        ): VehicleMode = when (preferred) {
+            MOTOR -> MOTOR
+            CAR -> CAR
+            AUTO -> {
+                val serial = motor?.serialNumber?.ifBlank { deviceSerialFallback } ?: deviceSerialFallback
+                when {
+                    liveVehicleType.equals("car", ignoreCase = true) -> CAR
+                    isCarSerial(serial) -> CAR
+                    isCarCategory(motor?.category) -> CAR
+                    else -> MOTOR
+                }
+            }
+        }
+    }
+}
+
 @Immutable
 data class AppSettings(
     val activeIp: String = "192.168.43.100",
@@ -173,6 +216,7 @@ data class AppSettings(
     val lastConnectedPort: Int = 80,
     val autoIpMode: Boolean = true,
     val deviceSerial: String = "",
+    val vehicleMode: VehicleMode = VehicleMode.AUTO,
     val appPin: String = "",
     val appPattern: String = "",
     val preferredLockMethod: AppLockMethod = AppLockMethod.PIN,
@@ -300,6 +344,7 @@ class SettingsDataStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val NAV_MENU_POSITION = stringPreferencesKey("nav_menu_position")
         val MENU_LAYOUT_STYLE = stringPreferencesKey("menu_layout_style")
+        val VEHICLE_MODE = stringPreferencesKey("vehicle_mode")
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val AUTO_RECONNECT_ENABLED = booleanPreferencesKey("auto_reconnect_enabled")
@@ -395,6 +440,7 @@ class SettingsDataStore(private val context: Context) {
                 },
             navMenuPosition = NavMenuPosition.fromStored(prefs[Keys.NAV_MENU_POSITION]),
             menuLayoutStyle = MenuLayoutStyle.fromStored(prefs[Keys.MENU_LAYOUT_STYLE]),
+            vehicleMode = VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]),
             accentTheme = AccentTheme.fromStored(prefs[Keys.ACCENT_THEME]),
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             autoReconnectEnabled = prefs[Keys.AUTO_RECONNECT_ENABLED] ?: true,
@@ -674,6 +720,12 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateMenuLayoutStyle(style: MenuLayoutStyle) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.MENU_LAYOUT_STYLE] = style.name
+        }
+    }
+
+    suspend fun updateVehicleMode(mode: VehicleMode) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.VEHICLE_MODE] = mode.name
         }
     }
 

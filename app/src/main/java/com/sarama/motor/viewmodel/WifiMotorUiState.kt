@@ -212,10 +212,27 @@ data class WifiMotorUiState(
     val pendingVoiceAppActions: List<VoiceAppAction> = emptyList(),
     val commandFeedback: CommandFeedbackToast? = null,
     val connectionToast: ConnectionStatusToast? = null,
-    val backgroundDiscoveryState: DiscoveryServiceState = DiscoveryServiceState()
+    val backgroundDiscoveryState: DiscoveryServiceState = DiscoveryServiceState(),
+    val carAcOn: Boolean = false,
+    val carDoorsLocked: Boolean = false,
+    val carHazardOn: Boolean = false,
+    val carAlarmDoor: Boolean = false,
+    val carAlarmBrake: Boolean = false,
+    val detectedVehicleType: String = ""
 ) {
     val pendingVoiceAppAction: VoiceAppAction?
         get() = pendingVoiceAppActions.firstOrNull()
+
+    val effectiveVehicleMode: com.sarama.motor.data.VehicleMode
+        get() = com.sarama.motor.data.VehicleMode.resolveEffective(
+            preferred = settings.vehicleMode,
+            motor = selectedMotor,
+            liveVehicleType = detectedVehicleType,
+            deviceSerialFallback = settings.deviceSerial
+        )
+
+    val isCarMode: Boolean
+        get() = effectiveVehicleMode == com.sarama.motor.data.VehicleMode.CAR
 }
 
 internal data class DynamicFeatureOverride(

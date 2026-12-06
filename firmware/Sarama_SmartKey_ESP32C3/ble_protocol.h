@@ -124,6 +124,7 @@ void startBleService() {
   NimBLEDevice::init(bleName);
   NimBLEDevice::setPower(9); // +9 dBm (NimBLE v2.x dBm) untuk jangkauan kuat menembus bodi motor
   NimBLEDevice::setMTU(512);
+  NimBLEDevice::setSecurityAuth(true, true, true); // Bonding + MITM + LE Secure Connections
 
   bikoraBleServer = NimBLEDevice::createServer();
   bikoraBleServer->setCallbacks(new BikoraBleServerCallbacks());
@@ -131,13 +132,13 @@ void startBleService() {
   NimBLEService* service = bikoraBleServer->createService(BIKORA_BLE_SERVICE_UUID);
   NimBLECharacteristic* cmdChar = service->createCharacteristic(
     BIKORA_BLE_CMD_CHAR_UUID,
-    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
+    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE_ENC
   );
   cmdChar->setCallbacks(new BikoraBleCmdCallbacks());
 
   bikoraBleStatusChar = service->createCharacteristic(
     BIKORA_BLE_STATUS_CHAR_UUID,
-    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY
+    NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::NOTIFY
   );
 
   service->start();

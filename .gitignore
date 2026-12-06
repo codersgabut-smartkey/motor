@@ -1,3 +1,4 @@
+# Android / Gradle / IDE
 *.iml
 .gradle
 .kotlin
@@ -17,3 +18,19 @@ local.properties
 .env
 debug.keystore
 logs/
+
+# Python / KiCad / FreeRouting / Firmware Build Artifacts
+__pycache__/
+*.pyc
+*.pyo
+*-backups/
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.lck
+*.fp-info-cache
+*.dsn
+*.ses
+*.rules
+build_firmware*/
+release-assets/
+*.kicad_prl

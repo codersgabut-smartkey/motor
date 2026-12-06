@@ -1,0 +1,146 @@
+#pragma once
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <WiFiUdp.h>
+#include <WebSocketsServer.h>
+#include <RCSwitch.h>
+#include <NimBLEDevice.h>
+#include "config.h"
+
+// ============================================================================
+// STRUKTUR EEPROM + CRC16-CCITT
+// ============================================================================
+static const uint8_t EEPROM_MAGIC = 0xCA;
+
+struct MobilConfig {
+  uint8_t  magic;
+  char     ssid[33];
+  char     pass[65];
+  char     deviceSerial[24];
+  bool     wifiProvisioned;
+  bool     modeAman;
+  bool     modeSilent;
+  bool     remoteRFAktif;
+  bool     autoLockRem;
+  bool     modeProximity;
+  int8_t   rssiBuka;
+  int8_t   rssiKunci;
+  uint16_t durasiCrankMs;
+  uint16_t durasiEcuMs;
+  uint32_t rfKunci;
+  uint32_t rfBuka;
+  uint32_t rfMesin;
+  uint32_t rfModeAman;
+  uint16_t crc16;
+};
+
+MobilConfig cfg;
+bool eepromDirty = false;
+unsigned long eepromDirtySinceMs = 0;
+
+// Objek server & periferal
+RCSwitch         mySwitch = RCSwitch();
+WebServer        server(HTTP_PORT);
+WebSocketsServer webSocket(WS_PORT);
+WiFiUDP          udp;
+
+// BLE 5.0 State
+static NimBLEServer*         carBleServer     = nullptr;
+static NimBLECharacteristic* carBleStatusChar = nullptr;
+static portMUX_TYPE          bleMux           = portMUX_INITIALIZER_UNLOCKED;
+static char                  blePendingCmd[168] = {0};
+static bool                  blePendingChallenge = false;
+static bool                  bleStatusNotifyPending = false;
+static bool                  bleDisconnectAutoLockArmed = false;
+static unsigned long         bleDisconnectedAtMs = 0;
+
+bool     bleClientConnected    = false;
+bool     bleClientAuthed       = false;
+uint16_t bleConnHandle         = 0xFFFF;
+int8_t   bleLastRssi           = -127;
+char     bleClientNonce[33]    = {0};
+
+// WebSocket & Auth Rate Limit
+bool     wsClientAuthed[WEBSOCKETS_SERVER_CLIENT_MAX]      = {false};
+char     wsClientNonce[WEBSOCKETS_SERVER_CLIENT_MAX][33]   = {{0}};
+uint8_t  authFailCount         = 0;
+unsigned long authLockedUntilMs = 0;
+
+// Status Kendaraan Mobil
+bool     inSetupApMode           = false;
+bool     pintuTerkunci           = false;
+bool     kontakHidup             = false;
+bool     acHidup                 = false;
+bool     mesinHidup              = false;
+bool     hazardAktif             = false;
+bool     engineDetectedByVolt    = false;
+bool     batteryLowActive        = false;
+bool     batteryOverchargeActive = false;
+float    cachedBatteryVolts      = 0.0f;
+
+bool     siapBukaProximity       = false;
+bool     siapKunciProximity      = false;
+bool     autoLockedByAway        = false;
+bool     alarmPintuAktif         = false;
+bool     alarmRemAktif           = false;
+bool     alarmRemBunyi           = false;
+bool     siapAlarmRem            = true;
+bool     otaRebootPending        = false;
+unsigned long otaRebootAtMs      = 0;
+
+enum StartState { START_IDLE, START_WAIT_ECU, START_CRANKING, START_WAIT_AC };
+StartState    startState = START_IDLE;
+unsigned long startTimer = 0;
+
+uint8_t       pinPulsaAktif = 255;
+unsigned long pulsaTimer    = 0;
+
+// Buzzer (K6) & Sein/Hazard (K7) non-blocking
+int           buzSisaBip     = 0;
+int           buzOnMs        = 120;
+int           buzOffMs       = 180;
+bool          buzSedangNyala = false;
+unsigned long buzTimer       = 0;
+
+int           seinSisaKedip   = 0;
+bool          seinSedangNyala = false;
+unsigned long seinTimer       = 0;
+
+// Debounce Input Fisik Mobil
+bool          remLastRaw        = false;
+bool          remStable         = false;
+unsigned long remChangedMs      = 0;
+bool          tombolLastRaw     = false;
+bool          tombolStable      = false;
+unsigned long tombolChangedMs   = 0;
+unsigned long resetBtnHoldStart = 0;
+int           countPushRem      = 0;
+int           countPushNonRem   = 0;
+int           countInjakRem     = 0;
+bool          wifiTerhubungPrev = false;
+
+// RF Learning & Hold Timer
+enum RfLearnSlot { RF_LEARN_NONE = 0, RF_LEARN_KUNCI = 1, RF_LEARN_BUKA = 2, RF_LEARN_MESIN = 3, RF_LEARN_AMAN = 4 };
+RfLearnSlot   rfLearnSlot       = RF_LEARN_NONE;
+unsigned long rfLearnStartMs    = 0;
+unsigned long rfMesinHoldStart  = 0;
+unsigned long rfMesinLastPkt    = 0;
+bool          rfMesinFired      = false;
+unsigned long lastRfCode        = 0;
+unsigned long lastRfMs          = 0;
+
+// Forward declarations
+void broadcastStatusAll();
+void saveConfig();
+void flushConfigNow();
+void setModeAman(bool aktif);
+void aksiKunciPintu();
+void aksiBukaPintu();
+void aksiStartMesin();
+void aksiMatikanMesin(bool autoUnlockPintu = false);
+void aksiKontakOn();
+void aksiAcOn();
+void aksiAcOff();
+void aksiCrankSaja();
+void eksekusiPerintah(String cmd);

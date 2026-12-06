@@ -25,7 +25,15 @@ data class ModuleStatusBits(
     val hasExtendedRemote: Boolean,
     val remoteOn: Boolean,
     val autoStartOn: Boolean,
-    val triggerAlertVibration: Boolean
+    val triggerAlertVibration: Boolean,
+    val vehicleType: String = "motor",
+    val acOn: Boolean = false,
+    val doorsLocked: Boolean = false,
+    val hazardOn: Boolean = false,
+    val engineRunning: Boolean = false,
+    val alarmDoor: Boolean = false,
+    val alarmBrake: Boolean = false,
+    val batteryVolts: Float = 0f
 )
 
 sealed class MotorCommandResult {
@@ -872,6 +880,39 @@ class MotorHttpClient(
         }
 
         fun parseModuleResponse(rawBody: String): ModuleStatusBits? {
+            val trimmed = rawBody.trim()
+            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                runCatching {
+                    val obj = JSONObject(trimmed)
+                    if (obj.optString("type").equals("status", ignoreCase = true) ||
+                        obj.has("kontak") || obj.has("terkunci") || obj.has("ac")
+                    ) {
+                        val isCar = obj.optString("vehicleType").equals("car", ignoreCase = true) ||
+                            obj.optString("device").contains("Car", ignoreCase = true) ||
+                            obj.has("terkunci") || obj.has("ac")
+                        val alarmDoor = obj.optBoolean("alarm_pintu", false)
+                        val alarmBrake = obj.optBoolean("alarm_rem", false)
+                        return ModuleStatusBits(
+                            rawTitle = "json",
+                            ignitionOn = obj.optBoolean("kontak", false),
+                            lockModeAman = obj.optBoolean("mode_aman", obj.optBoolean("modeAman", false)),
+                            hasExtendedRemote = true,
+                            remoteOn = obj.optBoolean("rf_aktif", obj.optBoolean("remoteOn", true)),
+                            autoStartOn = obj.optBoolean("proximity", false),
+                            triggerAlertVibration = alarmDoor || alarmBrake,
+                            vehicleType = if (isCar) "car" else "motor",
+                            acOn = obj.optBoolean("ac", false),
+                            doorsLocked = obj.optBoolean("terkunci", false),
+                            hazardOn = obj.optBoolean("sein", false),
+                            engineRunning = obj.optBoolean("mesin", false),
+                            alarmDoor = alarmDoor,
+                            alarmBrake = alarmBrake,
+                            batteryVolts = obj.optDouble("battV", 0.0).toFloat()
+                        )
+                    }
+                }
+            }
+
             val titleMatch = TITLE_REGEX.find(rawBody)?.groupValues?.getOrNull(1)?.trim()
             val pMatch = P_REGEX.find(rawBody)?.groupValues?.getOrNull(1)?.trim()
             val title = titleMatch?.ifEmpty { null } ?: pMatch?.ifEmpty { null } ?: rawBody.trim()

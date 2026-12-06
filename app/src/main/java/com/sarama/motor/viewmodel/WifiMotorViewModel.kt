@@ -224,14 +224,22 @@ class WifiMotorViewModel(
             lockoutUntilElapsedMs = local.lockoutUntilElapsedMs,
             gloveModeActive = local.gloveModeActive,
             espHandshakeConfig = mergedHandshake,
-            moduleBatteryVolts = if (local.isModuleConnected) local.moduleBatteryVolts else null,
+            moduleBatteryVolts = if (local.isModuleConnected) {
+                local.moduleBatteryVolts ?: repository.liveSnapshot.value.batteryVolts.takeIf { it > 0f }
+            } else null,
             isBleActive = local.isModuleConnected && local.isBleActive,
             isSyncingHandshake = local.isSyncingHandshake,
             handshakeStatusNote = local.handshakeStatusNote,
             pendingVoiceAppActions = local.pendingVoiceAppActions,
             commandFeedback = local.commandFeedback,
             connectionToast = local.connectionToast,
-            backgroundDiscoveryState = discoveryState
+            backgroundDiscoveryState = discoveryState,
+            carAcOn = repository.liveSnapshot.value.acOn,
+            carDoorsLocked = repository.liveSnapshot.value.doorsLocked,
+            carHazardOn = repository.liveSnapshot.value.hazardOn,
+            carAlarmDoor = repository.liveSnapshot.value.alarmDoor,
+            carAlarmBrake = repository.liveSnapshot.value.alarmBrake,
+            detectedVehicleType = repository.liveSnapshot.value.detectedVehicleType
         )
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -1593,6 +1601,11 @@ class WifiMotorViewModel(
     fun setMenuLayoutStyle(style: com.sarama.motor.data.MenuLayoutStyle) {
         if (uiState.value.settings.menuLayoutStyle == style) return
         viewModelScope.launch { repository.updateMenuLayoutStyle(style) }
+    }
+
+    fun setVehicleMode(mode: com.sarama.motor.data.VehicleMode) {
+        if (uiState.value.settings.vehicleMode == mode) return
+        viewModelScope.launch { repository.updateVehicleMode(mode) }
     }
 
     fun setAccentTheme(accent: AccentTheme) {

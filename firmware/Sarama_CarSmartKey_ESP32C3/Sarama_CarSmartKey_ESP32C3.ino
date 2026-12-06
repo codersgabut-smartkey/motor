@@ -1,0 +1,183 @@
+/*
+ * ============================================================================
+ *  Sarama_CarSmartKey_ESP32C3 Firmware V4.1 (BIKORA CAR PRO V1.0)
+ *  MCU : ESP32-C3 SuperMini (BLE 5.0 + Wi-Fi + WebSocket + HTTP + RF 433MHz)
+ *  PCB : hardware/PCB_V4.1_CarSmartKey_ESP32C3 (Full 7x Relay HKE CMA51H 15A)
+ *        K1 ON/IGN, K2 ACC, K3 START, K4 UNLOCK (SPDT), K5 LOCK (SPDT),
+ *        K6 BUZZER, K7 SEIN/HAZARD + SW1 RESET (GPIO9)
+ * ============================================================================
+ */
+
+#include <WiFi.h>
+#include <ESPmDNS.h>
+#include <esp_task_wdt.h>
+
+#include "config.h"
+#include "crypto_auth.h"
+#include "state_globals.h"
+#include "car_storage.h"
+#include "car_actions.h"
+#include "ble_protocol.h"
+#include "ws_protocol.h"
+#include "inputs_rf_serial.h"
+#include "web_ota_routes.h"
+
+void setup() {
+  // Amankan seluruh 7 pin relay sebelum apapun (anti-glitch saat boot)
+  digitalWrite(PIN_KONTAK, LOW);  pinMode(PIN_KONTAK, OUTPUT);
+  digitalWrite(PIN_AC, LOW);      pinMode(PIN_AC, OUTPUT);
+  digitalWrite(PIN_STARTER, LOW); pinMode(PIN_STARTER, OUTPUT);
+  digitalWrite(PIN_BUKA, LOW);    pinMode(PIN_BUKA, OUTPUT);
+  digitalWrite(PIN_KUNCI, LOW);   pinMode(PIN_KUNCI, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_SEIN, LOW);    pinMode(PIN_SEIN, OUTPUT);
+
+  pinMode(PIN_REM, INPUT_PULLDOWN);
+  pinMode(PIN_SENSOR, INPUT_PULLDOWN);
+  pinMode(PIN_RESET_BTN, INPUT_PULLUP);
+  pinMode(PIN_RF_RX, INPUT);
+  analogReadResolution(12);
+  analogSetAttenuation(ADC_11db);
+
+  Serial.begin(115200);
+  delay(50);
+
+  loadConfig();
+  cachedBatteryVolts = readBatteryVoltageV();
+
+  Serial.println();
+  size_t snLen = strlen(cfg.deviceSerial);
+  Serial.print(F("=== Sarama CarSmartKey ESP32-C3 V4.1 | SN: "));
+  if (snLen >= 6) {
+    Serial.print(cfg.deviceSerial[0]);
+    Serial.print(cfg.deviceSerial[1]);
+    Serial.print(cfg.deviceSerial[2]);
+    Serial.print(F("****"));
+    Serial.print(cfg.deviceSerial + snLen - 2);
+  } else {
+    Serial.print(F("****"));
+  }
+  Serial.print(F(" | Aki: "));
+  Serial.print(cachedBatteryVolts, 2);
+  Serial.println(F("V ==="));
+
+  WiFi.persistent(false);
+  WiFi.setHostname(DEVICE_HOSTNAME);
+
+  if (!cfg.wifiProvisioned || strlen(cfg.ssid) == 0) {
+    inSetupApMode = true;
+    char apSsid[32];
+    snprintf(apSsid, sizeof(apSsid), "%s%04X", SETUP_AP_PREFIX, (unsigned int)(getDeviceChipId32() & 0xFFFFU));
+    const char* apPass = (COMMERCIAL_LOCKED_SETUP_AP && strlen(cfg.deviceSerial) >= 8)
+                         ? cfg.deviceSerial : SETUP_AP_PASS;
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(apSsid, apPass, 6, false, 2);
+    Serial.print(F("[WiFi] Mode Setup AP aktif (terkunci per unit): "));
+    Serial.println(apSsid);
+  } else {
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(cfg.ssid, cfg.pass);
+    MDNS.begin(DEVICE_HOSTNAME);
+  }
+
+  daftarkanRoutes();
+  server.begin();
+  webSocket.begin();
+  webSocket.onEvent(webSocketEvent);
+  udp.begin(UDP_DISCOVERY_PORT);
+
+  startBleService();
+  mySwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RX));
+
+  bip(1, 120, 0);
+  kedipSein(1);
+
+  esp_task_wdt_config_t twdtCfg = {};
+  twdtCfg.timeout_ms = 8000;
+  twdtCfg.idle_core_mask = 0;
+  twdtCfg.trigger_panic = true;
+  if (esp_task_wdt_reconfigure(&twdtCfg) != ESP_OK) {
+    esp_task_wdt_init(&twdtCfg);
+  }
+  if (esp_task_wdt_status(NULL) != ESP_OK) {
+    esp_task_wdt_add(NULL);
+  }
+}
+
+void loop() {
+  esp_task_wdt_reset();
+  unsigned long now = millis();
+
+  if (otaRebootPending && (long)(now - otaRebootAtMs) >= 0) {
+    ESP.restart();
+  }
+
+  // Auto-matikan Setup AP jika idle > 10 menit (mengurangi exposure Wi-Fi terbuka)
+  static bool setupApClosedByTimeout = false;
+  if (inSetupApMode && !setupApClosedByTimeout && WiFi.softAPgetStationNum() == 0 && now >= SETUP_AP_IDLE_TIMEOUT_MS) {
+    setupApClosedByTimeout = true;
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_OFF);
+    Serial.println(F("[WiFi] Setup AP otomatis dimatikan setelah 10 menit idle (BLE tetap aktif)."));
+  }
+
+  bool wifiTerhubung = (WiFi.status() == WL_CONNECTED);
+  if (!inSetupApMode) {
+    if (!wifiTerhubung && wifiTerhubungPrev) {
+      bip(1, 350, 0);
+    } else if (wifiTerhubung && !wifiTerhubungPrev) {
+      bip(3, 120, 120);
+    }
+    wifiTerhubungPrev = wifiTerhubung;
+  }
+
+  static unsigned long lastBattMs = 0;
+  if (elapsedSince(now, lastBattMs) >= 2000UL) {
+    lastBattMs = now;
+    cachedBatteryVolts = readBatteryVoltageV();
+
+    if (!kontakHidup) {
+      engineDetectedByVolt = false;
+      batteryOverchargeActive = false;
+      if (cachedBatteryVolts > 5.0f && cachedBatteryVolts < BATTERY_LOW_WARN_V) {
+        if (!batteryLowActive) {
+          batteryLowActive = true;
+          broadcastStatusAll();
+        }
+      } else if (cachedBatteryVolts >= (BATTERY_LOW_WARN_V + 0.30f) && batteryLowActive) {
+        batteryLowActive = false;
+        broadcastStatusAll();
+      }
+    } else {
+      if (startState == START_IDLE && cachedBatteryVolts >= BATTERY_ENGINE_RUNNING_V && !engineDetectedByVolt) {
+        engineDetectedByVolt = true;
+        broadcastStatusAll();
+      }
+      if (cachedBatteryVolts >= BATTERY_OVERCHARGE_V && !batteryOverchargeActive) {
+        batteryOverchargeActive = true;
+        broadcastStatusAll();
+      } else if (cachedBatteryVolts <= (BATTERY_OVERCHARGE_V - 0.40f) && batteryOverchargeActive) {
+        batteryOverchargeActive = false;
+        broadcastStatusAll();
+      }
+    }
+  }
+
+  webSocket.loop();
+  server.handleClient();
+  prosesUdpDiscovery();
+  updateBleService(now);
+
+  updateBuzzer();
+  updateSein();
+  updatePulsaPintu();
+  updateStartMesin();
+
+  prosesProximityWiFi();
+  prosesRemoteRF(now);
+  prosesInputFisikMobil(now);
+
+  if (eepromDirty && elapsedSince(now, eepromDirtySinceMs) >= 4500UL) {
+    flushConfigNow();
+  }
+}

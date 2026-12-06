@@ -1,0 +1,99 @@
+#pragma once
+#include <Arduino.h>
+#include <EEPROM.h>
+#include "config.h"
+#include "crypto_auth.h"
+#include "state_globals.h"
+
+void flushConfigNow() {
+  if (!eepromDirty) return;
+  cfg.magic = EEPROM_MAGIC;
+  cfg.crc16 = computeCrc16((const uint8_t*)&cfg, offsetof(MobilConfig, crc16));
+  EEPROM.put(0, cfg);
+  EEPROM.commit();
+  eepromDirty = false;
+}
+
+void saveConfig() {
+  cfg.magic = EEPROM_MAGIC;
+  eepromDirty = true;
+  eepromDirtySinceMs = millis();
+}
+
+void loadConfig() {
+  EEPROM.begin(512);
+  EEPROM.get(0, cfg);
+  uint16_t expectedCrc = computeCrc16((const uint8_t*)&cfg, offsetof(MobilConfig, crc16));
+  if (cfg.magic != EEPROM_MAGIC || cfg.crc16 != expectedCrc) {
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.magic = EEPROM_MAGIC;
+    if (strlen(DEFAULT_STA_SSID) > 0) {
+      strncpy(cfg.ssid, DEFAULT_STA_SSID, sizeof(cfg.ssid) - 1);
+      strncpy(cfg.pass, DEFAULT_STA_PASS, sizeof(cfg.pass) - 1);
+      cfg.wifiProvisioned = true;
+    }
+    if (strlen(DEFAULT_SERIAL) >= 6) {
+      strncpy(cfg.deviceSerial, DEFAULT_SERIAL, sizeof(cfg.deviceSerial) - 1);
+    } else {
+      generateFactorySerial(cfg.deviceSerial, sizeof(cfg.deviceSerial));
+    }
+    cfg.modeAman      = false;
+    cfg.modeSilent    = false;
+    cfg.remoteRFAktif = true;
+    cfg.autoLockRem   = true;
+    cfg.modeProximity = false;
+    cfg.rssiBuka      = -65;
+    cfg.rssiKunci     = -78;
+    cfg.durasiCrankMs = 1200;
+    cfg.durasiEcuMs   = 3500;
+    cfg.rfKunci       = DEFAULT_RF_KUNCI;
+    cfg.rfBuka        = DEFAULT_RF_BUKA;
+    cfg.rfMesin       = DEFAULT_RF_MESIN;
+    cfg.rfModeAman    = DEFAULT_RF_MODE_AMAN;
+    eepromDirty       = true;
+    flushConfigNow();
+  }
+}
+
+bool isAuthLocked(unsigned long now) {
+  if (authLockedUntilMs == 0) return false;
+  if ((long)(now - authLockedUntilMs) >= 0) {
+    authLockedUntilMs = 0;
+    authFailCount = 0;
+    return false;
+  }
+  return true;
+}
+
+void recordAuthFailure(unsigned long now) {
+  if (++authFailCount >= AUTH_MAX_FAILS) {
+    authLockedUntilMs = now + AUTH_LOCKOUT_MS;
+    authFailCount = 0;
+  }
+}
+
+void resetAuthFailures() {
+  authFailCount = 0;
+  authLockedUntilMs = 0;
+}
+
+float readBatteryVoltageV() {
+  uint32_t samples[5];
+  for (uint8_t i = 0; i < 5; i++) {
+    samples[i] = (uint32_t)analogReadMilliVolts(PIN_BATTERY_ADC);
+    delayMicroseconds(200);
+  }
+  for (uint8_t i = 0; i < 4; i++) {
+    for (uint8_t j = i + 1; j < 5; j++) {
+      if (samples[j] < samples[i]) {
+        uint32_t tmp = samples[i];
+        samples[i] = samples[j];
+        samples[j] = tmp;
+      }
+    }
+  }
+  float avgMv = (float)(samples[1] + samples[2] + samples[3]) / 3.0f;
+  float adcV  = avgMv / 1000.0f;
+  if (adcV < 0.05f) return 0.0f;
+  return (adcV * BATTERY_DIVIDER_RATIO) + BATTERY_DIODE_DROP_V;
+}

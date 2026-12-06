@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android-build-and-test:
@@ -59,11 +59,13 @@ jobs:
             echo "::error::Secret KEYSTORE_BASE64 wajib diset untuk build tag release (${GITHUB_REF_NAME})"
             exit 1
           else
-            keytool -genkeypair -v -keystore my-upload-key.jks -storepass bikora2026 \
-              -alias upload -keypass bikora2026 -keyalg RSA -sigalg SHA256withRSA -keysize 2048 \
+            RAND_PASS=$(openssl rand -hex 16)
+            echo "::add-mask::$RAND_PASS"
+            keytool -genkeypair -v -keystore my-upload-key.jks -storepass "$RAND_PASS" \
+              -alias upload -keypass "$RAND_PASS" -keyalg RSA -sigalg SHA256withRSA -keysize 2048 \
               -validity 10000 -dname "CN=Bikora,O=Sarama,C=ID"
-            echo "STORE_PASSWORD=bikora2026" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=bikora2026" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$RAND_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$RAND_PASS" >> "$GITHUB_ENV"
           fi
           echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/my-upload-key.jks" >> "$GITHUB_ENV"
 
@@ -211,18 +213,26 @@ jobs:
             arduino-cli lib install "rc-switch@2.6.4"
           fi
 
-      - name: Compile Sarama_SmartKey_ESP32C3 (ESP32-C3 SuperMini)
+      - name: Compile Sarama_SmartKey_ESP32C3 (BIKORA PRO V1.0 - Motor Box X1)
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs --output-dir build_firmware_c3 firmware/Sarama_SmartKey_ESP32C3
+
+      - name: Compile Sarama_CarSmartKey_ESP32C3 (AUTORA PRO V1.0 - Mobil Box X1)
+        run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs --output-dir build_firmware_car_c3 firmware/Sarama_CarSmartKey_ESP32C3
 
       - name: Upload ESP32-C3 OTA Binary Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Sarama_SmartKey-ESP32C3-OTA-bin
-          path: build_firmware_c3/Sarama_SmartKey_ESP32C3.ino.bin
+          path: |
+            build_firmware_c3/Sarama_SmartKey_ESP32C3.ino.bin
+            build_firmware_car_c3/Sarama_CarSmartKey_ESP32C3.ino.bin
           retention-days: 3
 
   publish-release:
     name: Publish GitHub Release Assets
+    environment: production-release
+    permissions:
+      contents: write
     needs: [android-build-and-test, firmware-esp8266-compile, firmware-esp32c3-compile]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest

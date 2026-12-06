@@ -970,6 +970,7 @@ internal fun WifiMotorAppRoot(
                                 uiState = uiState,
                                 hasLocationPermission = hasLocationPermission,
                                 onSelectMotor = viewModel::selectMotor,
+                                onUpdateVehicleMode = viewModel::setVehicleMode,
                                 onToggleIgnition = viewModel::toggleIgnition,
                                 onStarterPressDown = viewModel::onStarterPressDown,
                                 onStarterRelease = viewModel::onStarterRelease,

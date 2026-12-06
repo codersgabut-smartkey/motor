@@ -60,8 +60,8 @@ def write_kicad_pro():
             "pcb_color": "rgba(0, 0, 0, 0.000)",
             "schematic_color": "rgba(0, 0, 0, 0.000)",
             "track_width": width,
-            "via_diameter": 0.8 if width >= 0.5 else 0.65,
-            "via_drill": 0.4 if width >= 0.5 else 0.3,
+            "via_diameter": 0.8 if width >= 0.65 else 0.70,
+            "via_drill": 0.4 if width >= 0.65 else 0.35,
             "wire_width": 6,
         })
         if nc_name != "Default":
@@ -367,7 +367,7 @@ def build_placed_board():
     ds.m_TrackMinWidth = mm(0.2)
     ds.m_ViasMinSize = mm(0.6)
     ds.m_ViasMinDrill = mm(0.3)
-    ds.m_MinClearance = mm(0.18)
+    ds.m_MinClearance = mm(0.15)
     ds.m_CopperEdgeClearance = mm(0.25)
     ds.m_HoleToHoleMin = mm(0.25)
     ds.m_HoleClearance = mm(0.25)
@@ -376,8 +376,8 @@ def build_placed_board():
     ds.m_SilkClearance = mm(0.1)
 
     nc_def = ds.m_NetSettings.GetDefaultNetclass() if hasattr(ds.m_NetSettings, "GetDefaultNetclass") else ds.m_NetSettings.m_DefaultNetClass
-    nc_def.SetTrackWidth(mm(0.22))
-    nc_def.SetClearance(mm(0.18))
+    nc_def.SetTrackWidth(mm(0.25))
+    nc_def.SetClearance(mm(0.15))
     nc_def.SetViaDiameter(mm(0.60))
     nc_def.SetViaDrill(mm(0.30))
 
@@ -410,12 +410,14 @@ def build_placed_board():
         }
         if ref.startswith(("J_", "JP")) or ref in ("U1", "SW2", "RV1", "U2", "U6") or ref in dense_bot_passives:
             fp.Reference().SetVisible(False)
+        elif ref in ("K5", "K6"):
+            fp.Reference().SetPosition(pt(x + 2.2, y - 1.4))
         elif ref.startswith("K"):
             fp.Reference().SetPosition(pt(x, y - 0.5))
-        elif ref in ("U3", "U4", "Q1"):
+        elif ref in ("U3", "U4"):
             fp.Reference().SetPosition(pt(x, y))
         elif ref == "C1":
-            fp.Reference().SetPosition(pt(53.6, 35.6))
+            fp.Reference().SetPosition(pt(12.5, 30.2))
 
         if ref in sch_uuids:
             fp.SetPath(pcbnew.KIID_PATH("/" + sch_uuids[ref]))
@@ -453,13 +455,15 @@ def build_placed_board():
     add_keepout(board, 23.5, 40.2, 33.5, 43.5)
 
     for ref, lbl, x, y in [
-        ("K4", "STANDAR", 13.9, 10.6),
-        ("K3", "REM", 26.55, 10.6),
-        ("K2", "START", 39.2, 10.6),
-        ("K1", "KONTAK", 51.85, 10.6),
+        ("K4", "STANDAR", 13.9, 11.0),
+        ("K3", "REM", 26.55, 11.0),
+        ("K2", "START", 39.2, 11.0),
+        ("K1", "KONTAK", 51.85, 11.0),
+        ("K5", "JOK", 52.4, 24.4),
+        ("K6", "BEEP", 52.4, 37.2),
     ]:
         add_silk(board, lbl, x, y, size=0.8, thick=0.15)
-    add_silk(board, "SARAMA SMARTKEY - BIKORA PRO V1.0 - 2026", 33.0, 18.0, size=0.74, thick=0.14)
+    add_silk(board, "SARAMA SMARTKEY - BIKORA PRO V1.0 - 2026", 25.0, 18.0, size=0.70, thick=0.14)
 
     # Silkscreen kotak panduan tancap langsung modul RF 433MHz RX500 (23.5..30 x 9 mm, berdiri tegak)
     rf_box = [(1.4, 8.2), (6.0, 8.2), (6.0, 37.4), (1.4, 37.4)]
@@ -477,11 +481,11 @@ def build_placed_board():
     for lbl, x, y in [
         ("B+", 65.3, 9.0), ("GND", 69.25, 10.8),
         ("KON", 65.3, 12.6), ("IGN", 69.25, 14.4),
-        ("+SIR", 65.3, 16.2), ("-SIR", 69.25, 18.0),
-        ("JOK", 65.3, 19.8), ("STD2", 69.25, 21.6),
-        ("STD1", 65.3, 23.4), ("STR2", 69.25, 25.2),
-        ("STR1", 65.3, 27.0), ("REM2", 69.25, 28.8),
-        ("REM1", 65.3, 30.6), ("BTN2", 69.25, 32.4),
+        ("STD1", 65.3, 16.2), ("STD2", 69.25, 18.0),
+        ("REM1", 65.3, 19.8), ("REM2", 69.25, 21.6),
+        ("STR1", 65.3, 23.4), ("STR2", 69.25, 25.2),
+        ("JOK", 65.3, 27.0), ("-SIR", 69.25, 28.8),
+        ("+SIR", 65.3, 30.6), ("BTN2", 69.25, 32.4),
         ("BTN1", 65.3, 34.2),
     ]:
         add_silk(board, lbl, x, y, size=0.55, thick=0.12, rot=90, layer=pcbnew.F_SilkS)
@@ -490,7 +494,7 @@ def build_placed_board():
     add_silk(board, "DO", 7.3, 22.8, size=0.55, thick=0.12, rot=90)
     add_silk(board, "+", 7.3, 26.62, size=0.65, thick=0.14)
     add_silk(board, "RX500", 3.7, 33.0, size=0.68, thick=0.13, rot=90)
-    add_silk(board, "VIB", 10.5, 41.2, size=0.75, thick=0.14)
+    add_silk(board, "VIB", 10.5, 42.2, size=0.75, thick=0.14)
     add_silk(board, "ESP32-C3\nBLE 5.0", 28.5, 29.5, size=0.80, thick=0.15)
     add_silk(board, "SARAMA SMARTKEY\nBIKORA PRO V1.0 - 2026", 13.5, 6.8, size=0.70, thick=0.14, rot=0, layer=pcbnew.B_SilkS)
 

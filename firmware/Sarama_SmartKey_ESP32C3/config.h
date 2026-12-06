@@ -32,10 +32,10 @@ const char*    BLE_NAME_PREFIX   = "Bikora_";
 #define BIKORA_BLE_CMD_CHAR_UUID    "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 #define BIKORA_BLE_STATUS_CHAR_UUID "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
-// Saklar Produksi Massal Setup AP (false = praktis/uji coba, true = terkunci Serial unik)
-#define        COMMERCIAL_LOCKED_SETUP_AP false
+// Saklar Produksi Massal Setup AP (true = terkunci Serial unik per unit, bukan sandi default)
+#define        COMMERCIAL_LOCKED_SETUP_AP true
 #define        SETUP_AP_USE_SERIAL_PASS   COMMERCIAL_LOCKED_SETUP_AP
-const char*    SETUP_AP_PASS     = "srmkey1234";
+const char*    SETUP_AP_PASS     = "srmkey1234"; // Hanya fallback jika COMMERCIAL_LOCKED_SETUP_AP=false
 const unsigned long SETUP_AP_IDLE_TIMEOUT_MS = 600000UL;
 const uint16_t HTTP_PORT          = 80;
 const uint16_t WS_PORT            = 81;

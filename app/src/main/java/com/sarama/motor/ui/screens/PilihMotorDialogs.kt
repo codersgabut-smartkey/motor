@@ -130,7 +130,7 @@ internal fun MotorEditorDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val categories = listOf("Matic", "Maxi Matic", "Sport", "Bebek", "Listrik")
+    val categories = listOf("Matic", "Maxi Matic", "Sport", "Bebek", "Listrik", "Mobil", "SUV / MPV")
     val motorKey = initialMotor?.id
     var name by remember(motorKey) { mutableStateOf(initialMotor?.name ?: "") }
     var brandModel by remember(motorKey) { mutableStateOf(initialMotor?.brandModel ?: "") }

@@ -629,6 +629,11 @@ class WifiMotorRepository(
         settingsStore.updateMenuLayoutStyle(style)
     }
 
+    suspend fun updateVehicleMode(mode: VehicleMode) {
+        cachedSettings = cachedSettings?.copy(vehicleMode = mode)
+        settingsStore.updateVehicleMode(mode)
+    }
+
     suspend fun updateAccentTheme(accent: AccentTheme) {
         cachedSettings = cachedSettings?.copy(accentTheme = accent)
         settingsStore.updateAccentTheme(accent)

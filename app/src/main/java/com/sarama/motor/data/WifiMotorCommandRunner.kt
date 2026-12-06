@@ -26,6 +26,13 @@ data class LiveMotorButtonSnapshot(
     val lockModeAman: Boolean = false,
     val remoteFisikOn: Boolean = true,
     val engineStartedInCycle: Boolean = false,
+    val acOn: Boolean = false,
+    val doorsLocked: Boolean = false,
+    val hazardOn: Boolean = false,
+    val alarmDoor: Boolean = false,
+    val alarmBrake: Boolean = false,
+    val detectedVehicleType: String = "",
+    val batteryVolts: Float = 0f,
     val lastAction: MotorAction? = null,
     val updatedAtMs: Long = 0L
 )
@@ -55,7 +62,21 @@ enum class MotorAction(
     VIBRATION_SENSOR_OFF("Sensor Getar OFF", "getaroff"),
     JARAK_PLUS("Sensitivitas Jarak (+)", "jarakplus"),
     JARAK_MIN("Sensitivitas Jarak (-)", "jarakmin"),
-    FIND_MOTOR("Cari Motor", "cari")
+    FIND_MOTOR("Cari Motor", "cari"),
+    // Aksi Khusus Modul Mobil (Bikora Car Pro V1.0)
+    CAR_LOCK("Kunci Pintu", "pintu/kunci"),
+    CAR_UNLOCK("Buka Pintu", "pintu/buka"),
+    CAR_ENGINE_START("Start Mesin", "mesin/start"),
+    CAR_ENGINE_STOP("Matikan Mesin", "mesin/stop"),
+    CAR_KONTAK_ON("Kontak ON", "kontak/on"),
+    CAR_KONTAK_OFF("Kontak OFF", "kontak/off"),
+    CAR_AC_ON("ACC / AC ON", "ac/on"),
+    CAR_AC_OFF("ACC / AC OFF", "ac/off"),
+    CAR_HAZARD_TOGGLE("Sein / Hazard", "hazard/toggle"),
+    CAR_MODE_AMAN("Mode Aman Mobil", "mode/aman"),
+    CAR_MODE_NORMAL("Mode Normal Mobil", "mode/normal"),
+    CAR_SIRINE_ON("Sirine ON", "sirine/on"),
+    CAR_SIRINE_OFF("Sirine OFF", "sirine/off")
 }
 
 internal data class ResolvedModuleTarget(
@@ -73,18 +94,23 @@ internal fun computeUpdatedLiveSnapshot(
 ): LiveMotorButtonSnapshot {
     val parsed = result.parsedStatus
     val nextIgnition = when {
-        parsed != null && parsed.triggerAlertVibration -> false
+        parsed != null && parsed.triggerAlertVibration && parsed.vehicleType != "car" -> false
         parsed != null -> parsed.ignitionOn
-        action == MotorAction.IGNITION_ON || action == MotorAction.DIRECT_START || action == MotorAction.ENGINE_START -> true
-        action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN || action == MotorAction.SLEEP -> false
+        action == MotorAction.IGNITION_ON || action == MotorAction.DIRECT_START ||
+            action == MotorAction.ENGINE_START || action == MotorAction.CAR_KONTAK_ON ||
+            action == MotorAction.CAR_ENGINE_START -> true
+        action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN ||
+            action == MotorAction.SLEEP || action == MotorAction.CAR_KONTAK_OFF ||
+            action == MotorAction.CAR_ENGINE_STOP -> false
         else -> prev.ignitionOn
     }
     val nextLock = when {
-        parsed != null && parsed.triggerAlertVibration -> true
+        parsed != null && parsed.triggerAlertVibration && parsed.vehicleType != "car" -> true
         parsed != null -> parsed.lockModeAman
-        action == MotorAction.MODE_AMAN -> true
-        action == MotorAction.MODE_NORMAL || action == MotorAction.IGNITION_ON ||
-            action == MotorAction.DIRECT_START || action == MotorAction.ENGINE_START -> false
+        action == MotorAction.MODE_AMAN || action == MotorAction.CAR_MODE_AMAN -> true
+        action == MotorAction.MODE_NORMAL || action == MotorAction.CAR_MODE_NORMAL ||
+            action == MotorAction.IGNITION_ON || action == MotorAction.DIRECT_START ||
+            action == MotorAction.ENGINE_START -> false
         else -> prev.lockModeAman
     }
     val nextRemote = when {
@@ -94,18 +120,44 @@ internal fun computeUpdatedLiveSnapshot(
         else -> prev.remoteFisikOn
     }
     val nextEngineStarted = when {
+        parsed != null && parsed.vehicleType == "car" -> parsed.engineRunning
         !nextIgnition -> false
         parsed != null && parsed.triggerAlertVibration -> false
         action == MotorAction.DIRECT_START ||
             action == MotorAction.ENGINE_START ||
-            action == MotorAction.STARTER_PRESS -> true
+            action == MotorAction.STARTER_PRESS ||
+            action == MotorAction.CAR_ENGINE_START -> true
         else -> prev.engineStartedInCycle
+    }
+    val nextAcOn = when {
+        parsed != null && parsed.vehicleType == "car" -> parsed.acOn
+        action == MotorAction.CAR_AC_ON || action == MotorAction.CAR_KONTAK_ON -> true
+        action == MotorAction.CAR_AC_OFF || action == MotorAction.CAR_ENGINE_STOP || action == MotorAction.CAR_KONTAK_OFF -> false
+        else -> prev.acOn
+    }
+    val nextDoorsLocked = when {
+        parsed != null && parsed.vehicleType == "car" -> parsed.doorsLocked
+        action == MotorAction.CAR_LOCK || action == MotorAction.CAR_MODE_AMAN -> true
+        action == MotorAction.CAR_UNLOCK || action == MotorAction.CAR_MODE_NORMAL -> false
+        else -> prev.doorsLocked
+    }
+    val nextHazard = when {
+        parsed != null && parsed.vehicleType == "car" -> parsed.hazardOn
+        action == MotorAction.CAR_HAZARD_TOGGLE -> !prev.hazardOn
+        else -> prev.hazardOn
     }
     return LiveMotorButtonSnapshot(
         ignitionOn = nextIgnition,
         lockModeAman = nextLock,
         remoteFisikOn = nextRemote,
         engineStartedInCycle = nextEngineStarted,
+        acOn = nextAcOn,
+        doorsLocked = nextDoorsLocked,
+        hazardOn = nextHazard,
+        alarmDoor = parsed?.alarmDoor ?: prev.alarmDoor,
+        alarmBrake = parsed?.alarmBrake ?: prev.alarmBrake,
+        detectedVehicleType = parsed?.vehicleType?.takeIf { it.isNotBlank() } ?: prev.detectedVehicleType,
+        batteryVolts = parsed?.batteryVolts?.takeIf { it > 0f } ?: prev.batteryVolts,
         lastAction = if (action == MotorAction.STATUS) prev.lastAction else action,
         updatedAtMs = System.currentTimeMillis()
     )

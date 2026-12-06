@@ -44,7 +44,7 @@ FP_SJ_BRIDGED = "Jumper:SolderJumper-2_P1.3mm_Bridged_Pad1.0x1.5mm"
 
 # Through-Hole mekanis & modul (Sisi Atas / Top)
 FP_CP_RAD8 = "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm"
-FP_SW420 = "Sarama:SW420_Vertical_D5.0mm_P2.54mm"
+FP_SW420 = "Sarama:SW420_Horizontal_D5.0mm_L12mm"
 FP_WP1 = "Sarama:WirePad_1x01_D1.6mm"
 FP_HDR4 = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
 FP_RELAY = "Sarama:RELAY-TH_CMA51H-S-DCXX-C"
@@ -66,32 +66,44 @@ def part(ref, lib, value, fp, pins, pcb, sch, side="bot", lcsc="", mpn="", desc=
 
 
 # ===========================================================================
-# 1. TOP SIDE (Hybrid: 4x Relay HKE + ESP32-C3 + C1 + SW2 + JP1 + 15 Pad Kabel)
-#    (K5 JOK & K6 BEEP kini menggunakan P-MOSFET SMD di sisi Bottom!)
+# 1. TOP SIDE (Full 6-Relay HKE + ESP32-C3 + C1 + SW2 + JP1 + 15 Pad Kabel)
+#    (Tanpa MOSFET — K1..K6 semua relay mekanis 15A untuk keamanan korsleting maksimal!)
 # ===========================================================================
 part("K4", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_STANDAR_L", "3": "STANDAR_COM", "4": "STANDAR_NO", "5": "NC"},
-     pcb=(13.9, 8.4, 90), sch=(256.54, 134.62), side="top", smt=False,
+     pcb=(13.7, 8.6, 90), sch=(256.54, 134.62), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay STANDAR (2x HIJAU paralel switch standar samping)")
 
 part("K3", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_REM_L", "3": "REM_COM", "4": "REM_NO", "5": "NC"},
-     pcb=(26.55, 8.4, 90), sch=(332.74, 58.42), side="top", smt=False,
+     pcb=(26.5, 8.6, 90), sch=(332.74, 58.42), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay REM (2x BIRU paralel switch rem matic)")
 
 part("K2", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_STARTER_L", "3": "STARTER_COM", "4": "STARTER_NO", "5": "NC"},
-     pcb=(39.2, 8.4, 90), sch=(294.64, 58.42), side="top", smt=False,
+     pcb=(39.3, 8.6, 90), sch=(294.64, 58.42), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay STARTER (2x ORANGE -> kabel body/bendik starter)")
 
 part("K1", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
      {"1": "+12V", "2": "K_KONTAK_L", "3": "B_PLUS", "4": "KONTAK_NO", "5": "NC"},
-     pcb=(51.85, 8.4, 90), sch=(256.54, 58.42), side="top", smt=False,
+     pcb=(52.1, 8.6, 90), sch=(256.54, 58.42), side="top", smt=False,
      lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
      desc="Relay KONTAK (COM=B+ internal, NO=PUTIH ke ECU/body motor)")
+
+part("K5", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_JOK_L", "3": "B_PLUS", "4": "JOK_NO", "5": "NC"},
+     pcb=(50.4, 23.1, 0), sch=(294.64, 134.62), side="top", smt=False,
+     lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
+     desc="Relay JOK (COM=B+ internal, NO=UNGU ke + Selenoid bagasi)")
+
+part("K6", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_BEEP_L", "3": "B_PLUS", "4": "BEEP_NO", "5": "NC"},
+     pcb=(50.4, 35.8, 0), sch=(332.74, 134.62), side="top", smt=False,
+     lcsc="C125689", mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)",
+     desc="Relay BEEP (COM=B+ internal, NO=TOSKA ke + Sirine/Klakson)")
 
 # MCU ESP32-C3 SuperMini (Vertikal di tengah-bawah, USB-C & antena tepat di tepi bawah PCB -> colok USB-C tanpa cabut!)
 part("U1", "Sarama:ESP32-C3-SuperMini", "ESP32-C3 SuperMini", FP_ESP32C3,
@@ -103,19 +115,19 @@ part("U1", "Sarama:ESP32-C3-SuperMini", "ESP32-C3 SuperMini", FP_ESP32C3,
      },
      pcb=(28.5, 31.2, 180), sch=(48.26, 139.70), side="top", smt=False,
      mpn="ESP32-C3 SuperMini + 2x Female Header 1x8 2.54mm",
-     desc="MCU BLE 5.0 + Wi-Fi; 5 jalur output di GPIO non-strapping (5,6,7,20,21), ADC aki di GPIO1")
+     desc="MCU BLE 5.0 + Wi-Fi; 6 relay di GPIO non-strapping (5,6,7,20,21), ADC aki di GPIO1")
 
 part("C1", "Device:C_Polarized", "330uF/35V", FP_CP_RAD8,
      {"1": "+12V", "2": "GND"},
-     pcb=(55.0, 39.5, 0), sch=(93.98, 53.34), side="top", smt=False,
+     pcb=(12.5, 25.5, 0), sch=(93.98, 53.34), side="top", smt=False,
      lcsc="C3022296", mpn="330uF 35V 105C Low-ESR Radial 8x11.5mm",
      desc="Elko bulk +12V (tinggi <=12mm < relay 15mm; anti brownout saat starter)")
 
 part("SW2", "Switch:SW_SPST", "SW-420", FP_SW420,
      {"1": "VIB_SENS", "2": "GND"},
-     pcb=(10.5, 37.5, 0), sch=(91.44, 215.90), side="top", smt=False,
-     mpn="Kapsul Sensor Getar SW-420 (NC, D4.5x12mm)",
-     desc="Sensor getar on-board berdiri (tinggi 12mm < 15mm relay)")
+     pcb=(10.5, 38.5, 0), sch=(91.44, 215.90), side="top", smt=False,
+     mpn="Kapsul Sensor Getar SW-420 Berbaring/Horizontal (NC, D4.6x12mm)",
+     desc="Sensor getar on-board dipasang berbaring/horizontal (tinggi ~5mm)")
 
 part("JP1", "Connector_Generic:Conn_01x04", "RF433 (RX500 Direct-Plug)", FP_HDR4,
      {"1": "GND", "2": "RF_OUT", "3": "RF_OUT", "4": "+5V"},
@@ -134,30 +146,30 @@ part("J_KON", "Connector_Generic:Conn_01x01", "PUTIH (ECU)", FP_WP1,
      mpn="Pad kabel 1.6mm (PUTIH - Output Kontak ke ECU/Body)",
      desc="Kabel PUTIH: ke kabel output kontak arah ECU/kelistrikan body motor")
 
-part("J_BEEP", "Connector_Generic:Conn_01x01", "TOSKA (+SIR)", FP_WP1,
-     {"1": "BEEP_NO"}, pcb=(63.6, 16.2, 0), sch=(353.06, 134.62), side="top", smt=False,
-     mpn="Pad kabel 1.6mm (TOSKA - ke + Sirine SFM-27 12V)",
-     desc="Kabel TOSKA: ke kutub (+) Sirine SFM-27 12V")
-
-part("J_JOK", "Connector_Generic:Conn_01x01", "UNGU (+JOK)", FP_WP1,
-     {"1": "JOK_NO"}, pcb=(63.6, 19.8, 0), sch=(314.96, 134.62), side="top", smt=False,
-     mpn="Pad kabel 1.6mm (UNGU - ke + Selenoid Pembuka Jok)",
-     desc="Kabel UNGU: ke kutub (+) selenoid pembuka jok (opsional)")
-
 part("J_STD1", "Connector_Generic:Conn_01x01", "HIJAU (STD1)", FP_WP1,
-     {"1": "STANDAR_NO"}, pcb=(63.6, 23.4, 0), sch=(276.86, 134.62), side="top", smt=False,
+     {"1": "STANDAR_NO"}, pcb=(63.6, 16.2, 0), sch=(276.86, 134.62), side="top", smt=False,
      mpn="Pad kabel 1.6mm (HIJAU 1 - Paralel Switch Standar)",
      desc="Kabel HIJAU 1: paralel switch standar samping")
 
+part("J_REM1", "Connector_Generic:Conn_01x01", "BIRU (REM1)", FP_WP1,
+     {"1": "REM_NO"}, pcb=(63.6, 19.8, 0), sch=(353.06, 58.42), side="top", smt=False,
+     mpn="Pad kabel 1.6mm (BIRU 1 - Paralel Switch Rem)",
+     desc="Kabel BIRU 1: paralel switch rem motor matic")
+
 part("J_STRT1", "Connector_Generic:Conn_01x01", "ORANGE (STR1)", FP_WP1,
-     {"1": "STARTER_NO"}, pcb=(63.6, 27.0, 0), sch=(314.96, 58.42), side="top", smt=False,
+     {"1": "STARTER_NO"}, pcb=(63.6, 23.4, 0), sch=(314.96, 58.42), side="top", smt=False,
      mpn="Pad kabel 1.6mm (ORANGE 1 - ke Body/Bendik Starter)",
      desc="Kabel ORANGE 1: ke kabel starter arah body/bendik")
 
-part("J_REM1", "Connector_Generic:Conn_01x01", "BIRU (REM1)", FP_WP1,
-     {"1": "REM_NO"}, pcb=(63.6, 30.6, 0), sch=(353.06, 58.42), side="top", smt=False,
-     mpn="Pad kabel 1.6mm (BIRU 1 - Paralel Switch Rem)",
-     desc="Kabel BIRU 1: paralel switch rem motor matic")
+part("J_JOK", "Connector_Generic:Conn_01x01", "UNGU (+JOK)", FP_WP1,
+     {"1": "JOK_NO"}, pcb=(63.6, 27.0, 0), sch=(314.96, 134.62), side="top", smt=False,
+     mpn="Pad kabel 1.6mm (UNGU - ke + Selenoid Pembuka Jok)",
+     desc="Kabel UNGU: ke kutub (+) selenoid pembuka jok (opsional)")
+
+part("J_BEEP", "Connector_Generic:Conn_01x01", "TOSKA (+SIR)", FP_WP1,
+     {"1": "BEEP_NO"}, pcb=(63.6, 30.6, 0), sch=(353.06, 134.62), side="top", smt=False,
+     mpn="Pad kabel 1.6mm (TOSKA - ke + Sirine SFM-27 12V)",
+     desc="Kabel TOSKA: ke kutub (+) Sirine SFM-27 12V")
 
 part("J_BTN1", "Connector_Generic:Conn_01x01", "KUNING (BTN1)", FP_WP1,
      {"1": "STR_BTN"}, pcb=(63.6, 34.2, 0), sch=(30.48, 76.20), side="top", smt=False,
@@ -174,25 +186,25 @@ part("J_IGN", "Connector_Generic:Conn_01x01", "PINK (IGN)", FP_WP1,
      mpn="Pad kabel 1.6mm (PINK - Output Rumah Kunci Kontak)",
      desc="Kabel PINK: ke output rumah kunci kontak")
 
-part("J_BEEP_GND", "Connector_Generic:Conn_01x01", "HITAM (-SIR)", FP_WP1,
-     {"1": "GND"}, pcb=(67.0, 18.0, 0), sch=(353.06, 144.78), side="top", smt=False,
-     mpn="Pad kabel 1.6mm (HITAM - ke - Sirine SFM-27 12V)",
-     desc="Kabel HITAM (-SIR): kutub negatif (-) Sirine SFM-27")
-
 part("J_STD2", "Connector_Generic:Conn_01x01", "HIJAU (STD2)", FP_WP1,
-     {"1": "STANDAR_COM"}, pcb=(67.0, 21.6, 0), sch=(276.86, 144.78), side="top", smt=False,
+     {"1": "STANDAR_COM"}, pcb=(67.0, 18.0, 0), sch=(276.86, 144.78), side="top", smt=False,
      mpn="Pad kabel 1.6mm (HIJAU 2 - Paralel Switch Standar)",
      desc="Kabel HIJAU 2: paralel switch standar samping")
+
+part("J_REM2", "Connector_Generic:Conn_01x01", "BIRU (REM2)", FP_WP1,
+     {"1": "REM_COM"}, pcb=(67.0, 21.6, 0), sch=(353.06, 68.58), side="top", smt=False,
+     mpn="Pad kabel 1.6mm (BIRU 2 - Paralel Switch Rem)",
+     desc="Kabel BIRU 2: paralel switch rem motor matic")
 
 part("J_STRT2", "Connector_Generic:Conn_01x01", "ORANGE (STR2)", FP_WP1,
      {"1": "STARTER_COM"}, pcb=(67.0, 25.2, 0), sch=(314.96, 68.58), side="top", smt=False,
      mpn="Pad kabel 1.6mm (ORANGE 2 - ke Body/Bendik Starter)",
      desc="Kabel ORANGE 2: ke kabel starter arah body/bendik")
 
-part("J_REM2", "Connector_Generic:Conn_01x01", "BIRU (REM2)", FP_WP1,
-     {"1": "REM_COM"}, pcb=(67.0, 28.8, 0), sch=(353.06, 68.58), side="top", smt=False,
-     mpn="Pad kabel 1.6mm (BIRU 2 - Paralel Switch Rem)",
-     desc="Kabel BIRU 2: paralel switch rem motor matic")
+part("J_BEEP_GND", "Connector_Generic:Conn_01x01", "HITAM (-SIR)", FP_WP1,
+     {"1": "GND"}, pcb=(67.0, 28.8, 0), sch=(353.06, 144.78), side="top", smt=False,
+     mpn="Pad kabel 1.6mm (HITAM - ke - Sirine SFM-27 12V)",
+     desc="Kabel HITAM (-SIR): kutub negatif (-) Sirine SFM-27")
 
 part("J_BTN2", "Connector_Generic:Conn_01x01", "KUNING (BTN2)", FP_WP1,
      {"1": "GND"}, pcb=(67.0, 32.4, 0), sch=(30.48, 86.36), side="top", smt=False,
@@ -205,160 +217,150 @@ part("J_BTN2", "Connector_Generic:Conn_01x01", "KUNING (BTN2)", FP_WP1,
 # --- 2a. Proteksi Otomotif SMD ---
 part("F1", "Device:Fuse", "2A 2410", FP_FUSE2410,
      {"1": "B_PLUS", "2": "+12V_F"},
-     pcb=(51.85, 5.5, 0), sch=(48.26, 43.18), side="bot",
+     pcb=(52.1, 5.65, 0), sch=(48.26, 43.18), side="bot",
      lcsc="C5220732", mpn="JKSEMI 2410 T2A/250V (SMD 2410 / 6125)",
      desc="Sekring SMD 2410 2A khusus jalur logika/koil")
 
 part("D2", "Device:D", "SS34", FP_SMA,
      {"1": "+12V", "2": "+12V_F"},
-     pcb=(51.85, 9.2, 0), sch=(63.50, 43.18), side="bot",
+     pcb=(52.1, 9.2, 0), sch=(63.50, 43.18), side="bot",
      lcsc="C8678", mpn="SS34 (Schottky 3A 40V SMA, JLCPCB Basic)",
      desc="Anti aki terbalik tanpa putus sekring")
 
-part("D1", "Device:D_Zener", "SMBJ15A", FP_SMB,
+part("D1", "Device:D_Zener", "SMBJ18A", FP_SMB,
      {"1": "+12V", "2": "GND"},
-     pcb=(52.9, 25.4, 90), sch=(78.74, 53.34), side="bot",
-     lcsc="C2688171", mpn="SMBJ15A (TVS 600W 15VWM Vc=24.4V SMB)",
-     desc="TVS 600W pelindung TPS54302 (clamping <24.4V)")
+     pcb=(13.0, 18.8, 0), sch=(78.74, 53.34), side="bot",
+     lcsc="C115342", mpn="SMBJ18A (TVS Otomotif 600W 18VWM SMB)",
+     desc="TVS 18V 600W pelindung lonjakan tegangan otomotif")
 
-# --- 2b. Synchronous Eco-Mode Buck On-Board (TI TPS54302DDCR, 5.18V -> D7 -> ~4.88V) ---
-part("U2", "Regulator_Switching:TPS54302", "TPS54302DDCR", FP_SOT23_6,
-     {"1": "GND", "2": "BUCK_SW", "3": "+12V", "4": "BUCK_FB", "5": "NC", "6": "BUCK_BOOT"},
-     pcb=(42.0, 20.8, 0), sch=(127.00, 45.72), side="bot",
-     lcsc="C311983", mpn="TI TPS54302DDCR (SOT-23-6, 4.5-28V, 3A, Iq=45uA Eco-Mode)",
-     desc="Buck converter synchronous hemat aki on-board (~86% efisiensi beban ringan)")
+# --- 2b. Buck Converter 12V -> 5.0V (XL1509-5.0E1 SOP-8, 4.5-40V 2A — Melimpah di Shopee/Tokopedia) ---
+part("U2", "Regulator_Switching:XL1509-3.3", "XL1509-5.0E1", FP_SOIC8,
+     {"1": "+12V", "2": "BUCK_SW", "3": "+5V_BUCK", "4": "GND",
+      "5": "GND", "6": "GND", "7": "GND", "8": "GND"},
+     pcb=(40.8, 29.2, 90), sch=(127.00, 45.72), side="bot",
+     lcsc="C61063", mpn="XLSEMI XL1509-5.0E1 (SOP-8, 4.5-40V, 5.0V Fixed 2A)",
+     desc="Buck converter fixed 5V 40V-rated (mudah dicari di Shopee/Tokopedia)")
 
-part("L1", "Device:L", "10uH 3A", FP_IND_7X6,
+part("D9", "Device:D", "SS34", FP_SMA,
+     {"1": "BUCK_SW", "2": "GND"},
+     pcb=(39.9, 21.8, 90), sch=(142.24, 53.34), side="bot",
+     lcsc="C8678", mpn="SS34 (Schottky 3A 40V SMA, Catch Diode XL1509)",
+     desc="Dioda catch Schottky 3A 40V untuk XL1509-5.0E1")
+
+part("L1", "Device:L", "47uH 2A", FP_IND_7X6,
      {"1": "BUCK_SW", "2": "+5V_BUCK"},
-     pcb=(44.0, 29.8, 90), sch=(152.40, 45.72), side="bot",
-     lcsc="C436542", mpn="PSPMAA0603-100M-ANF (10uH 3A Molded Shielded 7.1x6.6x3.0mm)",
-     desc="Induktor daya shielded 10uH profil tipis 3.0mm")
+     pcb=(51.5, 22.8, 90), sch=(152.40, 45.72), side="bot",
+     lcsc="C167222", mpn="CD75 / 7x7mm 47uH 2A SMD Shielded Inductor",
+     desc="Induktor daya 47uH 2A SMD 7x7mm (melimpah di Shopee/Tokopedia)")
 
 part("C2", "Device:C", "10uF/25V", FP_C0805,
      {"1": "+12V", "2": "GND"},
-     pcb=(46.2, 20.0, 0), sch=(104.14, 53.34), side="bot",
+     pcb=(39.7, 36.5, 90), sch=(104.14, 53.34), side="bot",
      lcsc="C15850", mpn="10uF 25V X5R 0805 MLCC (JLCPCB Basic)",
-     desc="Kapasitor keramik input TPS54302")
+     desc="Kapasitor keramik input XL1509")
 
 part("C2B", "Device:C", "100nF", FP_C0805,
      {"1": "+12V", "2": "GND"},
-     pcb=(46.2, 22.2, 0), sch=(111.76, 53.34), side="bot",
+     pcb=(39.7, 40.5, 90), sch=(111.76, 53.34), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)",
-     desc="Decoupling frekuensi tinggi input VIN TPS54302")
-
-part("C8", "Device:C", "100nF", FP_C0805,
-     {"1": "BUCK_BOOT", "2": "BUCK_SW"},
-     pcb=(39.2, 26.8, 90), sch=(142.24, 38.10), side="bot",
-     lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)",
-     desc="Kapasitor bootstrap TPS54302")
-
-part("R12", "Device:R", "100k", FP_R0805,
-     {"1": "+5V_BUCK", "2": "BUCK_FB"},
-     pcb=(40.9, 35.5, 0), sch=(165.10, 58.42), side="bot",
-     lcsc="C149504", mpn="100k 1% 0805 (JLCPCB Basic)",
-     desc="Resistor feedback atas TPS54302 (Vbuck = 5.18V)")
-
-part("C9", "Device:C", "100pF", FP_C0805,
-     {"1": "+5V_BUCK", "2": "BUCK_FB"},
-     pcb=(40.9, 37.8, 0), sch=(172.72, 58.42), side="bot",
-     lcsc="C1790", mpn="100pF 50V C0G 0805 (JLCPCB Basic)",
-     desc="Kapasitor feedforward feedback TPS54302")
-
-part("R13", "Device:R", "13k", FP_R0805,
-     {"1": "BUCK_FB", "2": "GND"},
-     pcb=(39.2, 31.0, 90), sch=(165.10, 68.58), side="bot",
-     lcsc="C17455", mpn="13k 1% 0805 (JLCPCB Basic)",
-     desc="Resistor feedback bawah TPS54302")
+     desc="Decoupling frekuensi tinggi input VIN XL1509")
 
 part("C3A", "Device:C", "22uF/25V", FP_C0805,
      {"1": "+5V_BUCK", "2": "GND"},
-     pcb=(44.5, 35.8, 0), sch=(162.56, 45.72), side="bot",
+     pcb=(54.5, 33.2, 0), sch=(162.56, 45.72), side="bot",
      lcsc="C45783", mpn="22uF 25V X5R 0805 MLCC (JLCPCB Basic)",
-     desc="Kapasitor output utama TPS54302")
+     desc="Kapasitor output utama XL1509")
 
 part("C3B", "Device:C", "22uF/25V", FP_C0805,
      {"1": "+5V_BUCK", "2": "GND"},
-     pcb=(44.5, 38.0, 0), sch=(170.18, 45.72), side="bot",
+     pcb=(54.5, 35.8, 0), sch=(170.18, 45.72), side="bot",
      lcsc="C45783", mpn="22uF 25V X5R 0805 MLCC (JLCPCB Basic)",
-     desc="Kapasitor output paralel TPS54302")
+     desc="Kapasitor output paralel XL1509")
 
 part("D7", "Device:D", "SS34", FP_SMA,
      {"1": "+5V", "2": "+5V_BUCK"},
-     pcb=(49.5, 37.8, 90), sch=(185.42, 43.18), side="bot",
+     pcb=(50.6, 35.8, 90), sch=(185.42, 43.18), side="bot",
      lcsc="C8678", mpn="SS34 (Schottky 3A 40V SMA, JLCPCB Basic)",
      desc="Anti arus balik 5V USB-C saat flashing ESP32-C3")
 
 part("C3C", "Device:C", "22uF/25V", FP_C0805,
      {"1": "+5V", "2": "GND"},
-     pcb=(44.5, 40.3, 0), sch=(198.12, 53.34), side="bot",
+     pcb=(54.5, 38.4, 0), sch=(198.12, 53.34), side="bot",
      lcsc="C45783", mpn="22uF 25V X5R 0805 MLCC (JLCPCB Basic)",
      desc="Filter output +5V setelah D7")
 
 part("C4", "Device:C", "100nF", FP_C0805,
      {"1": "+5V", "2": "GND"},
-     pcb=(44.5, 42.5, 0), sch=(205.74, 53.34), side="bot",
+     pcb=(49.2, 43.4, 0), sch=(205.74, 53.34), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)")
 
 part("SJ1", "Jumper:SolderJumper_2_Bridged", "LED_EN", FP_SJ_BRIDGED,
      {"1": "+5V", "2": "LED_EN"},
-     pcb=(49.5, 42.9, 0), sch=(215.90, 43.18), side="bot", smt=False,
+     pcb=(50.5, 41.0, 0), sch=(215.90, 43.18), side="bot", smt=False,
      mpn="Jumper tembaga bawaan PCB (terhubung default; potong tipis bila ingin LED 0 mA total)",
      desc="Pemutus opsional LED daya D3")
 
 part("R1", "Device:R", "10k", FP_R0805,
      {"1": "LED_EN", "2": "LED_PWR"},
-     pcb=(53.5, 42.6, 0), sch=(226.06, 48.26), side="bot",
+     pcb=(53.8, 43.4, 0), sch=(226.06, 48.26), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
      desc="Resistor LED daya (~0.2 mA)")
 
 part("D3", "Device:LED", "HIJAU PWR", FP_LED0805,
      {"1": "GND", "2": "LED_PWR"},
-     pcb=(57.5, 42.6, 0), sch=(226.06, 60.96), side="bot",
+     pcb=(59.8, 43.2, 0), sch=(226.06, 60.96), side="bot",
      lcsc="C2297", mpn="LED Hijau 0805 (JLCPCB Basic)",
      desc="LED indikator suplai 5V aktif")
 
-# --- 2c. Sensor Getar On-Board Nanopower (SW-420 + TLV7031DBVR -> GPIO4) ---
-part("U6", "Comparator:MCP6561-OT", "TLV7031DBVR", FP_SOT23_5,
-     {"1": "VIB", "2": "GND", "3": "VIB_SENS", "4": "VIB_REF", "5": "+3V3"},
-     pcb=(55.2, 18.6, 180), sch=(127.00, 215.90), side="bot",
-     lcsc="C2869832", mpn="TI TLV7031DBVR (SOT-23-5, 315nA, Push-Pull)",
-     desc="Komparator nanopower sensor getar -> GPIO4")
+# --- 2c. Sensor Getar On-Board (SW-420 Berbaring + LM393DR SOIC-8 -> GPIO4) ---
+part("U6", "Comparator:LM2903", "LM393DR", FP_SOIC8,
+     {"1": "VIB", "2": "VIB_REF", "3": "VIB_SENS", "4": "GND",
+      "5": "VIB_REF", "6": "VIB_SENS", "7": "VIB_LED_L", "8": "+3V3"},
+     pcb=(12.2, 31.8, 0), sch=(127.00, 215.90), side="bot",
+     lcsc="C7950", mpn="TI/ST LM393DR / LM393D (SOIC-8 Dual Comparator)",
+     desc="Komparator dual LM393DR (Ch1 -> GPIO4 VIB, Ch2 -> LED D8; melimpah di Shopee/Tokopedia)")
+
+part("R15", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "VIB"},
+     pcb=(7.6, 36.8, 90), sch=(137.16, 215.90), side="bot",
+     lcsc="C17414", mpn="10k 1% 0805 (Pull-up Open-Collector LM393 OUT1)",
+     desc="Resistor pull-up output Open-Collector LM393DR -> GPIO4")
 
 part("RV1", "Device:R_Potentiometer_Trim", "100k SENS", FP_TRIMPOT,
      {"1": "+3V3", "2": "VIB_REF", "3": "GND"},
-     pcb=(57.8, 25.0, 90), sch=(111.76, 226.06), side="bot",
-     lcsc="C719186", mpn="Bourns TC33X-2-104E (Trimpot SMD 100k)",
+     pcb=(17.2, 36.6, 180), sch=(111.76, 226.06), side="bot",
+     lcsc="C719186", mpn="Trimpot SMD 100k (3314 / TC33X)",
      desc="Trimpot penyetel sensitivitas getar on-board")
 
 part("R14", "Device:R", "100k", FP_R0805,
      {"1": "+3V3", "2": "VIB_SENS"},
-     pcb=(10.5, 42.0, 0), sch=(101.60, 210.82), side="bot",
+     pcb=(10.5, 42.5, 0), sch=(101.60, 210.82), side="bot",
      lcsc="C149504", mpn="100k 1% 0805 (JLCPCB Basic)",
      desc="Pull-up hemat daya SW-420")
 
 part("C10", "Device:C", "100nF", FP_C0805,
      {"1": "VIB_SENS", "2": "GND"},
-     pcb=(14.5, 42.0, 0), sch=(101.60, 223.52), side="bot",
+     pcb=(14.5, 42.5, 0), sch=(101.60, 223.52), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)",
      desc="Filter RC sensor getar")
 
 part("C11", "Device:C", "100nF", FP_C0805,
      {"1": "+3V3", "2": "GND"},
-     pcb=(58.6, 33.2, 0), sch=(127.00, 231.14), side="bot",
+     pcb=(17.8, 32.6, 90), sch=(127.00, 231.14), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)",
-     desc="Decoupling +3V3 dekat TLV7031DBVR")
+     desc="Decoupling +3V3 dekat LM393DR")
 
 part("R16", "Device:R", "2k2", FP_R0805,
-     {"1": "VIB", "2": "VIB_LED"},
-     pcb=(57.8, 35.6, 0), sch=(144.78, 215.90), side="bot",
+     {"1": "+3V3", "2": "VIB_LED"},
+     pcb=(18.5, 42.5, 0), sch=(144.78, 215.90), side="bot",
      lcsc="C17520", mpn="2.2k 1% 0805 (JLCPCB Basic)",
      desc="Resistor LED indikator getar D8")
 
 part("D8", "Device:LED", "HIJAU VIB", FP_LED0805,
-     {"1": "GND", "2": "VIB_LED"},
-     pcb=(53.0, 36.4, 0), sch=(154.94, 215.90), side="bot",
+     {"1": "VIB_LED_L", "2": "VIB_LED"},
+     pcb=(16.8, 39.8, 0), sch=(154.94, 215.90), side="bot",
      lcsc="C2297", mpn="LED Hijau 0805 (JLCPCB Basic)",
-     desc="LED indikator getar (0 mA saat diam)")
+     desc="LED indikator getar (0 mA saat diam, aktif via LM393 Ch2)")
 
 # --- 2d. Driver Relay ULN2003ADR (5 jalur langsung dari GPIO5,6,7,20,21 — tanpa OK-BEEP & Q1!) ---
 part("U3", "Transistor_Array:ULN2003", "ULN2003ADR", FP_SOIC16,
@@ -382,7 +384,7 @@ part("U4", "Isolator:PC817", "PC817SC (OK-IN)", FP_OPTO_SMD,
 
 part("R2", "Device:R", "4k7", FP_R0805,
      {"1": "IGN_IN", "2": "IGN_LED_A"},
-     pcb=(21.8, 5.4, 90), sch=(99.06, 104.14), side="bot",
+     pcb=(21.8, 5.8, 90), sch=(99.06, 104.14), side="bot",
      lcsc="C17673", mpn="4.7k 1% 0805 (JLCPCB Basic)")
 
 part("D4", "Device:D", "1N4148W", FP_SOD123,
@@ -392,12 +394,12 @@ part("D4", "Device:D", "1N4148W", FP_SOD123,
 
 part("R3", "Device:R", "10k", FP_R0805,
      {"1": "IGN_SENSE", "2": "GND"},
-     pcb=(27.0, 5.4, 90), sch=(137.16, 114.30), side="bot",
+     pcb=(27.0, 5.8, 90), sch=(137.16, 114.30), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)")
 
 part("C5", "Device:C", "100nF", FP_C0805,
      {"1": "IGN_SENSE", "2": "GND"},
-     pcb=(29.6, 5.4, 90), sch=(144.78, 114.30), side="bot",
+     pcb=(29.6, 5.8, 90), sch=(144.78, 114.30), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)")
 
 # --- 2f. Sensor Voltase Aki 12V Real-Time (GPIO1 ADC1_CH1: 100k / 15k + 100nF) ---
@@ -422,7 +424,7 @@ part("C12", "Device:C", "100nF", FP_C0805,
 # --- 2g. Pembagi RF433 (GPIO10) ---
 part("R5", "Device:R", "2k2", FP_R0805,
      {"1": "RF_OUT", "2": "RF_DATA"},
-     pcb=(7.8, 20.5, 90), sch=(109.22, 177.80), side="bot",
+     pcb=(7.8, 20.5, 270), sch=(109.22, 177.80), side="bot",
      lcsc="C17520", mpn="2.2k 1% 0805 (JLCPCB Basic)")
 
 part("R6", "Device:R", "3k3", FP_R0805,
@@ -439,76 +441,27 @@ part("D5", "Device:D", "M7 (1N4007)", FP_SMA,
 
 part("R4", "Device:R", "10k", FP_R0805,
      {"1": "+3V3", "2": "A0_IN"},
-     pcb=(17.5, 26.0, 90), sch=(99.06, 144.78), side="bot",
+     pcb=(18.0, 22.0, 90), sch=(99.06, 144.78), side="bot",
      lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)")
 
 part("C6", "Device:C", "100nF", FP_C0805,
      {"1": "A0_IN", "2": "GND"},
-     pcb=(17.5, 30.5, 90), sch=(127.00, 144.78), side="bot",
+     pcb=(18.0, 29.0, 90), sch=(127.00, 144.78), side="bot",
      lcsc="C49678", mpn="100nF 50V X7R 0805 (JLCPCB Basic)")
 
-# --- 2i. Hybrid P-MOSFET High-Side Drivers untuk JOK (AO4407A 12A) & BEEP (AO3401A 4A) ---
-# Menggantikan relay mekanis K5 & K6 -> hemat 2 relay, 100% senyap, 0 ubah kabel & firmware!
-part("Q1", "Sarama:AO4407A", "AO4407A (-30V 12A)", FP_SOIC8,
-     {"1": "B_PLUS", "2": "B_PLUS", "3": "B_PLUS", "4": "JOK_GATE",
-      "5": "JOK_NO", "6": "JOK_NO", "7": "JOK_NO", "8": "JOK_NO"},
-     pcb=(12.6, 28.5, 90), sch=(294.64, 134.62), side="bot",
-     lcsc="C18193", mpn="AOS AO4407A (P-MOSFET -30V -12A 14mOhm SOIC-8, JLCPCB Basic)",
-     desc="Sakelar P-MOSFET High-Side JOK (pengganti relay K5, 12A, langsung dr B+)")
-
-part("R21", "Device:R", "10k", FP_R0805,
-     {"1": "B_PLUS", "2": "JOK_GATE"},
-     pcb=(10.0, 17.8, 0), sch=(279.40, 124.46), side="bot",
-     lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
-     desc="Pull-up & pembagi gate P-MOSFET JOK (aman Vgs < 7V @ 14.8V)")
-
-part("R22", "Device:R", "10k", FP_R0805,
-     {"1": "JOK_GATE", "2": "K_JOK_L"},
-     pcb=(14.5, 17.8, 0), sch=(279.40, 139.70), side="bot",
-     lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
-     desc="Resistor drive gate JOK dari ULN2003ADR OUT4")
-
-part("D6", "Device:D", "SS34", FP_SMA,
-     {"1": "JOK_NO", "2": "GND"},
-     pcb=(12.6, 21.8, 0), sch=(309.88, 144.78), side="bot",
-     lcsc="C8678", mpn="SS34 (Schottky 3A 40V SMA, JLCPCB Basic)",
-     desc="Dioda flyback pelindung P-MOSFET JOK dari tendangan induktif selenoid")
-
-part("Q2", "Device:Q_PMOS_GSD", "AO3401A (-30V 4A)", FP_SOT23,
-     {"1": "BEEP_GATE", "2": "+12V", "3": "BEEP_NO"},
-     pcb=(24.5, 19.3, 0), sch=(335.28, 134.62), side="bot",
-     lcsc="C15127", mpn="AOS AO3401A (P-MOSFET -30V -4A SOT-23, JLCPCB Basic)",
-     desc="Sakelar P-MOSFET High-Side BEEP/Sirine (pengganti relay K6, 100% senyap)")
-
-part("R19", "Device:R", "10k", FP_R0805,
-     {"1": "+12V", "2": "BEEP_GATE"},
-     pcb=(19.5, 19.2, 0), sch=(322.58, 124.46), side="bot",
-     lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
-     desc="Pull-up & pembagi gate P-MOSFET BEEP (Vgs aman < 7V @ 14.8V)")
-
-part("R20", "Device:R", "10k", FP_R0805,
-     {"1": "BEEP_GATE", "2": "K_BEEP_L"},
-     pcb=(24.5, 22.2, 0), sch=(322.58, 139.70), side="bot",
-     lcsc="C17414", mpn="10k 1% 0805 (JLCPCB Basic)",
-     desc="Resistor drive gate BEEP dari ULN2003ADR OUT3")
-
-part("D9", "Device:D", "1N4148W", FP_SOD123,
-     {"1": "BEEP_NO", "2": "GND"},
-     pcb=(29.5, 19.3, 0), sch=(347.98, 144.78), side="bot",
-     lcsc="C81598", mpn="1N4148W (SOD-123, JLCPCB Basic)",
-     desc="Dioda flyback pelindung P-MOSFET BEEP/Sirine")
+# (Full 6-Relay K1..K6 driven directly by ULN2003ADR — 0 MOSFETs!)
 
 # ---------------------------------------------------------------------------
 # Netclass rules (JLCPCB 2-layer 1oz / 2oz friendly)
 # ---------------------------------------------------------------------------
 NETCLASSES = [
-    ("HighCurrent", 1.20, 0.18, ["B_PLUS", "KONTAK_NO"]),
-    ("Actuator",    0.65, 0.18, ["JOK_NO"]),
-    ("Power12V",    0.48, 0.18, ["+12V", "+12V_F"]),
+    ("HighCurrent", 2.00, 0.25, ["B_PLUS", "KONTAK_NO"]),
+    ("Actuator",    1.00, 0.25, ["JOK_NO", "BEEP_NO"]),
     ("RelaySignal", 0.45, 0.18, ["STARTER_*", "REM_*", "STANDAR_*"]),
-    ("Power5V",     0.40, 0.18, ["BEEP_NO", "+5V", "+5V_BUCK", "BUCK_SW", "+3V3", "GND"]),
+    ("Power12V",    0.55, 0.20, ["+12V", "+12V_F"]),
+    ("Power5V",     0.35, 0.15, ["+5V", "+5V_BUCK", "BUCK_SW", "+3V3", "GND"]),
     ("Coil",        0.30, 0.18, ["K_*_L"]),
-    ("Default",     0.22, 0.18, ["*"]),
+    ("Default",     0.25, 0.15, ["*"]),
 ]
 
 SCH_TITLE = "Sarama Smart Key Bikora Pro ESP32-C3 (Box X1 70x45mm)"

@@ -128,6 +128,7 @@ fun DashboardScreen(
     onConfirmVoiceShutdown: () -> Unit = {},
     onDismissVoiceShutdown: () -> Unit = {},
     onDismissLowBatteryAlert: () -> Unit = {},
+    onUpdateVehicleMode: (com.sarama.motor.data.VehicleMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -261,8 +262,27 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // ZONE 1: Full-bleed Top Motor Background Hero + Ignition Console
+            // ZONE 0: Switcher Mode Kendaraan (Auto via Serial CAR / Manual Motor / Manual Mobil)
+            item(key = "zone_0_vehicle_mode_switcher") {
+                com.sarama.motor.ui.components.VehicleModeSwitcherBar(
+                    selectedPreference = uiState.settings.vehicleMode,
+                    effectiveMode = uiState.effectiveVehicleMode,
+                    serialNumber = activeMotor?.serialNumber?.ifBlank { uiState.settings.deviceSerial }
+                        ?: uiState.settings.deviceSerial,
+                    onSelectMode = onUpdateVehicleMode,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            }
+
+            // ZONE 1: Kokpit Modular (Mobil atau Motor sesuai mode aktif)
             item(key = "zone_1_cockpit_console") {
+                if (uiState.isCarMode) {
+                    com.sarama.motor.ui.components.CarCockpitPanel(
+                        uiState = uiState,
+                        onExecuteAction = onExecuteAction,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                } else {
                 SmartCockpitConsoleSurface(
                     targetIp = formattedIp,
                     isHotspotReady = uiState.localNetwork.isHotspotActive || uiState.localNetwork.isWifiConnected,
@@ -359,6 +379,7 @@ fun DashboardScreen(
                     onModeAman = { onExecuteAction(MotorAction.MODE_AMAN) },
                     onModeNormal = { onExecuteAction(MotorAction.MODE_NORMAL) }
                 )
+                }
             }
 
 
