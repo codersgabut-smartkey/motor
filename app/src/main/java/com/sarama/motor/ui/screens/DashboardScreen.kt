@@ -199,13 +199,6 @@ fun DashboardScreen(
             }
         }
     } else {
-    val targetIp = if (uiState.settings.autoIpMode) {
-        uiState.settings.activeIp
-    } else {
-        activeMotor?.ipAddress ?: uiState.settings.activeIp
-    }
-    val targetPort = activeMotor?.port ?: uiState.settings.activePort
-    val formattedIp = if (targetPort == 80) targetIp else "$targetIp:$targetPort"
     var showMotorPickerSheet by remember { mutableStateOf(false) }
     var showWarmUpSheet by remember { mutableStateOf(false) }
     var showParkingSheet by remember { mutableStateOf(false) }
@@ -215,41 +208,6 @@ fun DashboardScreen(
         if (nowMs - lastDockUiTapAtMs < 250L) return false
         lastDockUiTapAtMs = nowMs
         return true
-    }
-
-    // Permanent hardware controls matching Sarama_SmartKey.ino firmware functions
-    val showStarter = true
-    val showIgnition = true
-    val showModeAman = true
-    val showSeat = activeMotor?.hasSeatActuator ?: true
-    val showAutoStart = true
-    val showSilence = true
-    val showRemoteFisik = true
-    val showJarakPlus = true
-    val showJarakMin = true
-    val showSleep = true
-    val showFindMotor = true
-
-    val latestLatencyMs = (uiState.connectionState as? ConnectionBannerState.Online)?.latencyMs
-        ?: uiState.lastCommandLatencyMs
-    val wsSignalStatus = remember(
-        uiState.isWebSocketConnected,
-        uiState.isModuleConnected,
-        uiState.isQuickReconnecting,
-        uiState.isAutoReconnecting,
-        uiState.isWebSocketReconnecting,
-        uiState.scanState.isScanning,
-        uiState.moduleRssi,
-        latestLatencyMs
-    ) {
-        resolveWsSignalStatus(
-            isWebSocketConnected = uiState.isWebSocketConnected,
-            isModuleConnected = uiState.isModuleConnected,
-            isReconnecting = uiState.isQuickReconnecting || uiState.isAutoReconnecting || uiState.isWebSocketReconnecting,
-            moduleRssi = uiState.moduleRssi,
-            latencyMs = latestLatencyMs,
-            isScanning = uiState.scanState.isScanning
-        )
     }
 
     Box(
@@ -386,7 +344,7 @@ fun DashboardScreen(
                 }
             }
 
-            // ZONE 2: Utilitas Tambahan & Perintah Suara (100% Tanpa Duplikat Fungsi Kokpit)
+            // ZONE 2: Utilitas Tambahan Khusus Hardware Aktif (ESP32-C3 Motor/Mobil & WeMos Motor)
             item(key = "zone_2_clean_utilities") {
                 val isDark = isCockpitDarkTheme()
                 val primaryAccent = MaterialTheme.colorScheme.primary
@@ -413,44 +371,68 @@ fun DashboardScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CleanUtilityChip(
-                                label = "Remote RF",
-                                icon = Icons.Filled.SettingsRemote,
-                                active = uiState.remoteFisikOn,
-                                accent = primaryAccent,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    if (!acceptDockUiTap()) return@CleanUtilityChip
-                                    onToggleRemoteFisik()
-                                }
-                            )
-                            CleanUtilityChip(
-                                label = if (hasSavedParking) "Parkir ✓" else "Parkir",
-                                icon = Icons.Filled.LocationOn,
-                                active = hasSavedParking,
-                                accent = skyAccent,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    if (!acceptDockUiTap()) return@CleanUtilityChip
-                                    showParkingSheet = true
-                                }
-                            )
                             if (uiState.isCarMode) {
+                                // ESP32-C3 Mobil (AUTORA PRO): tanpa Remote RF / Hemat Aki Motor
                                 CleanUtilityChip(
-                                    label = if (uiState.ignitionOn) "Kontak ON" else "Kontak",
-                                    icon = Icons.Filled.Key,
-                                    active = uiState.ignitionOn,
+                                    label = if (hasSavedParking) "Parkir ✓" else "Parkir",
+                                    iconRes = R.drawable.ic_btn_parking_pin,
+                                    active = hasSavedParking,
+                                    accent = skyAccent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
+                                        showParkingSheet = true
+                                    }
+                                )
+                                CleanUtilityChip(
+                                    label = "Sirine",
+                                    iconRes = R.drawable.ic_btn_siren_horn,
+                                    active = false,
+                                    accent = primaryAccent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
+                                        onExecuteAction(MotorAction.CAR_SIRINE_ON)
+                                    }
+                                )
+                                CleanUtilityChip(
+                                    label = "Floating",
+                                    iconRes = R.drawable.ic_btn_floating_widget,
+                                    active = floatingRunning,
                                     accent = emeraldAccent,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        onToggleIgnition()
+                                        onToggleFloating()
                                     }
                                 )
                             } else {
+                                // WeMos D1 Mini & ESP32-C3 Motor (BIKORA PRO)
+                                CleanUtilityChip(
+                                    label = "Remote RF",
+                                    iconRes = R.drawable.ic_btn_remote_rf,
+                                    active = uiState.remoteFisikOn,
+                                    accent = primaryAccent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
+                                        onToggleRemoteFisik()
+                                    }
+                                )
+                                CleanUtilityChip(
+                                    label = if (hasSavedParking) "Parkir ✓" else "Parkir",
+                                    iconRes = R.drawable.ic_btn_parking_pin,
+                                    active = hasSavedParking,
+                                    accent = skyAccent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
+                                        showParkingSheet = true
+                                    }
+                                )
                                 CleanUtilityChip(
                                     label = "Hemat Aki",
-                                    icon = Icons.Filled.BatterySaver,
+                                    iconRes = R.drawable.ic_btn_battery_saver,
                                     active = false,
                                     accent = emeraldAccent,
                                     modifier = Modifier.weight(1f),
@@ -463,18 +445,18 @@ fun DashboardScreen(
                                         showSleepDialog = true
                                     }
                                 )
+                                CleanUtilityChip(
+                                    label = "Floating",
+                                    iconRes = R.drawable.ic_btn_floating_widget,
+                                    active = floatingRunning,
+                                    accent = emeraldAccent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
+                                        onToggleFloating()
+                                    }
+                                )
                             }
-                            CleanUtilityChip(
-                                label = "Floating",
-                                icon = Icons.Filled.PictureInPictureAlt,
-                                active = floatingRunning,
-                                accent = emeraldAccent,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    if (!acceptDockUiTap()) return@CleanUtilityChip
-                                    onToggleFloating()
-                                }
-                            )
                         }
 
                         if (!uiState.isCarMode && uiState.settings.autoStartEnabled) {
@@ -539,15 +521,17 @@ fun DashboardScreen(
                             }
                         }
 
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                        )
+                        if (uiState.settings.smartOfflineVoiceEnabled) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
 
-                        SmartVoiceAssistantBanner(
-                            smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
-                            volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
-                            onLaunchMic = onLaunchVoiceCommand
-                        )
+                            SmartVoiceAssistantBanner(
+                                smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
+                                volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
+                                onLaunchMic = onLaunchVoiceCommand
+                            )
+                        }
                     }
                 }
             }
@@ -711,7 +695,7 @@ fun DashboardScreen(
 @Composable
 private fun CleanUtilityChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @androidx.annotation.DrawableRes iconRes: Int,
     active: Boolean,
     accent: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
@@ -736,7 +720,7 @@ private fun CleanUtilityChip(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
-            imageVector = icon,
+            painter = androidx.compose.ui.res.painterResource(id = iconRes),
             contentDescription = label,
             tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp)

@@ -20,8 +20,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.sarama.motor.R
+import com.sarama.motor.ui.theme.isCockpitDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -150,17 +152,24 @@ fun PremiumAutomotiveCockpit(
     modifier: Modifier = Modifier
 ) {
     val style = uiState.settings.menuLayoutStyle
+    val isDarkTheme = isCockpitDarkTheme()
+
+    // Mode Terang & Mode Gelap 100% terpisah (tanpa campur gelap-terang):
+    // - Mode Gelap (isDarkTheme = true)  -> seluruh tampilan gelap (Obsidian Radar / Sport HUD Carbon) + render gelap
+    // - Mode Terang (isDarkTheme = false) -> seluruh tampilan terang (Daylight Pearl / Sport HUD Titanium) + render terang
+    val effectiveVisualKey = Pair(style, isDarkTheme)
 
     AnimatedContent(
-        targetState = style,
-        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
+        targetState = effectiveVisualKey,
+        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
         label = "premium_cockpit_style",
         modifier = modifier.fillMaxWidth()
-    ) { activeStyle ->
-        when (activeStyle) {
-            MenuLayoutStyle.SPORT_HUD -> {
+    ) { (activeStyle, darkActive) ->
+        when {
+            activeStyle == MenuLayoutStyle.SPORT_HUD -> {
                 SportRacingHudCockpit(
                     uiState = uiState,
+                    isDarkTheme = darkActive,
                     onSelectVehicleMode = onSelectVehicleMode,
                     onCycleThemeStyle = onCycleThemeStyle,
                     onExecuteAction = onExecuteAction,
@@ -174,7 +183,7 @@ fun PremiumAutomotiveCockpit(
                 )
             }
 
-            MenuLayoutStyle.MINIMAL_ZEN -> {
+            !darkActive -> {
                 DaylightPearlCockpit(
                     uiState = uiState,
                     onSelectVehicleMode = onSelectVehicleMode,
@@ -190,8 +199,7 @@ fun PremiumAutomotiveCockpit(
                 )
             }
 
-            MenuLayoutStyle.CLASSIC,
-            MenuLayoutStyle.MODERN_COMPACT -> {
+            else -> {
                 ObsidianRadarCockpit(
                     uiState = uiState,
                     onSelectVehicleMode = onSelectVehicleMode,
@@ -309,7 +317,7 @@ private fun ObsidianRadarCockpit(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(152.dp)
+                    .height(172.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.radialGradient(
@@ -428,7 +436,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "KUNCI",
                         subtitle = if (uiState.carDoorsLocked) "Terkunci" else "Central Lock",
-                        icon = Icons.Default.Lock,
+                        iconRes = R.drawable.ic_btn_lock_door,
                         active = uiState.carDoorsLocked,
                         accent = HazardAmber,
                         darkSurface = true,
@@ -438,7 +446,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "BUKA",
                         subtitle = "Unlock Pintu",
-                        icon = Icons.Default.LockOpen,
+                        iconRes = R.drawable.ic_btn_unlock_door,
                         active = !uiState.carDoorsLocked && uiState.isModuleConnected,
                         accent = CarIceBlue,
                         darkSurface = true,
@@ -453,7 +461,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "ACC / AC",
                         subtitle = if (uiState.carAcOn) "ACC Aktif" else "Audio & AC",
-                        icon = Icons.Default.AutoMode,
+                        iconRes = R.drawable.ic_btn_ac_fan,
                         active = uiState.carAcOn,
                         accent = CarIceBlue,
                         darkSurface = true,
@@ -463,7 +471,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "HAZARD",
                         subtitle = if (uiState.carHazardOn) "Berkedip" else "Sein / Finder",
-                        icon = Icons.Default.WarningAmber,
+                        iconRes = R.drawable.ic_btn_hazard,
                         active = uiState.carHazardOn,
                         accent = HazardAmber,
                         darkSurface = true,
@@ -479,7 +487,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "KONTAK",
                         subtitle = if (uiState.ignitionOn) "ON Aktif" else "OFF",
-                        icon = Icons.Default.Key,
+                        iconRes = R.drawable.ic_btn_ignition_key,
                         active = uiState.ignitionOn,
                         accent = MotorEmerald,
                         darkSurface = true,
@@ -489,7 +497,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "BUKA JOK",
                         subtitle = "Selenoid 1 dtk",
-                        icon = Icons.Default.LockOpen,
+                        iconRes = R.drawable.ic_btn_seat_open,
                         active = false,
                         accent = MotorCyan,
                         darkSurface = true,
@@ -504,7 +512,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "CARI MOTOR",
                         subtitle = "Beep 3x3",
-                        icon = Icons.Default.Search,
+                        iconRes = R.drawable.ic_btn_finder_radar,
                         active = false,
                         accent = CarIceBlue,
                         darkSurface = true,
@@ -514,7 +522,7 @@ private fun ObsidianRadarCockpit(
                     GlassActionTile(
                         title = "MODE AMAN",
                         subtitle = if (uiState.lockModeAman) "Immobilizer ON" else "Normal",
-                        icon = Icons.Default.Shield,
+                        iconRes = R.drawable.ic_btn_shield_safe,
                         active = uiState.lockModeAman,
                         accent = AlertCrimson,
                         darkSurface = true,
@@ -566,6 +574,7 @@ private fun ObsidianRadarCockpit(
 @Composable
 private fun SportRacingHudCockpit(
     uiState: WifiMotorUiState,
+    isDarkTheme: Boolean,
     onSelectVehicleMode: (VehicleMode) -> Unit,
     onCycleThemeStyle: () -> Unit,
     onExecuteAction: (MotorAction) -> Unit,
@@ -580,19 +589,23 @@ private fun SportRacingHudCockpit(
     val isCar = uiState.isCarMode
     val isRunning = uiState.ignitionOn || uiState.engineStartedInCycle
     val battText = uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "--.-V"
+    val hudBgColors = if (isDarkTheme) listOf(RacingBgTop, RacingBgBottom) else listOf(Color(0xFFF8FAFC), Color(0xFFE2E8F0))
+    val hudSurface = if (isDarkTheme) RacingBgTop else Color(0xFFF8FAFC)
+    val hudInk = if (isDarkTheme) Color.White else PearlInk
+    val hudMuted = if (isDarkTheme) Color(0xFF94A3B8) else PearlMuted
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, RacingAmber.copy(alpha = 0.28f), RoundedCornerShape(22.dp)),
+            .border(1.dp, RacingAmber.copy(alpha = if (isDarkTheme) 0.28f else 0.40f), RoundedCornerShape(22.dp)),
         shape = RoundedCornerShape(22.dp),
-        color = RacingBgTop,
-        shadowElevation = 10.dp
+        color = hudSurface,
+        shadowElevation = if (isDarkTheme) 10.dp else 4.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(RacingBgTop, RacingBgBottom)))
+                .background(Brush.verticalGradient(hudBgColors))
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
@@ -606,7 +619,7 @@ private fun SportRacingHudCockpit(
                     selected = uiState.settings.vehicleMode,
                     effective = uiState.effectiveVehicleMode,
                     accent = RacingAmber,
-                    darkSurface = true,
+                    darkSurface = isDarkTheme,
                     onSelect = onSelectVehicleMode
                 )
 
@@ -616,7 +629,7 @@ private fun SportRacingHudCockpit(
                 ) {
                     Text(
                         text = if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "WIFI" else "OFFLINE",
-                        color = if (uiState.isModuleConnected) Color(0xFFE2E8F0) else Color(0xFF64748B),
+                        color = if (uiState.isModuleConnected) hudInk else hudMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable(onClick = onRefreshConnection)
@@ -632,7 +645,7 @@ private fun SportRacingHudCockpit(
                     ThemeCycleChip(
                         label = "HUD",
                         accent = RacingAmber,
-                        darkSurface = true,
+                        darkSurface = isDarkTheme,
                         onClick = onCycleThemeStyle
                     )
                 }
@@ -642,10 +655,10 @@ private fun SportRacingHudCockpit(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp)
+                    .height(166.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF0D0F14))
-                    .border(1.dp, Color(0x22FF6B00), RoundedCornerShape(18.dp))
+                    .background(if (isDarkTheme) Color(0xFF0D0F14) else PearlCard)
+                    .border(1.dp, Color(0x33FF6B00), RoundedCornerShape(18.dp))
                     .clickable(onClick = onOpenVehiclePicker),
                 contentAlignment = Alignment.Center
             ) {
@@ -654,6 +667,7 @@ private fun SportRacingHudCockpit(
                     isRunning = isRunning,
                     isLocked = uiState.lockModeAman,
                     batteryVolts = uiState.moduleBatteryVolts ?: 12.6f,
+                    isLightMode = !isDarkTheme,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -666,7 +680,7 @@ private fun SportRacingHudCockpit(
             ) {
                 Text(
                     text = if (uiState.ignitionOn) "KONTAK ON" else "KONTAK OFF",
-                    color = if (uiState.ignitionOn) RacingAmber else Color(0xFF64748B),
+                    color = if (uiState.ignitionOn) RacingAmber else hudMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontStyle = FontStyle.Italic
@@ -674,7 +688,7 @@ private fun SportRacingHudCockpit(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "SARAMA",
-                        color = Color.White,
+                        color = hudInk,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
                         fontStyle = FontStyle.Italic,
@@ -701,6 +715,7 @@ private fun SportRacingHudCockpit(
             SlideToStartBar(
                 isRunning = isRunning,
                 isLocked = uiState.lockModeAman,
+                isDarkTheme = isDarkTheme,
                 onConfirmed = {
                     if (isCar) {
                         onExecuteAction(if (isRunning) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START)
@@ -720,6 +735,7 @@ private fun SportRacingHudCockpit(
                     subtitle = if (isCar) (if (uiState.carDoorsLocked) "TERKUNCI" else "LOCK") else (if (uiState.lockModeAman) "AMAN AKTIF" else "NORMAL"),
                     ledActive = if (isCar) uiState.carDoorsLocked else uiState.lockModeAman,
                     ledColor = RacingRed,
+                    darkSurface = isDarkTheme,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         if (isCar) {
@@ -734,6 +750,7 @@ private fun SportRacingHudCockpit(
                     subtitle = if (isCar) "UNLOCK" else "SELENOID",
                     ledActive = isCar && !uiState.carDoorsLocked,
                     ledColor = RacingAmber,
+                    darkSurface = isDarkTheme,
                     modifier = Modifier.weight(1f),
                     onClick = { onExecuteAction(if (isCar) MotorAction.CAR_UNLOCK else MotorAction.SEAT) }
                 )
@@ -747,6 +764,7 @@ private fun SportRacingHudCockpit(
                     subtitle = if (isCar) "SEIN / SIRINE" else "CARI MOTOR",
                     ledActive = uiState.carHazardOn,
                     ledColor = RacingAmber,
+                    darkSurface = isDarkTheme,
                     modifier = Modifier.weight(1f),
                     onClick = { onExecuteAction(if (isCar) MotorAction.CAR_HAZARD_TOGGLE else MotorAction.FIND_MOTOR) }
                 )
@@ -755,6 +773,7 @@ private fun SportRacingHudCockpit(
                     subtitle = if (isCar) (if (uiState.carAcOn) "ACC ON" else "ACC OFF") else (if (uiState.ignitionOn) "IGN ON" else "IGN OFF"),
                     ledActive = if (isCar) uiState.carAcOn else uiState.ignitionOn,
                     ledColor = MotorEmerald,
+                    darkSurface = isDarkTheme,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         if (isCar) onExecuteAction(if (uiState.carAcOn) MotorAction.CAR_AC_OFF else MotorAction.CAR_AC_ON)
@@ -772,6 +791,7 @@ private fun SportRacingHudCockpit(
                     modeAmanOn = uiState.lockModeAman,
                     silentOn = uiState.settings.silenceMode,
                     accent = RacingAmber,
+                    darkSurface = isDarkTheme,
                     onToggleProximity = { onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON) },
                     onToggleAlarmRem = { onExecuteAction(if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON) },
                     onToggleModeAman = { onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN) },
@@ -786,7 +806,7 @@ private fun SportRacingHudCockpit(
                     warmUpLabel = if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "WARM-UP",
                     silentOn = uiState.settings.silenceMode,
                     accent = RacingAmber,
-                    darkSurface = true,
+                    darkSurface = isDarkTheme,
                     onToggleProximity = onToggleAutoStart,
                     onToggleVibration = onToggleVibrationSensor,
                     onClickWarmUp = onOpenWarmUpSheet,
@@ -864,7 +884,7 @@ private fun DaylightPearlCockpit(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .height(168.dp)
                     .clickable(onClick = onOpenVehiclePicker),
                 shape = RoundedCornerShape(22.dp),
                 color = PearlCard,
@@ -990,7 +1010,7 @@ private fun DaylightPearlCockpit(
                 GlassActionTile(
                     title = if (isCar) "Kontak / ACC" else "Kontak",
                     subtitle = if (uiState.ignitionOn || uiState.carAcOn) "Aktif" else "Nonaktif",
-                    icon = Icons.Default.Key,
+                    iconRes = if (isCar) R.drawable.ic_btn_ac_fan else R.drawable.ic_btn_ignition_key,
                     active = uiState.ignitionOn || uiState.carAcOn,
                     accent = PearlBlue,
                     darkSurface = false,
@@ -1003,7 +1023,7 @@ private fun DaylightPearlCockpit(
                 GlassActionTile(
                     title = if (isCar) "Hazard / Sein" else "Buka Jok",
                     subtitle = if (isCar) (if (uiState.carHazardOn) "Berkedip" else "Siaga") else "Selenoid",
-                    icon = if (isCar) Icons.Default.WarningAmber else Icons.Default.LockOpen,
+                    iconRes = if (isCar) R.drawable.ic_btn_hazard else R.drawable.ic_btn_seat_open,
                     active = isCar && uiState.carHazardOn,
                     accent = MotorEmerald,
                     darkSurface = false,
@@ -1018,7 +1038,7 @@ private fun DaylightPearlCockpit(
                 GlassActionTile(
                     title = "Cari Kendaraan",
                     subtitle = "Beep & Sein",
-                    icon = Icons.Default.Search,
+                    iconRes = if (isCar) R.drawable.ic_btn_siren_horn else R.drawable.ic_btn_finder_radar,
                     active = false,
                     accent = PearlBlue,
                     darkSurface = false,
@@ -1032,7 +1052,7 @@ private fun DaylightPearlCockpit(
                     } else {
                         if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "Warm-Up Timer"
                     },
-                    icon = if (isCar) Icons.Default.Shield else Icons.Default.Timer,
+                    iconRes = if (isCar) R.drawable.ic_btn_shield_safe else R.drawable.ic_btn_warmup_timer,
                     active = if (isCar) uiState.lockModeAman else uiState.warmUpTimer.isRunning,
                     accent = MotorEmerald,
                     darkSurface = false,
@@ -1236,6 +1256,7 @@ private fun TactileStartStopButton(
 private fun SlideToStartBar(
     isRunning: Boolean,
     isLocked: Boolean,
+    isDarkTheme: Boolean = true,
     onConfirmed: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1247,18 +1268,22 @@ private fun SlideToStartBar(
         label = "slide_offset"
     )
 
+    val trackGradient = when {
+        isDarkTheme && isRunning -> listOf(Color(0xFF1E293B), Color(0xFF7F1D1D))
+        isDarkTheme -> listOf(Color(0xFF5C0F14), Color(0xFF991B1B), Color(0xFFB45309))
+        isRunning -> listOf(Color(0xFFFEE2E2), Color(0xFFFECACA))
+        else -> listOf(Color(0xFFFFF7ED), Color(0xFFFFEDD5), Color(0xFFFEE2E2))
+    }
+    val labelInk = if (isDarkTheme) Color.White.copy(alpha = 0.92f) else Color(0xFF9A3412)
+    val borderColor = if (isDarkTheme) RacingAmber.copy(alpha = 0.65f) else RacingAmber.copy(alpha = 0.50f)
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.horizontalGradient(
-                    if (isRunning) listOf(Color(0xFF1E293B), Color(0xFF7F1D1D))
-                    else listOf(Color(0xFF5C0F14), Color(0xFF991B1B), Color(0xFFB45309))
-                )
-            )
-            .border(1.5.dp, RacingAmber.copy(alpha = 0.65f), RoundedCornerShape(28.dp))
+            .background(Brush.horizontalGradient(trackGradient))
+            .border(1.5.dp, borderColor, RoundedCornerShape(28.dp))
             .padding(4.dp)
     ) {
         val thumbSizePx = with(density) { 46.dp.toPx() }
@@ -1270,7 +1295,7 @@ private fun SlideToStartBar(
                 isRunning -> "GESER UNTUK MATIKAN MESIN  >>>"
                 else -> "GESER UNTUK START MESIN  >>>"
             },
-            color = Color.White.copy(alpha = 0.92f),
+            color = labelInk,
             fontSize = 11.sp,
             fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
@@ -1284,7 +1309,7 @@ private fun SlideToStartBar(
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(Brush.radialGradient(listOf(RacingAmber, RacingRed)))
-                .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
                 .pointerInput(isLocked, isRunning, maxDragPx) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -1305,7 +1330,7 @@ private fun SlideToStartBar(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.PowerSettingsNew,
+                painter = painterResource(id = R.drawable.ic_btn_engine_power),
                 contentDescription = "Start",
                 tint = Color.White,
                 modifier = Modifier.size(22.dp)
@@ -1338,18 +1363,38 @@ private fun VehicleRadarCanvas(
         label = "hazard_blink"
     )
 
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    val vehicleDrawableRes = when {
+        isCar && isLightMode -> R.drawable.hero_car_pearl
+        isCar -> R.drawable.hero_car_dark
+        isLightMode -> R.drawable.hero_motor_pearl
+        else -> R.drawable.hero_motor_dark
+    }
+
+    Box(
+        modifier = modifier.background(if (isLightMode) Color.White else Color(0xFF0B0D12)),
+        contentAlignment = Alignment.Center
+    ) {
+        // Studio 3D Vehicle Render (adaptif & proporsional di Mode Gelap maupun Mode Terang)
+        Image(
+            painter = painterResource(id = vehicleDrawableRes),
+            contentDescription = if (isCar) "Mobil AUTORA PRO" else "Motor BIKORA PRO",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+
+        // Overlay animasi radar proximity, engine glow, & lampu hazard
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
 
-            // Proximity radar rings
             if (radarActive) {
                 for (i in 0..2) {
                     val frac = (pulse + i / 3f) % 1f
-                    val r = (size.minDimension * 0.22f) + frac * (size.minDimension * 0.48f)
+                    val r = (size.minDimension * 0.22f) + frac * (size.minDimension * 0.50f)
                     drawCircle(
-                        color = accent.copy(alpha = (1f - frac) * (if (isLightMode) 0.22f else 0.38f)),
+                        color = accent.copy(alpha = (1f - frac) * (if (isLightMode) 0.26f else 0.36f)),
                         radius = r,
                         center = Offset(cx, cy),
                         style = Stroke(width = 1.6.dp.toPx())
@@ -1357,38 +1402,24 @@ private fun VehicleRadarCanvas(
                 }
             }
 
-            // Ambient underglow when engine ON
             if (engineGlow) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(MotorEmerald.copy(alpha = 0.34f), Color.Transparent),
+                        colors = listOf(MotorEmerald.copy(alpha = 0.24f), Color.Transparent),
                         center = Offset(cx, cy),
-                        radius = size.minDimension * 0.44f
+                        radius = size.minDimension * 0.48f
                     ),
-                    radius = size.minDimension * 0.44f,
+                    radius = size.minDimension * 0.48f,
                     center = Offset(cx, cy)
                 )
             }
 
-            // Hazard amber glow points for Car mode
             if (isCar && hazardBlink) {
-                val glowR = 12.dp.toPx()
-                drawCircle(color = HazardAmber.copy(alpha = blink * 0.65f), radius = glowR, center = Offset(cx - 52.dp.toPx(), cy + 6.dp.toPx()))
-                drawCircle(color = HazardAmber.copy(alpha = blink * 0.65f), radius = glowR, center = Offset(cx + 52.dp.toPx(), cy + 6.dp.toPx()))
+                val glowR = 14.dp.toPx()
+                drawCircle(color = HazardAmber.copy(alpha = blink * 0.65f), radius = glowR, center = Offset(cx - 72.dp.toPx(), cy + 8.dp.toPx()))
+                drawCircle(color = HazardAmber.copy(alpha = blink * 0.65f), radius = glowR, center = Offset(cx + 72.dp.toPx(), cy + 8.dp.toPx()))
             }
         }
-
-        // Crisp local SVG Vector Drawable (from app/src/main/assets/svg/)
-        Image(
-            painter = painterResource(id = if (isCar) R.drawable.ic_vehicle_car_svg else R.drawable.ic_vehicle_motor_svg),
-            contentDescription = if (isCar) "Mobil AUTORA PRO" else "Motor BIKORA PRO",
-            colorFilter = ColorFilter.tint(
-                if (isLightMode) PearlInk.copy(alpha = 0.88f)
-                else if (engineGlow) MotorEmerald
-                else Color.White.copy(alpha = 0.94f)
-            ),
-            modifier = Modifier.size(width = if (isCar) 142.dp else 108.dp, height = 98.dp)
-        )
     }
 }
 
@@ -1398,18 +1429,38 @@ private fun RacingHudArcCanvas(
     isRunning: Boolean,
     isLocked: Boolean,
     batteryVolts: Float,
+    isLightMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = if (isLocked) RacingRed else RacingAmber
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    val vehicleDrawableRes = when {
+        isCar && isLightMode -> R.drawable.hero_car_pearl
+        isCar -> R.drawable.hero_car_dark
+        isLightMode -> R.drawable.hero_motor_pearl
+        else -> R.drawable.hero_motor_dark
+    }
+
+    Box(
+        modifier = modifier.background(if (isLightMode) Color.White else Color(0xFF0B0D12)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = vehicleDrawableRes),
+            contentDescription = if (isCar) "Mobil AUTORA PRO HUD" else "Motor BIKORA PRO HUD",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val r = size.minDimension * 0.43f
+            val r = size.minDimension * 0.44f
 
             // Left & right HUD gauge arcs
             drawArc(
-                color = accent.copy(alpha = 0.30f),
+                color = accent.copy(alpha = 0.40f),
                 startAngle = 140f,
                 sweepAngle = 80f,
                 useCenter = false,
@@ -1418,7 +1469,7 @@ private fun RacingHudArcCanvas(
                 style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             )
             drawArc(
-                color = accent.copy(alpha = 0.30f),
+                color = accent.copy(alpha = 0.40f),
                 startAngle = -40f,
                 sweepAngle = 80f,
                 useCenter = false,
@@ -1439,120 +1490,7 @@ private fun RacingHudArcCanvas(
                 style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
             )
         }
-
-        Image(
-            painter = painterResource(id = if (isCar) R.drawable.ic_vehicle_car_svg else R.drawable.ic_vehicle_motor_svg),
-            contentDescription = if (isCar) "Mobil AUTORA PRO HUD" else "Motor BIKORA PRO HUD",
-            colorFilter = ColorFilter.tint(if (isRunning) RacingAmber else Color.White.copy(alpha = 0.92f)),
-            modifier = Modifier.size(width = if (isCar) 136.dp else 104.dp, height = 94.dp)
-        )
     }
-}
-
-private fun DrawScope.drawTopDownCar(
-    cx: Float,
-    cy: Float,
-    length: Float,
-    fillCol: Color,
-    strokeCol: Color,
-    accent: Color,
-    turnSignalAlpha: Float
-) {
-    val w = length * 1.45f
-    val h = length * 0.62f
-    val left = cx - w / 2f
-    val top = cy - h / 2f
-
-    // Body silhouette (horizontal sleek sedan/SUV)
-    drawRoundRect(
-        color = fillCol,
-        topLeft = Offset(left, top),
-        size = Size(w, h),
-        cornerRadius = CornerRadius(h * 0.42f, h * 0.42f)
-    )
-    drawRoundRect(
-        color = strokeCol,
-        topLeft = Offset(left, top),
-        size = Size(w, h),
-        cornerRadius = CornerRadius(h * 0.42f, h * 0.42f),
-        style = Stroke(width = 1.6.dp.toPx())
-    )
-    // Cabin / windshield
-    val cabW = w * 0.52f
-    val cabH = h * 0.66f
-    drawRoundRect(
-        color = accent.copy(alpha = 0.14f),
-        topLeft = Offset(cx - cabW * 0.45f, cy - cabH / 2f),
-        size = Size(cabW, cabH),
-        cornerRadius = CornerRadius(cabH * 0.30f, cabH * 0.30f)
-    )
-    drawRoundRect(
-        color = strokeCol.copy(alpha = 0.55f),
-        topLeft = Offset(cx - cabW * 0.45f, cy - cabH / 2f),
-        size = Size(cabW, cabH),
-        cornerRadius = CornerRadius(cabH * 0.30f, cabH * 0.30f),
-        style = Stroke(width = 1.dp.toPx())
-    )
-    // 4 Corner Turn Signal / Hazard accents
-    val sigR = 4.2.dp.toPx()
-    val corners = listOf(
-        Offset(left + 8.dp.toPx(), top + 6.dp.toPx()),
-        Offset(left + 8.dp.toPx(), top + h - 6.dp.toPx()),
-        Offset(left + w - 8.dp.toPx(), top + 6.dp.toPx()),
-        Offset(left + w - 8.dp.toPx(), top + h - 6.dp.toPx())
-    )
-    corners.forEach { pt ->
-        drawCircle(color = HazardAmber.copy(alpha = turnSignalAlpha), radius = sigR, center = pt)
-    }
-}
-
-private fun DrawScope.drawTopDownMoto(
-    cx: Float,
-    cy: Float,
-    height: Float,
-    fillCol: Color,
-    strokeCol: Color,
-    accent: Color
-) {
-    val w = height * 0.36f
-    val left = cx - w / 2f
-    val top = cy - height / 2f
-
-    // Handlebar
-    drawLine(
-        color = strokeCol,
-        start = Offset(cx - w * 0.95f, top + height * 0.24f),
-        end = Offset(cx + w * 0.95f, top + height * 0.24f),
-        strokeWidth = 3.dp.toPx(),
-        cap = StrokeCap.Round
-    )
-    // Main scooter/sport body
-    drawRoundRect(
-        color = fillCol,
-        topLeft = Offset(left, top + height * 0.08f),
-        size = Size(w, height * 0.84f),
-        cornerRadius = CornerRadius(w * 0.48f, w * 0.48f)
-    )
-    drawRoundRect(
-        color = strokeCol,
-        topLeft = Offset(left, top + height * 0.08f),
-        size = Size(w, height * 0.84f),
-        cornerRadius = CornerRadius(w * 0.48f, w * 0.48f),
-        style = Stroke(width = 1.6.dp.toPx())
-    )
-    // Front LED headlight accent
-    drawCircle(
-        color = accent,
-        radius = 4.dp.toPx(),
-        center = Offset(cx, top + height * 0.14f)
-    )
-    // Seat outline
-    drawRoundRect(
-        color = accent.copy(alpha = 0.22f),
-        topLeft = Offset(cx - w * 0.32f, cy - height * 0.05f),
-        size = Size(w * 0.64f, height * 0.36f),
-        cornerRadius = CornerRadius(w * 0.28f, w * 0.28f)
-    )
 }
 
 @Composable
@@ -1652,7 +1590,7 @@ private fun TelemetryStripRow(
 private fun GlassActionTile(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    @androidx.annotation.DrawableRes iconRes: Int,
     active: Boolean,
     accent: Color,
     darkSurface: Boolean,
@@ -1687,7 +1625,7 @@ private fun GlassActionTile(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(id = iconRes),
                 contentDescription = title,
                 tint = if (active || !darkSurface) accent else Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp)
@@ -1720,18 +1658,25 @@ private fun RacingLedSwitchTile(
     subtitle: String,
     ledActive: Boolean,
     ledColor: Color,
+    darkSurface: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val tileBg = if (darkSurface) RacingCard else PearlCard
+    val tileBorder = when {
+        ledActive -> ledColor.copy(alpha = 0.65f)
+        darkSurface -> Color(0x26FFFFFF)
+        else -> PearlBorder
+    }
+    val inactiveLed = if (darkSurface) Color(0xFF334155) else Color(0xFFCBD5E1)
+    val titleColor = if (darkSurface) Color.White else PearlInk
+    val subColor = if (ledActive) ledColor else if (darkSurface) Color(0xFF94A3B8) else PearlMuted
+
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(RacingCard)
-            .border(
-                1.dp,
-                if (ledActive) ledColor.copy(alpha = 0.65f) else Color(0x26FFFFFF),
-                RoundedCornerShape(14.dp)
-            )
+            .background(tileBg)
+            .border(1.dp, tileBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1743,11 +1688,11 @@ private fun RacingLedSwitchTile(
                 .fillMaxWidth(0.55f)
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(if (ledActive) ledColor else Color(0xFF334155))
+                .background(if (ledActive) ledColor else inactiveLed)
         )
         Text(
             text = title,
-            color = Color.White,
+            color = titleColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
@@ -1755,7 +1700,7 @@ private fun RacingLedSwitchTile(
         )
         Text(
             text = subtitle,
-            color = if (ledActive) ledColor else Color(0xFF94A3B8),
+            color = subColor,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
@@ -1771,6 +1716,7 @@ private fun CarAutomationPillsRow(
     modeAmanOn: Boolean,
     silentOn: Boolean,
     accent: Color,
+    darkSurface: Boolean = true,
     onToggleProximity: () -> Unit,
     onToggleAlarmRem: () -> Unit,
     onToggleModeAman: () -> Unit,
@@ -1782,7 +1728,7 @@ private fun CarAutomationPillsRow(
     ) {
         Text(
             text = title,
-            color = Color(0xFF94A3B8),
+            color = if (darkSurface) Color(0xFF94A3B8) else PearlMuted,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.2.sp,
@@ -1793,10 +1739,10 @@ private fun CarAutomationPillsRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AutoPillChip("PROXIMITY", proximityOn, accent, Modifier.weight(1f), onToggleProximity)
-            AutoPillChip("ALARM REM", alarmRemOn, HazardAmber, Modifier.weight(1f), onToggleAlarmRem)
-            AutoPillChip("AMAN", modeAmanOn, AlertCrimson, Modifier.weight(1f), onToggleModeAman)
-            AutoPillChip("SENYAP", silentOn, accent, Modifier.weight(1f), onToggleSilent)
+            AutoPillChip("PROXIMITY", proximityOn, accent, darkSurface, Modifier.weight(1f), onToggleProximity)
+            AutoPillChip("ALARM REM", alarmRemOn, HazardAmber, darkSurface, Modifier.weight(1f), onToggleAlarmRem)
+            AutoPillChip("AMAN", modeAmanOn, AlertCrimson, darkSurface, Modifier.weight(1f), onToggleModeAman)
+            AutoPillChip("SENYAP", silentOn, accent, darkSurface, Modifier.weight(1f), onToggleSilent)
         }
     }
 }
@@ -1833,10 +1779,10 @@ private fun AutomationPillsRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AutoPillChip("PROXIMITY", proximityOn, accent, Modifier.weight(1f), onToggleProximity)
-            AutoPillChip("GETAR", vibrationOn, accent, Modifier.weight(1f), onToggleVibration)
-            AutoPillChip(warmUpLabel, warmUpRunning, MotorEmerald, Modifier.weight(1f), onClickWarmUp)
-            AutoPillChip("SENYAP", silentOn, HazardAmber, Modifier.weight(1f), onToggleSilent)
+            AutoPillChip("PROXIMITY", proximityOn, accent, darkSurface, Modifier.weight(1f), onToggleProximity)
+            AutoPillChip("GETAR", vibrationOn, accent, darkSurface, Modifier.weight(1f), onToggleVibration)
+            AutoPillChip(warmUpLabel, warmUpRunning, MotorEmerald, darkSurface, Modifier.weight(1f), onClickWarmUp)
+            AutoPillChip("SENYAP", silentOn, HazardAmber, darkSurface, Modifier.weight(1f), onToggleSilent)
         }
     }
 }
@@ -1846,14 +1792,34 @@ private fun AutoPillChip(
     label: String,
     active: Boolean,
     accent: Color,
+    darkSurface: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val bg = when {
+        active && darkSurface -> accent.copy(alpha = 0.18f)
+        active -> accent.copy(alpha = 0.12f)
+        darkSurface -> Color(0xFF151A26)
+        else -> PearlCard
+    }
+    val border = when {
+        active -> accent
+        darkSurface -> Color(0x22FFFFFF)
+        else -> PearlBorder
+    }
+    val dotColor = if (active) accent else if (darkSurface) Color(0xFF475569) else Color(0xFFCBD5E1)
+    val labelColor = when {
+        active && darkSurface -> Color.White
+        active -> PearlInk
+        darkSurface -> Color(0xFF94A3B8)
+        else -> PearlMuted
+    }
+
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (active) accent.copy(alpha = 0.18f) else Color(0xFF151A26))
-            .border(1.dp, if (active) accent else Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 7.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1863,11 +1829,11 @@ private fun AutoPillChip(
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(if (active) accent else Color(0xFF475569))
+                .background(dotColor)
         )
         Text(
             text = label,
-            color = if (active) Color.White else Color(0xFF94A3B8),
+            color = labelColor,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
