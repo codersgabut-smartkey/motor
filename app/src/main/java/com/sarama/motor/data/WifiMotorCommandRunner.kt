@@ -76,7 +76,35 @@ enum class MotorAction(
     CAR_MODE_AMAN("Mode Aman Mobil", "mode/aman"),
     CAR_MODE_NORMAL("Mode Normal Mobil", "mode/normal"),
     CAR_SIRINE_ON("Sirine ON", "sirine/on"),
-    CAR_SIRINE_OFF("Sirine OFF", "sirine/off")
+    CAR_SIRINE_OFF("Sirine OFF", "sirine/off"),
+    CAR_AUTOLOCK_ON("Auto-Lock Rem ON", "fitur/autolock/on"),
+    CAR_AUTOLOCK_OFF("Auto-Lock Rem OFF", "fitur/autolock/off"),
+    CAR_ALARM_REM_ON("Alarm Rem ON", "alarm/rem/on"),
+    CAR_ALARM_REM_OFF("Alarm Rem OFF", "alarm/rem/off"),
+    CAR_PROXIMITY_ON("Proximity Mobil ON", "fitur/proximity/on"),
+    CAR_PROXIMITY_OFF("Proximity Mobil OFF", "fitur/proximity/off"),
+    CAR_SILENT_ON("Senyap Mobil ON", "fitur/silent/on"),
+    CAR_SILENT_OFF("Senyap Mobil OFF", "fitur/silent/off");
+
+    val isCarOnlyAction: Boolean
+        get() = name.startsWith("CAR_")
+
+    val isMotorOnlyAction: Boolean
+        get() = this == SEAT ||
+            this == FIND_MOTOR ||
+            this == SLEEP ||
+            this == STARTER_PRESS ||
+            this == STARTER_RELEASE ||
+            this == DIRECT_START ||
+            this == ENGINE_START ||
+            this == IGNITION_ON ||
+            this == IGNITION_OFF ||
+            this == MODE_AMAN ||
+            this == MODE_NORMAL ||
+            this == VIBRATION_SENSOR_ON ||
+            this == VIBRATION_SENSOR_OFF ||
+            this == JARAK_PLUS ||
+            this == JARAK_MIN
 }
 
 internal data class ResolvedModuleTarget(

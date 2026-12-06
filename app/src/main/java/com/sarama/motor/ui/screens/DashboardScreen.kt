@@ -386,370 +386,167 @@ fun DashboardScreen(
                 }
             }
 
-            // ZONE 2: Permanent 4x2 Module Icon Grid + App Utilities + Offline Voice
-            item(key = "zone_2_unified_dock") {
+            // ZONE 2: Utilitas Tambahan & Perintah Suara (100% Tanpa Duplikat Fungsi Kokpit)
+            item(key = "zone_2_clean_utilities") {
                 val isDark = isCockpitDarkTheme()
                 val primaryAccent = MaterialTheme.colorScheme.primary
-                val secondaryAccent = MaterialTheme.colorScheme.secondary
                 val emeraldAccent = if (isDark) StatusOnline else StatusOnlineLight
                 val skyAccent = if (isDark) StatusInfo else StatusInfoLight
+                val hasSavedParking = uiState.settings.lastParkingSpot != null
+                val floatingRunning = uiState.settings.floatingServiceRunning
 
-                val atMaxRange = uiState.rssiThresholdDbm <= com.sarama.motor.viewmodel.WifiMotorViewModel.MIN_RSSI_THRESHOLD_DBM
-                val atMinRange = uiState.rssiThresholdDbm >= com.sarama.motor.viewmodel.WifiMotorViewModel.MAX_RSSI_THRESHOLD_DBM
-                val hardwareReady = uiState.isModuleConnected
-                val seatPulseNonce = if (uiState.lastTriggeredActionId == "seat") uiState.lastTriggeredActionNonce else 0L
-                val jarakPlusPulseNonce = if (uiState.lastTriggeredActionId == "jarak_plus") uiState.lastTriggeredActionNonce else 0L
-                val jarakMinPulseNonce = if (uiState.lastTriggeredActionId == "jarak_min") uiState.lastTriggeredActionNonce else 0L
-                val findMotorPulseNonce = if (uiState.lastTriggeredActionId == "find_motor") uiState.lastTriggeredActionNonce else 0L
-                val wemosPermanentIcons = remember(
-                    showSeat,
-                    atMaxRange,
-                    atMinRange,
-                    hardwareReady,
-                    uiState.settings.autoStartEnabled,
-                    uiState.settings.silenceMode,
-                    uiState.settings.vibrationSensorEnabled,
-                    uiState.remoteFisikOn,
-                    seatPulseNonce,
-                    jarakPlusPulseNonce,
-                    jarakMinPulseNonce,
-                    findMotorPulseNonce,
-                    primaryAccent,
-                    secondaryAccent,
-                    skyAccent,
-                    onExecuteAction,
-                    onToggleAutoStart,
-                    onToggleSilence,
-                    onToggleRemoteFisik,
-                    onToggleVibrationSensor,
-                    onPromptOffline
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = DashboardDockCardShape,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
                 ) {
-                    buildList {
-                        if (showSeat) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "seat",
-                                    label = "Buka Jok",
-                                    contentDescription = "Buka Jok",
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CleanUtilityChip(
+                                label = "Remote RF",
+                                icon = Icons.Filled.SettingsRemote,
+                                active = uiState.remoteFisikOn,
+                                accent = primaryAccent,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    if (!acceptDockUiTap()) return@CleanUtilityChip
+                                    onToggleRemoteFisik()
+                                }
+                            )
+                            CleanUtilityChip(
+                                label = if (hasSavedParking) "Parkir ✓" else "Parkir",
+                                icon = Icons.Filled.LocationOn,
+                                active = hasSavedParking,
+                                accent = skyAccent,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    if (!acceptDockUiTap()) return@CleanUtilityChip
+                                    showParkingSheet = true
+                                }
+                            )
+                            if (uiState.isCarMode) {
+                                CleanUtilityChip(
+                                    label = if (uiState.ignitionOn) "Kontak ON" else "Kontak",
                                     icon = Icons.Filled.Key,
-                                    iconRes = R.drawable.ic_motor_seat,
-                                    isActive = false,
-                                    isToggle = false,
-                                    requireHold = false,
-                                    isHardwareReady = hardwareReady,
-                                    pulseNonce = if (uiState.lastTriggeredActionId == "seat") uiState.lastTriggeredActionNonce else 0L,
-                                    accentColor = secondaryAccent,
-                                    testTag = "btn_seat",
-                                    onClick = { onExecuteAction(MotorAction.SEAT) }
-                                )
-                            )
-                        }
-                        if (showAutoStart) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "auto_start",
-                                    label = "Auto Start",
-                                    contentDescription = if (uiState.settings.autoStartEnabled) "Auto Start Aktif" else "Auto Start Mati",
-                                    icon = Icons.Filled.AutoMode,
-                                    isActive = uiState.settings.autoStartEnabled,
-                                    isHardwareReady = hardwareReady,
-                                    accentColor = primaryAccent,
-                                    testTag = "btn_autostart",
-                                    onClick = onToggleAutoStart
-                                )
-                            )
-                        }
-                        if (showSilence) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "silence",
-                                    label = if (uiState.settings.silenceMode) "Senyap" else "Bunyi",
-                                    contentDescription = if (uiState.settings.silenceMode) "Mode Senyap Aktif" else "Mode Bunyi Aktif",
-                                    icon = if (uiState.settings.silenceMode) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                                    isActive = uiState.settings.silenceMode,
-                                    isHardwareReady = hardwareReady,
-                                    accentColor = secondaryAccent,
-                                    testTag = "btn_silence",
-                                    onClick = onToggleSilence
-                                )
-                            )
-                        }
-                        if (showRemoteFisik) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "remote_fisik",
-                                    label = "Remote",
-                                    contentDescription = if (uiState.remoteFisikOn) "Remote Fisik Aktif" else "Remote Fisik Mati",
-                                    icon = Icons.Filled.SettingsRemote,
-                                    isActive = uiState.remoteFisikOn,
-                                    isHardwareReady = hardwareReady,
-                                    accentColor = secondaryAccent,
-                                    testTag = "btn_remote_fisik",
-                                    onClick = onToggleRemoteFisik
-                                )
-                            )
-                        }
-                        add(
-                            CompactDockIconItem(
-                                id = "vibration_sensor",
-                                label = "Getar",
-                                contentDescription = if (uiState.settings.vibrationSensorEnabled) "Sensor Getar Aktif" else "Sensor Getar Mati",
-                                icon = Icons.Filled.Vibration,
-                                isActive = uiState.settings.vibrationSensorEnabled,
-                                isHardwareReady = hardwareReady,
-                                accentColor = primaryAccent,
-                                testTag = "btn_vibration_sensor",
-                                onClick = onToggleVibrationSensor
-                            )
-                        )
-                        if (showJarakPlus) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "jarak_plus",
-                                    label = "Jarak +",
-                                    contentDescription = if (atMaxRange) "Jarak Deteksi Sudah Maksimal" else "Tambah Sensitivitas Jarak",
-                                    icon = Icons.Filled.Radar,
-                                    iconRes = R.drawable.ic_range_plus,
-                                    isActive = false,
-                                    isEnabled = true,
-                                    isToggle = false,
-                                    isHardwareReady = hardwareReady,
-                                    statusBadge = if (atMaxRange) "MAX" else null,
-                                    pulseNonce = if (uiState.lastTriggeredActionId == "jarak_plus") uiState.lastTriggeredActionNonce else 0L,
-                                    accentColor = skyAccent,
-                                    testTag = "btn_jarak_plus",
-                                    onClick = { onExecuteAction(MotorAction.JARAK_PLUS) }
-                                )
-                            )
-                        }
-                        if (showJarakMin) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "jarak_min",
-                                    label = "Jarak −",
-                                    contentDescription = if (atMinRange) "Jarak Deteksi Sudah Minimal" else "Kurangi Sensitivitas Jarak",
-                                    icon = Icons.Filled.Radar,
-                                    iconRes = R.drawable.ic_range_minus,
-                                    isActive = false,
-                                    isEnabled = true,
-                                    isToggle = false,
-                                    isHardwareReady = hardwareReady,
-                                    statusBadge = if (atMinRange) "MIN" else null,
-                                    pulseNonce = if (uiState.lastTriggeredActionId == "jarak_min") uiState.lastTriggeredActionNonce else 0L,
-                                    accentColor = skyAccent,
-                                    testTag = "btn_jarak_min",
-                                    onClick = { onExecuteAction(MotorAction.JARAK_MIN) }
-                                )
-                            )
-                        }
-                        if (showSleep) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "sleep",
-                                    label = "Hemat",
-                                    contentDescription = "Mode Hemat Daya Aki",
-                                    icon = Icons.Filled.BatterySaver,
-                                    isActive = false,
-                                    isToggle = false,
-                                    isHardwareReady = hardwareReady,
-                                    accentColor = primaryAccent,
-                                    testTag = "btn_sleep_mode",
+                                    active = uiState.ignitionOn,
+                                    accent = emeraldAccent,
+                                    modifier = Modifier.weight(1f),
                                     onClick = {
-                                        if (!hardwareReady) {
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
+                                        onToggleIgnition()
+                                    }
+                                )
+                            } else {
+                                CleanUtilityChip(
+                                    label = "Hemat Aki",
+                                    icon = Icons.Filled.BatterySaver,
+                                    active = false,
+                                    accent = emeraldAccent,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        if (!uiState.isModuleConnected) {
                                             onPromptOffline()
-                                            return@CompactDockIconItem
+                                            return@CleanUtilityChip
                                         }
-                                        if (!acceptDockUiTap()) return@CompactDockIconItem
+                                        if (!acceptDockUiTap()) return@CleanUtilityChip
                                         showSleepDialog = true
                                     }
                                 )
-                            )
-                        }
-                        if (showFindMotor) {
-                            add(
-                                CompactDockIconItem(
-                                    id = "find_motor",
-                                    label = "Cari Motor",
-                                    contentDescription = "Bunyikan Penanda Cari Motor",
-                                    icon = Icons.Filled.NotificationsActive,
-                                    iconRes = R.drawable.ic_find_motor,
-                                    isActive = false,
-                                    isToggle = false,
-                                    isHardwareReady = hardwareReady,
-                                    pulseNonce = if (uiState.lastTriggeredActionId == "find_motor") uiState.lastTriggeredActionNonce else 0L,
-                                    accentColor = skyAccent,
-                                    testTag = "btn_find_motor",
-                                    onClick = { onExecuteAction(MotorAction.FIND_MOTOR) }
-                                )
-                            )
-                        }
-                    }
-                }
-                val warmUpIsRunning = uiState.warmUpTimer.isRunning
-                val warmUpLabel = if (warmUpIsRunning) uiState.warmUpTimer.formattedRemaining else "Pemanas"
-                val floatingRunning = uiState.settings.floatingServiceRunning
-                val hasSavedParking = uiState.settings.lastParkingSpot != null
-                val appUtilityIcons = remember(
-                    hardwareReady,
-                    warmUpIsRunning,
-                    warmUpLabel,
-                    floatingRunning,
-                    hasSavedParking,
-                    uiState.settings.fingerprintMotorControlEnabled,
-                    primaryAccent,
-                    skyAccent,
-                    emeraldAccent,
-                    onToggleFloating,
-                    onPromptOffline
-                ) {
-                    (if (!uiState.settings.fingerprintMotorControlEnabled || warmUpIsRunning) {
-                        listOf(
-                            CompactDockIconItem(
-                                id = "warmup",
-                                label = warmUpLabel,
-                                contentDescription = "Timer Pemanas Mesin",
-                                icon = if (warmUpIsRunning) Icons.Filled.Timer else Icons.Filled.LocalFireDepartment,
-                                isActive = warmUpIsRunning,
-                                isHardwareReady = hardwareReady || warmUpIsRunning,
-                                accentColor = primaryAccent,
-                                testTag = "btn_open_warmup_sheet",
+                            }
+                            CleanUtilityChip(
+                                label = "Floating",
+                                icon = Icons.Filled.PictureInPictureAlt,
+                                active = floatingRunning,
+                                accent = emeraldAccent,
+                                modifier = Modifier.weight(1f),
                                 onClick = {
-                                    if (!hardwareReady && !warmUpIsRunning) {
-                                        onPromptOffline()
-                                        return@CompactDockIconItem
-                                    }
-                                    if (!acceptDockUiTap()) return@CompactDockIconItem
-                                    showWarmUpSheet = true
+                                    if (!acceptDockUiTap()) return@CleanUtilityChip
+                                    onToggleFloating()
                                 }
                             )
-                        )
-                    } else {
-                        emptyList()
-                    }) + listOf(
-                        CompactDockIconItem(
-                            id = "quick_parking",
-                            label = if (hasSavedParking) "Parkir ✓" else "Parkir GPS",
-                            contentDescription = "Simpan atau Cari Lokasi Parkir GPS",
-                            icon = Icons.Filled.LocationOn,
-                            isActive = hasSavedParking,
-                            accentColor = skyAccent,
-                            testTag = "btn_quick_parking_sheet",
-                            onClick = {
-                                if (!acceptDockUiTap()) return@CompactDockIconItem
-                                showParkingSheet = true
-                            }
-                        ),
-                        CompactDockIconItem(
-                            id = "floating",
-                            label = "Melayang",
-                            contentDescription = "Tombol Melayang",
-                            icon = Icons.Filled.PictureInPictureAlt,
-                            isActive = floatingRunning,
-                            accentColor = emeraldAccent,
-                            testTag = "btn_floating_toggle",
-                            onClick = {
-                                if (!acceptDockUiTap()) return@CompactDockIconItem
-                                onToggleFloating()
-                            }
-                        )
-                    )
-                }
+                        }
 
-                when (uiState.settings.menuLayoutStyle) {
-                    com.sarama.motor.data.MenuLayoutStyle.CLASSIC -> {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = DashboardDockCardShape,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                        ) {
-                            Column(
+                        if (!uiState.isCarMode && uiState.settings.autoStartEnabled) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                DynamicEspSection(
-                                    config = uiState.espHandshakeConfig,
-                                    wemosSecondaryIcons = wemosPermanentIcons,
-                                    appUtilityIcons = appUtilityIcons,
-                                    rssiThresholdDbm = uiState.rssiThresholdDbm,
-                                    liveRssiDbm = uiState.moduleRssi,
-                                    autoStartEnabled = uiState.settings.autoStartEnabled,
-                                    isModuleConnected = uiState.isModuleConnected,
-                                    onToggleSwitch = onToggleDynamicSwitch,
-                                    onPreviewSlider = onPreviewDynamicSlider,
-                                    onCommitSlider = onCommitDynamicSlider
-                                )
-
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
-                                )
-
-                                SmartVoiceAssistantBanner(
-                                    smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
-                                    volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
-                                    onLaunchMic = onLaunchVoiceCommand
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Radar,
+                                        contentDescription = null,
+                                        tint = skyAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Jarak Proximity (${uiState.rssiThresholdDbm} dBm)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onExecuteAction(MotorAction.JARAK_MIN) }
+                                    ) {
+                                        Text(
+                                            text = " − ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Black,
+                                            color = skyAccent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onExecuteAction(MotorAction.JARAK_PLUS) }
+                                    ) {
+                                        Text(
+                                            text = " + ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Black,
+                                            color = skyAccent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT -> {
-                        com.sarama.motor.ui.components.ModernCompactCockpitDock(
-                            wemosIcons = wemosPermanentIcons,
-                            utilityIcons = appUtilityIcons,
-                            espConfig = uiState.espHandshakeConfig,
-                            rssiThresholdDbm = uiState.rssiThresholdDbm,
-                            liveRssiDbm = uiState.moduleRssi,
-                            autoStartEnabled = uiState.settings.autoStartEnabled,
-                            isModuleConnected = uiState.isModuleConnected,
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        )
+
+                        SmartVoiceAssistantBanner(
                             smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
                             volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
-                            onLaunchVoiceCommand = onLaunchVoiceCommand,
-                            onToggleDynamicSwitch = onToggleDynamicSwitch,
-                            onPreviewDynamicSlider = onPreviewDynamicSlider,
-                            onCommitDynamicSlider = onCommitDynamicSlider
-                        )
-                    }
-
-                    com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD -> {
-                        com.sarama.motor.ui.components.SportHudCockpitDock(
-                            wemosIcons = wemosPermanentIcons,
-                            utilityIcons = appUtilityIcons,
-                            espConfig = uiState.espHandshakeConfig,
-                            rssiThresholdDbm = uiState.rssiThresholdDbm,
-                            liveRssiDbm = uiState.moduleRssi,
-                            latencyMs = latestLatencyMs,
-                            ignitionOn = uiState.ignitionOn,
-                            lockModeAman = uiState.lockModeAman,
-                            remoteFisikOn = uiState.remoteFisikOn,
-                            autoStartEnabled = uiState.settings.autoStartEnabled,
-                            isModuleConnected = uiState.isModuleConnected,
-                            smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
-                            volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
-                            onLaunchVoiceCommand = onLaunchVoiceCommand,
-                            onToggleDynamicSwitch = onToggleDynamicSwitch,
-                            onPreviewDynamicSlider = onPreviewDynamicSlider,
-                            onCommitDynamicSlider = onCommitDynamicSlider
-                        )
-                    }
-
-                    com.sarama.motor.data.MenuLayoutStyle.MINIMAL_ZEN -> {
-                        com.sarama.motor.ui.components.MinimalZenCockpitDock(
-                            wemosIcons = wemosPermanentIcons,
-                            utilityIcons = appUtilityIcons,
-                            espConfig = uiState.espHandshakeConfig,
-                            rssiThresholdDbm = uiState.rssiThresholdDbm,
-                            liveRssiDbm = uiState.moduleRssi,
-                            autoStartEnabled = uiState.settings.autoStartEnabled,
-                            isModuleConnected = uiState.isModuleConnected,
-                            onLaunchVoiceCommand = onLaunchVoiceCommand,
-                            onToggleDynamicSwitch = onToggleDynamicSwitch,
-                            onPreviewDynamicSlider = onPreviewDynamicSlider,
-                            onCommitDynamicSlider = onCommitDynamicSlider
+                            onLaunchMic = onLaunchVoiceCommand
                         )
                     }
                 }
@@ -910,3 +707,46 @@ fun DashboardScreen(
 }
 
 
+
+@Composable
+private fun CleanUtilityChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    active: Boolean,
+    accent: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (active) accent.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .border(
+                1.dp,
+                if (active) accent.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}

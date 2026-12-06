@@ -137,6 +137,20 @@ internal fun WifiMotorViewModel.performExecuteAction(
     action: MotorAction,
     onFinished: ((Boolean) -> Unit)? = null
 ) {
+    // Hard Guardrail Isolasi Mode Motor vs Mobil:
+    // Saat Mode Motor, fungsi khusus Mobil (CAR_*) tidak boleh bisa dieksekusi, dan sebaliknya.
+    val isCarModeActive = uiState.value.isCarMode
+    if (!isCarModeActive && action.isCarOnlyAction) {
+        emitCommandFeedback("Fungsi khusus Mobil tidak tersedia saat Mode Motor.", isError = true)
+        onFinished?.invoke(false)
+        return
+    }
+    if (isCarModeActive && action.isMotorOnlyAction) {
+        emitCommandFeedback("Fungsi khusus Motor tidak tersedia saat Mode Mobil.", isError = true)
+        onFinished?.invoke(false)
+        return
+    }
+
     val prevSnapshot = transientState.value
     val isConnectedLive = prevSnapshot.isModuleConnected || prevSnapshot.isWebSocketConnected
     if (action != MotorAction.STATUS && action != MotorAction.STARTER_RELEASE && !isConnectedLive) {

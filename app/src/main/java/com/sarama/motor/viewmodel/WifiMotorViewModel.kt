@@ -529,7 +529,11 @@ class WifiMotorViewModel(
 
     fun toggleIgnition() {
         val current = transientState.value
-        executeAction(if (current.ignitionOn) MotorAction.IGNITION_OFF else MotorAction.IGNITION_ON)
+        if (uiState.value.isCarMode) {
+            executeAction(if (current.ignitionOn) MotorAction.CAR_KONTAK_OFF else MotorAction.CAR_KONTAK_ON)
+        } else {
+            executeAction(if (current.ignitionOn) MotorAction.IGNITION_OFF else MotorAction.IGNITION_ON)
+        }
     }
 
     private var smartClickTimeoutJob: Job? = null

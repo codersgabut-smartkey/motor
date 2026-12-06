@@ -15,9 +15,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import com.sarama.motor.R
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -522,21 +526,36 @@ private fun ObsidianRadarCockpit(
                 }
             }
 
-            // Row Otomatisasi Aktif (Glowing Pills)
-            AutomationPillsRow(
-                title = if (isCar) "OTOMATISASI MOBIL" else "OTOMATISASI AKTIF",
-                proximityOn = uiState.settings.autoStartEnabled,
-                vibrationOn = uiState.settings.vibrationSensorEnabled,
-                warmUpRunning = uiState.warmUpTimer.isRunning,
-                warmUpLabel = if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "WARM-UP",
-                silentOn = uiState.settings.silenceMode,
-                accent = primaryAccent,
-                darkSurface = true,
-                onToggleProximity = onToggleAutoStart,
-                onToggleVibration = onToggleVibrationSensor,
-                onClickWarmUp = onOpenWarmUpSheet,
-                onToggleSilent = onToggleSilence
-            )
+            // Row Otomatisasi Aktif (Dibedakan sesuai fitur modul Motor vs Mobil)
+            if (isCar) {
+                CarAutomationPillsRow(
+                    title = "OTOMATISASI MOBIL",
+                    proximityOn = uiState.settings.autoStartEnabled,
+                    alarmRemOn = uiState.carAlarmBrake,
+                    modeAmanOn = uiState.lockModeAman,
+                    silentOn = uiState.settings.silenceMode,
+                    accent = primaryAccent,
+                    onToggleProximity = { onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON) },
+                    onToggleAlarmRem = { onExecuteAction(if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON) },
+                    onToggleModeAman = { onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN) },
+                    onToggleSilent = { onExecuteAction(if (uiState.settings.silenceMode) MotorAction.CAR_SILENT_OFF else MotorAction.CAR_SILENT_ON) }
+                )
+            } else {
+                AutomationPillsRow(
+                    title = "OTOMATISASI MOTOR",
+                    proximityOn = uiState.settings.autoStartEnabled,
+                    vibrationOn = uiState.settings.vibrationSensorEnabled,
+                    warmUpRunning = uiState.warmUpTimer.isRunning,
+                    warmUpLabel = if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "WARM-UP",
+                    silentOn = uiState.settings.silenceMode,
+                    accent = primaryAccent,
+                    darkSurface = true,
+                    onToggleProximity = onToggleAutoStart,
+                    onToggleVibration = onToggleVibrationSensor,
+                    onClickWarmUp = onOpenWarmUpSheet,
+                    onToggleSilent = onToggleSilence
+                )
+            }
         }
     }
 }
@@ -697,14 +716,14 @@ private fun SportRacingHudCockpit(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 RacingLedSwitchTile(
-                    title = if (isCar) "KUNCI" else "KUNCI",
-                    subtitle = if (uiState.lockModeAman) "AMAN AKTIF" else "MODE AMAN",
-                    ledActive = uiState.lockModeAman || uiState.carDoorsLocked,
+                    title = if (isCar) "KUNCI PINTU" else "MODE AMAN",
+                    subtitle = if (isCar) (if (uiState.carDoorsLocked) "TERKUNCI" else "LOCK") else (if (uiState.lockModeAman) "AMAN AKTIF" else "NORMAL"),
+                    ledActive = if (isCar) uiState.carDoorsLocked else uiState.lockModeAman,
                     ledColor = RacingRed,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         if (isCar) {
-                            onExecuteAction(if (uiState.carDoorsLocked) MotorAction.CAR_UNLOCK else MotorAction.CAR_LOCK)
+                            onExecuteAction(MotorAction.CAR_LOCK)
                         } else {
                             onExecuteAction(if (uiState.lockModeAman) MotorAction.MODE_NORMAL else MotorAction.MODE_AMAN)
                         }
@@ -744,21 +763,36 @@ private fun SportRacingHudCockpit(
                 )
             }
 
-            // Racing Automation Dock
-            AutomationPillsRow(
-                title = "AUTOMATION DOCK",
-                proximityOn = uiState.settings.autoStartEnabled,
-                vibrationOn = uiState.settings.vibrationSensorEnabled,
-                warmUpRunning = uiState.warmUpTimer.isRunning,
-                warmUpLabel = if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "WARM-UP",
-                silentOn = uiState.settings.silenceMode,
-                accent = RacingAmber,
-                darkSurface = true,
-                onToggleProximity = onToggleAutoStart,
-                onToggleVibration = onToggleVibrationSensor,
-                onClickWarmUp = onOpenWarmUpSheet,
-                onToggleSilent = onToggleSilence
-            )
+            // Racing Automation Dock (Dibedakan sesuai fitur modul Motor vs Mobil)
+            if (isCar) {
+                CarAutomationPillsRow(
+                    title = "AUTOMATION DOCK · MOBIL",
+                    proximityOn = uiState.settings.autoStartEnabled,
+                    alarmRemOn = uiState.carAlarmBrake,
+                    modeAmanOn = uiState.lockModeAman,
+                    silentOn = uiState.settings.silenceMode,
+                    accent = RacingAmber,
+                    onToggleProximity = { onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON) },
+                    onToggleAlarmRem = { onExecuteAction(if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON) },
+                    onToggleModeAman = { onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN) },
+                    onToggleSilent = { onExecuteAction(if (uiState.settings.silenceMode) MotorAction.CAR_SILENT_OFF else MotorAction.CAR_SILENT_ON) }
+                )
+            } else {
+                AutomationPillsRow(
+                    title = "AUTOMATION DOCK · MOTOR",
+                    proximityOn = uiState.settings.autoStartEnabled,
+                    vibrationOn = uiState.settings.vibrationSensorEnabled,
+                    warmUpRunning = uiState.warmUpTimer.isRunning,
+                    warmUpLabel = if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "WARM-UP",
+                    silentOn = uiState.settings.silenceMode,
+                    accent = RacingAmber,
+                    darkSurface = true,
+                    onToggleProximity = onToggleAutoStart,
+                    onToggleVibration = onToggleVibrationSensor,
+                    onClickWarmUp = onOpenWarmUpSheet,
+                    onToggleSilent = onToggleSilence
+                )
+            }
         }
     }
 }
@@ -992,21 +1026,23 @@ private fun DaylightPearlCockpit(
                     onClick = { onExecuteAction(if (isCar) MotorAction.CAR_SIRINE_ON else MotorAction.FIND_MOTOR) }
                 )
                 GlassActionTile(
-                    title = "Mode Aman",
-                    subtitle = if (uiState.lockModeAman) "Immobilizer ON" else "Normal",
-                    icon = Icons.Default.Shield,
-                    active = uiState.lockModeAman,
+                    title = if (isCar) "Mode Aman" else "Pemanas Mesin",
+                    subtitle = if (isCar) {
+                        if (uiState.lockModeAman) "Immobilizer ON" else "Normal"
+                    } else {
+                        if (uiState.warmUpTimer.isRunning) uiState.warmUpTimer.formattedRemaining else "Warm-Up Timer"
+                    },
+                    icon = if (isCar) Icons.Default.Shield else Icons.Default.Timer,
+                    active = if (isCar) uiState.lockModeAman else uiState.warmUpTimer.isRunning,
                     accent = MotorEmerald,
                     darkSurface = false,
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        onExecuteAction(
-                            if (isCar) {
-                                if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN
-                            } else {
-                                if (uiState.lockModeAman) MotorAction.MODE_NORMAL else MotorAction.MODE_AMAN
-                            }
-                        )
+                        if (isCar) {
+                            onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN)
+                        } else {
+                            onOpenWarmUpSheet()
+                        }
                     }
                 )
             }
@@ -1027,19 +1063,37 @@ private fun DaylightPearlCockpit(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Otomatisasi",
+                        text = if (isCar) "Otomatisasi Mobil" else "Otomatisasi Motor",
                         color = PearlInk,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PearlSwitchItem("Proximity", uiState.settings.autoStartEnabled, onToggleAutoStart)
-                        PearlSwitchItem("Getar", uiState.settings.vibrationSensorEnabled, onToggleVibrationSensor)
-                        PearlSwitchItem("Senyap", uiState.settings.silenceMode, onToggleSilence)
+                    if (isCar) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PearlSwitchItem("Proximity", uiState.settings.autoStartEnabled) {
+                                onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON)
+                            }
+                            PearlSwitchItem("Alarm Rem", uiState.carAlarmBrake) {
+                                onExecuteAction(if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON)
+                            }
+                            PearlSwitchItem("Senyap", uiState.settings.silenceMode) {
+                                onExecuteAction(if (uiState.settings.silenceMode) MotorAction.CAR_SILENT_OFF else MotorAction.CAR_SILENT_ON)
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PearlSwitchItem("Proximity", uiState.settings.autoStartEnabled, onToggleAutoStart)
+                            PearlSwitchItem("Getar", uiState.settings.vibrationSensorEnabled, onToggleVibrationSensor)
+                            PearlSwitchItem("Senyap", uiState.settings.silenceMode, onToggleSilence)
+                        }
                     }
                 }
             }
@@ -1284,45 +1338,57 @@ private fun VehicleRadarCanvas(
         label = "hazard_blink"
     )
 
-    Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
 
-        // Proximity radar rings
-        if (radarActive) {
-            for (i in 0..2) {
-                val frac = (pulse + i / 3f) % 1f
-                val r = (size.minDimension * 0.22f) + frac * (size.minDimension * 0.48f)
+            // Proximity radar rings
+            if (radarActive) {
+                for (i in 0..2) {
+                    val frac = (pulse + i / 3f) % 1f
+                    val r = (size.minDimension * 0.22f) + frac * (size.minDimension * 0.48f)
+                    drawCircle(
+                        color = accent.copy(alpha = (1f - frac) * (if (isLightMode) 0.22f else 0.38f)),
+                        radius = r,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                }
+            }
+
+            // Ambient underglow when engine ON
+            if (engineGlow) {
                 drawCircle(
-                    color = accent.copy(alpha = (1f - frac) * (if (isLightMode) 0.22f else 0.35f)),
-                    radius = r,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.6.dp.toPx())
+                    brush = Brush.radialGradient(
+                        colors = listOf(MotorEmerald.copy(alpha = 0.34f), Color.Transparent),
+                        center = Offset(cx, cy),
+                        radius = size.minDimension * 0.44f
+                    ),
+                    radius = size.minDimension * 0.44f,
+                    center = Offset(cx, cy)
                 )
+            }
+
+            // Hazard amber glow points for Car mode
+            if (isCar && hazardBlink) {
+                val glowR = 12.dp.toPx()
+                drawCircle(color = HazardAmber.copy(alpha = blink * 0.65f), radius = glowR, center = Offset(cx - 52.dp.toPx(), cy + 6.dp.toPx()))
+                drawCircle(color = HazardAmber.copy(alpha = blink * 0.65f), radius = glowR, center = Offset(cx + 52.dp.toPx(), cy + 6.dp.toPx()))
             }
         }
 
-        // Ambient underglow when engine ON
-        if (engineGlow) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(MotorEmerald.copy(alpha = 0.30f), Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = size.minDimension * 0.42f
-                ),
-                radius = size.minDimension * 0.42f,
-                center = Offset(cx, cy)
-            )
-        }
-
-        val strokeCol = if (isLightMode) PearlInk.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.86f)
-        val fillCol = if (isLightMode) Color(0xFFE2E8F0) else Color(0xFF101726)
-
-        if (isCar) {
-            drawTopDownCar(cx, cy, size.minDimension * 0.80f, fillCol, strokeCol, accent, if (hazardBlink) blink else 0.35f)
-        } else {
-            drawTopDownMoto(cx, cy, size.minDimension * 0.76f, fillCol, strokeCol, accent)
-        }
+        // Crisp local SVG Vector Drawable (from app/src/main/assets/svg/)
+        Image(
+            painter = painterResource(id = if (isCar) R.drawable.ic_vehicle_car_svg else R.drawable.ic_vehicle_motor_svg),
+            contentDescription = if (isCar) "Mobil AUTORA PRO" else "Motor BIKORA PRO",
+            colorFilter = ColorFilter.tint(
+                if (isLightMode) PearlInk.copy(alpha = 0.88f)
+                else if (engineGlow) MotorEmerald
+                else Color.White.copy(alpha = 0.94f)
+            ),
+            modifier = Modifier.size(width = if (isCar) 142.dp else 108.dp, height = 98.dp)
+        )
     }
 }
 
@@ -1335,51 +1401,51 @@ private fun RacingHudArcCanvas(
     modifier: Modifier = Modifier
 ) {
     val accent = if (isLocked) RacingRed else RacingAmber
-    Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val r = size.minDimension * 0.43f
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = size.minDimension * 0.43f
 
-        // Left & right HUD gauge arcs
-        drawArc(
-            color = accent.copy(alpha = 0.28f),
-            startAngle = 140f,
-            sweepAngle = 80f,
-            useCenter = false,
-            topLeft = Offset(cx - r * 1.45f, cy - r),
-            size = Size(r * 2.9f, r * 2f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = accent.copy(alpha = 0.28f),
-            startAngle = -40f,
-            sweepAngle = 80f,
-            useCenter = false,
-            topLeft = Offset(cx - r * 1.45f, cy - r),
-            size = Size(r * 2.9f, r * 2f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-        )
+            // Left & right HUD gauge arcs
+            drawArc(
+                color = accent.copy(alpha = 0.30f),
+                startAngle = 140f,
+                sweepAngle = 80f,
+                useCenter = false,
+                topLeft = Offset(cx - r * 1.55f, cy - r),
+                size = Size(r * 3.1f, r * 2f),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = accent.copy(alpha = 0.30f),
+                startAngle = -40f,
+                sweepAngle = 80f,
+                useCenter = false,
+                topLeft = Offset(cx - r * 1.55f, cy - r),
+                size = Size(r * 3.1f, r * 2f),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
 
-        // Voltage active arc segment
-        val voltFrac = ((batteryVolts - 10.5f) / 4.5f).coerceIn(0.1f, 1f)
-        drawArc(
-            color = if (isRunning) MotorEmerald else accent,
-            startAngle = 220f - (80f * voltFrac),
-            sweepAngle = 80f * voltFrac,
-            useCenter = false,
-            topLeft = Offset(cx - r * 1.45f, cy - r),
-            size = Size(r * 2.9f, r * 2f),
-            style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Vehicle center silhouette
-        val fillCol = Color(0xFF141820)
-        val strokeCol = Color.White.copy(alpha = 0.85f)
-        if (isCar) {
-            drawTopDownCar(cx, cy, size.minDimension * 0.78f, fillCol, strokeCol, accent, 0.75f)
-        } else {
-            drawTopDownMoto(cx, cy, size.minDimension * 0.72f, fillCol, strokeCol, accent)
+            // Voltage active arc segment
+            val voltFrac = ((batteryVolts - 10.5f) / 4.5f).coerceIn(0.1f, 1f)
+            drawArc(
+                color = if (isRunning) MotorEmerald else accent,
+                startAngle = 220f - (80f * voltFrac),
+                sweepAngle = 80f * voltFrac,
+                useCenter = false,
+                topLeft = Offset(cx - r * 1.55f, cy - r),
+                size = Size(r * 3.1f, r * 2f),
+                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+            )
         }
+
+        Image(
+            painter = painterResource(id = if (isCar) R.drawable.ic_vehicle_car_svg else R.drawable.ic_vehicle_motor_svg),
+            contentDescription = if (isCar) "Mobil AUTORA PRO HUD" else "Motor BIKORA PRO HUD",
+            colorFilter = ColorFilter.tint(if (isRunning) RacingAmber else Color.White.copy(alpha = 0.92f)),
+            modifier = Modifier.size(width = if (isCar) 136.dp else 104.dp, height = 94.dp)
+        )
     }
 }
 
@@ -1694,6 +1760,44 @@ private fun RacingLedSwitchTile(
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun CarAutomationPillsRow(
+    title: String,
+    proximityOn: Boolean,
+    alarmRemOn: Boolean,
+    modeAmanOn: Boolean,
+    silentOn: Boolean,
+    accent: Color,
+    onToggleProximity: () -> Unit,
+    onToggleAlarmRem: () -> Unit,
+    onToggleModeAman: () -> Unit,
+    onToggleSilent: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = title,
+            color = Color(0xFF94A3B8),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AutoPillChip("PROXIMITY", proximityOn, accent, Modifier.weight(1f), onToggleProximity)
+            AutoPillChip("ALARM REM", alarmRemOn, HazardAmber, Modifier.weight(1f), onToggleAlarmRem)
+            AutoPillChip("AMAN", modeAmanOn, AlertCrimson, Modifier.weight(1f), onToggleModeAman)
+            AutoPillChip("SENYAP", silentOn, accent, Modifier.weight(1f), onToggleSilent)
+        }
     }
 }
 
