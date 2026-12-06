@@ -323,11 +323,11 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
   }
   lastConnectedActivityMs = now;
 
-  if (cmd.length() == 0 || cmd.equalsIgnoreCase("status") || cmd.equalsIgnoreCase("ping")) {
+  if (cmd.length() == 0 || cmd.equalsIgnoreCase("sistem/status")) {
     if (fromWebSocket) sendWsStatusTo(wsClientNum, ackId);
     return true;
   }
-  if (cmd.equalsIgnoreCase("handshake") || cmd.equalsIgnoreCase("capabilities")) {
+  if (cmd.equalsIgnoreCase("sistem/info")) {
     if (fromWebSocket) {
       String hs = buildHandshakeJson();
       webSocket.sendTXT(wsClientNum, hs);
@@ -335,26 +335,44 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
     return true;
   }
 
+  static unsigned long lastMotorWsCmdMs = 0UL;
+  bool isSafetyCmd = cmd.equalsIgnoreCase("kontak/off") ||
+                     cmd.equalsIgnoreCase("mesin/stop") ||
+                     cmd.equalsIgnoreCase("starter/lepas") ||
+                     cmd.equalsIgnoreCase("keamanan/aman");
+  if (!isSafetyCmd) {
+    if (lastMotorWsCmdMs != 0UL && (unsigned long)(now - lastMotorWsCmdMs) < 350UL) {
+      if (fromWebSocket) sendWsStatusTo(wsClientNum, ackId);
+      return true; // Cooldown senyap (tanpa beep error)
+    }
+    if ((dsPhase != DS_IDLE || starterPreDelayActive) && !cmd.equalsIgnoreCase("pencarian/bunyi")) {
+      if (fromWebSocket) sendWsStatusTo(wsClientNum, ackId);
+      return true; // Transisi starter sedang berjalan (senyap)
+    }
+  }
+  lastMotorWsCmdMs = now;
+
   bool handled = true;
-  if      (cmd.equalsIgnoreCase("s1on") || cmd.equalsIgnoreCase("kontak hidup"))                              { actionKontakOn(); }
-  else if (cmd.equalsIgnoreCase("s1off") || cmd.equalsIgnoreCase("kontak mati") || cmd.equalsIgnoreCase("motor mati")) { actionKontakOff(); }
-  else if (cmd.equalsIgnoreCase("s3on"))                                                                     { actionStarterPress(fromWebSocket ? (int8_t)wsClientNum : (int8_t)-1); }
-  else if (cmd.equalsIgnoreCase("s3off"))                                                                    { actionStarterRelease(); }
-  else if (cmd.equalsIgnoreCase("langsung hidup") || cmd.equalsIgnoreCase("mesin hidup"))                    { actionLangsungHidup(); }
-  else if (cmd.equalsIgnoreCase("mode aman") || cmd.equalsIgnoreCase("aman"))                                { actionModeAman(); }
-  else if (cmd.equalsIgnoreCase("mode normal") || cmd.equalsIgnoreCase("normal"))                            { actionModeNormal(); }
-  else if (cmd.equalsIgnoreCase("jok"))                                                                      { actionBukaJok(); }
-  else if (cmd.equalsIgnoreCase("autoon"))                                                                   { actionAutoStartOn(); }
-  else if (cmd.equalsIgnoreCase("autooff"))                                                                  { actionAutoStartOff(); }
-  else if (cmd.equalsIgnoreCase("bunyi") || cmd.equalsIgnoreCase("sound"))                                   { actionModeBunyi(); }
-  else if (cmd.equalsIgnoreCase("senyap") || cmd.equalsIgnoreCase("soundoff"))                               { actionModeSenyap(); }
-  else if (cmd.equalsIgnoreCase("remotOn"))                                                                  { actionRemotOn(); }
-  else if (cmd.equalsIgnoreCase("remotOff"))                                                                 { actionRemotOff(); }
-  else if (cmd.equalsIgnoreCase("getaron") || cmd.equalsIgnoreCase("vibon"))                                 { actionGetarOn(); }
-  else if (cmd.equalsIgnoreCase("getaroff") || cmd.equalsIgnoreCase("viboff"))                               { actionGetarOff(); }
-  else if (cmd.equalsIgnoreCase("jarakplus"))                                                                { actionJarakPlus(); }
-  else if (cmd.equalsIgnoreCase("jarakmin"))                                                                 { actionJarakMin(); }
-  else if (cmd.equalsIgnoreCase("cari") || cmd.equalsIgnoreCase("cari motor") || cmd.equalsIgnoreCase("find")){ actionCariMotor(); }
+  if      (cmd.equalsIgnoreCase("kontak/on"))              { actionKontakOn(); }
+  else if (cmd.equalsIgnoreCase("kontak/off"))             { actionKontakOff(); }
+  else if (cmd.equalsIgnoreCase("starter/tekan"))          { actionStarterPress(fromWebSocket ? (int8_t)wsClientNum : (int8_t)-1); }
+  else if (cmd.equalsIgnoreCase("starter/lepas"))          { actionStarterRelease(); }
+  else if (cmd.equalsIgnoreCase("mesin/start"))            { actionLangsungHidup(); }
+  else if (cmd.equalsIgnoreCase("mesin/stop"))             { actionKontakOff(); }
+  else if (cmd.equalsIgnoreCase("keamanan/aman"))          { actionModeAman(); }
+  else if (cmd.equalsIgnoreCase("keamanan/normal"))        { actionModeNormal(); }
+  else if (cmd.equalsIgnoreCase("jok/buka"))               { actionBukaJok(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/on"))     { actionAutoStartOn(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/off"))    { actionAutoStartOff(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/jauh"))   { actionJarakPlus(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/dekat"))  { actionJarakMin(); }
+  else if (cmd.equalsIgnoreCase("fitur/senyap/on"))        { actionModeSenyap(); }
+  else if (cmd.equalsIgnoreCase("fitur/senyap/off"))       { actionModeBunyi(); }
+  else if (cmd.equalsIgnoreCase("fitur/remote_rf/on"))     { actionRemotOn(); }
+  else if (cmd.equalsIgnoreCase("fitur/remote_rf/off"))    { actionRemotOff(); }
+  else if (cmd.equalsIgnoreCase("fitur/getar/on"))         { actionGetarOn(); }
+  else if (cmd.equalsIgnoreCase("fitur/getar/off"))        { actionGetarOff(); }
+  else if (cmd.equalsIgnoreCase("pencarian/bunyi"))        { actionCariMotor(); }
   else if (startsWithIgnoreCase(cmd, "startercal ")) {
     String args = cmd.substring(11);
     args.trim();
@@ -378,7 +396,7 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
       handled = false;
     }
   }
-  else if (cmd.equalsIgnoreCase("sleep")) {
+  else if (cmd.equalsIgnoreCase("daya/hemat")) {
     if (kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
       if (fromWebSocket) {
         String errPayload = F("{\"type\":\"error\",\"code\":\"SLEEP_REJECTED\",\"message\":\"Matikan kontak dan mesin motor terlebih dahulu.\"}");

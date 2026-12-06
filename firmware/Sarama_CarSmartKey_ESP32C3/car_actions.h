@@ -341,37 +341,53 @@ void aksiMatikanMesin(bool autoUnlockPintu) {
 
 void eksekusiPerintah(String cmd) {
   cmd.trim();
-  if      (cmd.equalsIgnoreCase("status"))               { broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("pintu/kunci"))          { aksiKunciPintu(); }
-  else if (cmd.equalsIgnoreCase("pintu/buka"))           { aksiBukaPintu(); }
-  else if (cmd.equalsIgnoreCase("mesin/start"))          { aksiStartMesin(); }
-  else if (cmd.equalsIgnoreCase("mesin/stop"))           { aksiMatikanMesin(false); }
-  else if (cmd.equalsIgnoreCase("mesin/crank"))          { aksiCrankSaja(); }
-  else if (cmd.equalsIgnoreCase("kontak/on"))            { aksiKontakOn(); }
-  else if (cmd.equalsIgnoreCase("kontak/off"))           { aksiMatikanMesin(false); }
-  else if (cmd.equalsIgnoreCase("ac/on"))                { aksiAcOn(); }
-  else if (cmd.equalsIgnoreCase("ac/off"))               { aksiAcOff(); }
-  else if (cmd.equalsIgnoreCase("sein/on"))              { hazardAktif = true; seinTimer = millis(); digitalWrite(PIN_SEIN, HIGH); seinSedangNyala = true; broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("sein/off"))             { hazardAktif = false; seinSisaKedip = 0; digitalWrite(PIN_SEIN, LOW); seinSedangNyala = false; broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("hazard/toggle"))        { hazardAktif = !hazardAktif; seinTimer = millis(); digitalWrite(PIN_SEIN, hazardAktif ? HIGH : LOW); seinSedangNyala = hazardAktif; broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("mode/aman"))            { setModeAman(true); aksiKunciPintu(); }
-  else if (cmd.equalsIgnoreCase("mode/normal"))          { setModeAman(false); aksiBukaPintu(); }
-  else if (cmd.equalsIgnoreCase("sirine/on"))            { digitalWrite(PIN_BUZZER, HIGH); kedipSein(3); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("sirine/off"))           { digitalWrite(PIN_BUZZER, LOW); buzSisaBip = 0; alarmPintuAktif = false; alarmRemAktif = false; alarmRemBunyi = false; if (!hazardAktif) digitalWrite(PIN_SEIN, LOW); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("alarm/rem/on"))         { alarmRemAktif = true; broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("alarm/rem/off"))        { alarmRemAktif = false; alarmRemBunyi = false; siapAlarmRem = true; buzSisaBip = 0; broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/silent/on"))      { cfg.modeSilent = true; saveConfig(); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/silent/off"))     { cfg.modeSilent = false; saveConfig(); bip(1, 120, 0, true); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/autolock/on"))    { cfg.autoLockRem = true; saveConfig(); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/autolock/off"))   { cfg.autoLockRem = false; saveConfig(); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/rf/on"))          { cfg.remoteRFAktif = true; saveConfig(); bip(2); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/rf/off"))         { cfg.remoteRFAktif = false; saveConfig(); bip(1); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/proximity/on"))   { cfg.modeProximity = true; saveConfig(); bip(2); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/proximity/off"))  { cfg.modeProximity = false; saveConfig(); bip(1); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/proximity/dekat")){ cfg.rssiBuka = -60; cfg.rssiKunci = -68; saveConfig(); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("fitur/proximity/jauh")) { cfg.rssiBuka = -65; cfg.rssiKunci = -78; saveConfig(); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("rf/learn/kunci"))       { rfLearnSlot = RF_LEARN_KUNCI; rfLearnStartMs = millis(); bip(1, 120, 0, true); }
-  else if (cmd.equalsIgnoreCase("rf/learn/buka"))        { rfLearnSlot = RF_LEARN_BUKA;  rfLearnStartMs = millis(); bip(1, 120, 0, true); }
-  else if (cmd.equalsIgnoreCase("rf/learn/mesin"))       { rfLearnSlot = RF_LEARN_MESIN; rfLearnStartMs = millis(); bip(1, 120, 0, true); }
-  else if (cmd.equalsIgnoreCase("rf/learn/aman"))        { rfLearnSlot = RF_LEARN_AMAN;  rfLearnStartMs = millis(); bip(1, 120, 0, true); }
+  if (cmd.equalsIgnoreCase("sistem/status")) {
+    broadcastStatusAll();
+    return;
+  }
+
+  static unsigned long lastCarCmdMs = 0UL;
+  unsigned long now = millis();
+  bool isSafetyCmd = cmd.equalsIgnoreCase("mesin/stop") ||
+                     cmd.equalsIgnoreCase("kontak/off") ||
+                     cmd.equalsIgnoreCase("keamanan/aman") ||
+                     cmd.equalsIgnoreCase("pencarian/sirine/off");
+  if (!isSafetyCmd && lastCarCmdMs != 0UL && (unsigned long)(now - lastCarCmdMs) < 350UL) {
+    broadcastStatusAll(); // Cooldown senyap (tanpa beep error/tabrakan relay)
+    return;
+  }
+  lastCarCmdMs = now;
+
+  if      (cmd.equalsIgnoreCase("pintu/kunci"))             { aksiKunciPintu(); }
+  else if (cmd.equalsIgnoreCase("pintu/buka"))              { aksiBukaPintu(); }
+  else if (cmd.equalsIgnoreCase("mesin/start"))             { aksiStartMesin(); }
+  else if (cmd.equalsIgnoreCase("mesin/stop"))              { aksiMatikanMesin(false); }
+  else if (cmd.equalsIgnoreCase("starter/tekan"))           { aksiCrankSaja(); }
+  else if (cmd.equalsIgnoreCase("kontak/on"))               { aksiKontakOn(); }
+  else if (cmd.equalsIgnoreCase("kontak/off"))              { aksiMatikanMesin(false); }
+  else if (cmd.equalsIgnoreCase("ac/on"))                   { aksiAcOn(); }
+  else if (cmd.equalsIgnoreCase("ac/off"))                  { aksiAcOff(); }
+  else if (cmd.equalsIgnoreCase("lampu/sein/on"))           { hazardAktif = true; seinTimer = millis(); digitalWrite(PIN_SEIN, HIGH); seinSedangNyala = true; broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("lampu/sein/off"))          { hazardAktif = false; seinSisaKedip = 0; digitalWrite(PIN_SEIN, LOW); seinSedangNyala = false; broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("lampu/hazard"))            { hazardAktif = !hazardAktif; seinTimer = millis(); digitalWrite(PIN_SEIN, hazardAktif ? HIGH : LOW); seinSedangNyala = hazardAktif; broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("keamanan/aman"))           { setModeAman(true); aksiKunciPintu(); }
+  else if (cmd.equalsIgnoreCase("keamanan/normal"))         { setModeAman(false); aksiBukaPintu(); }
+  else if (cmd.equalsIgnoreCase("pencarian/sirine/on"))     { digitalWrite(PIN_BUZZER, HIGH); kedipSein(3); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("pencarian/sirine/off"))    { digitalWrite(PIN_BUZZER, LOW); buzSisaBip = 0; alarmPintuAktif = false; alarmRemAktif = false; alarmRemBunyi = false; if (!hazardAktif) digitalWrite(PIN_SEIN, LOW); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/alarm_rem/on"))      { alarmRemAktif = true; broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/alarm_rem/off"))     { alarmRemAktif = false; alarmRemBunyi = false; siapAlarmRem = true; buzSisaBip = 0; broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/senyap/on"))         { cfg.modeSilent = true; saveConfig(); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/senyap/off"))        { cfg.modeSilent = false; saveConfig(); bip(1, 120, 0, true); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/kunci_otomatis/on")) { cfg.autoLockRem = true; saveConfig(); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/kunci_otomatis/off")){ cfg.autoLockRem = false; saveConfig(); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/remote_rf/on"))      { cfg.remoteRFAktif = true; saveConfig(); bip(2); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/remote_rf/off"))     { cfg.remoteRFAktif = false; saveConfig(); bip(1); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/on"))      { cfg.modeProximity = true; saveConfig(); bip(2); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/off"))     { cfg.modeProximity = false; saveConfig(); bip(1); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/dekat"))   { cfg.rssiBuka = -60; cfg.rssiKunci = -68; saveConfig(); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/proximity/jauh"))    { cfg.rssiBuka = -65; cfg.rssiKunci = -78; saveConfig(); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("remote_rf/rekam/kunci"))   { rfLearnSlot = RF_LEARN_KUNCI; rfLearnStartMs = millis(); bip(1, 120, 0, true); }
+  else if (cmd.equalsIgnoreCase("remote_rf/rekam/buka"))    { rfLearnSlot = RF_LEARN_BUKA;  rfLearnStartMs = millis(); bip(1, 120, 0, true); }
+  else if (cmd.equalsIgnoreCase("remote_rf/rekam/mesin"))   { rfLearnSlot = RF_LEARN_MESIN; rfLearnStartMs = millis(); bip(1, 120, 0, true); }
+  else if (cmd.equalsIgnoreCase("remote_rf/rekam/aman"))    { rfLearnSlot = RF_LEARN_AMAN;  rfLearnStartMs = millis(); bip(1, 120, 0, true); }
 }

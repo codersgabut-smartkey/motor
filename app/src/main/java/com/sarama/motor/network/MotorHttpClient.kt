@@ -159,9 +159,8 @@ class MotorHttpClient(
         }
 
         val cleanSerial = sanitizePathToken(serialNumber)
-        val cleanCmd = sanitizePathToken(encodedCommand.removePrefix("/"))
-        val fullSegment = "$cleanSerial$cleanCmd"
-        if (fullSegment.isBlank() || fullSegment.contains("..")) {
+        val cleanCmd = sanitizeCommandPath(encodedCommand)
+        if (cleanCmd.isBlank() || cleanCmd.contains("..") || cleanSerial.contains("..")) {
             return@withContext MotorCommandResult.Failure("Format perintah tidak valid.")
         }
 
@@ -170,11 +169,15 @@ class MotorHttpClient(
                 .scheme("http")
                 .host(cleanIp)
                 .port(port)
-            // Preserve pre-encoded spaces (%20) safely while rejecting malformed encodings
-            if (PERCENT_ENCODED_REGEX.containsMatchIn(fullSegment)) {
-                urlBuilder.addEncodedPathSegment(fullSegment)
-            } else {
-                urlBuilder.addPathSegment(fullSegment)
+            if (cleanSerial.isNotBlank()) {
+                urlBuilder.addPathSegment(cleanSerial)
+            }
+            cleanCmd.split("/").filter { it.isNotBlank() }.forEach { seg ->
+                if (PERCENT_ENCODED_REGEX.containsMatchIn(seg)) {
+                    urlBuilder.addEncodedPathSegment(seg)
+                } else {
+                    urlBuilder.addPathSegment(seg)
+                }
             }
             if (queryParam != null && queryParam.first.isNotBlank()) {
                 urlBuilder.addQueryParameter(queryParam.first.trim(), queryParam.second.trim())
@@ -282,9 +285,8 @@ class MotorHttpClient(
                 "Masukkan Kode Perangkat yang cocok terlebih dahulu."
             )
         }
-        val candidateSegments = listOf(
-            "${cleanSerial}handshake",
-            "${cleanSerial}capabilities"
+        val candidatePaths = listOf(
+            listOf(cleanSerial, "sistem", "info")
         )
 
         val client = clientForTimeout(timeoutMs)
@@ -293,14 +295,14 @@ class MotorHttpClient(
         var lastMessage = "Perangkat tidak mengirim daftar fitur."
         var lastLatency = 0L
 
-        for (segment in candidateSegments) {
+        for (segments in candidatePaths) {
             val url = try {
-                HttpUrl.Builder()
+                val b = HttpUrl.Builder()
                     .scheme("http")
                     .host(cleanIp)
                     .port(port)
-                    .addPathSegment(segment)
-                    .build()
+                segments.forEach { b.addPathSegment(it) }
+                b.build()
             } catch (_: IllegalArgumentException) {
                 continue
             }
@@ -804,6 +806,15 @@ class MotorHttpClient(
             .replace("\n", "")
             .replace("\\", "")
             .replace("/", "")
+    }
+
+    private fun sanitizeCommandPath(raw: String): String {
+        return raw.trim()
+            .replace("\r", "")
+            .replace("\n", "")
+            .replace("\\", "")
+            .trim('/')
+            .replace(Regex("/+"), "/")
     }
 
     companion object {

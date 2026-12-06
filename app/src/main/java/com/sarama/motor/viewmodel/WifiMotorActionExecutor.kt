@@ -151,6 +151,23 @@ internal fun WifiMotorViewModel.performExecuteAction(
         return
     }
 
+    val isSafetyBypass = action == MotorAction.STATUS ||
+        action == MotorAction.STARTER_RELEASE ||
+        action == MotorAction.IGNITION_OFF ||
+        action == MotorAction.CAR_ENGINE_STOP ||
+        action == MotorAction.CAR_KONTAK_OFF ||
+        action == MotorAction.MODE_AMAN ||
+        action == MotorAction.CAR_MODE_AMAN ||
+        action == MotorAction.CAR_SIRINE_OFF
+    val nowMs = System.currentTimeMillis()
+    if (!isSafetyBypass && (nowMs - lastActionDispatchAtMs) < 320L) {
+        onFinished?.invoke(false)
+        return
+    }
+    if (!isSafetyBypass) {
+        lastActionDispatchAtMs = nowMs
+    }
+
     val prevSnapshot = transientState.value
     val isConnectedLive = prevSnapshot.isModuleConnected || prevSnapshot.isWebSocketConnected
     if (action != MotorAction.STATUS && action != MotorAction.STARTER_RELEASE && !isConnectedLive) {

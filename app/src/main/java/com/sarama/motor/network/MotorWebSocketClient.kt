@@ -584,7 +584,7 @@ class MotorWebSocketClient(
         }
 
         val cleanSerial = sanitizeToken(serialNumber)
-        val cleanCmd = sanitizeToken(encodedCommand.removePrefix("/")).replace("%20", " ")
+        val cleanCmd = sanitizeCommandPath(encodedCommand).replace("%20", " ")
         if (cleanCmd.isBlank() || cleanCmd.contains("..")) return@withContext null
 
         return@withContext commandMutex.withLock {
@@ -704,7 +704,7 @@ class MotorWebSocketClient(
                     connectionSeq == myConnSeq
             }
             if (shouldSendLegacy && serialToQuery.length >= 6) {
-                webSocket.send("${serialToQuery}status")
+                webSocket.send("${serialToQuery}sistem/status")
             }
         }
         synchronized(lock) {
@@ -982,6 +982,15 @@ class MotorWebSocketClient(
             .replace("\n", "")
             .replace("\\", "")
             .replace("/", "")
+    }
+
+    private fun sanitizeCommandPath(raw: String): String {
+        return raw.trim()
+            .replace("\r", "")
+            .replace("\n", "")
+            .replace("\\", "")
+            .trim('/')
+            .replace(Regex("/+"), "/")
     }
 
     companion object {

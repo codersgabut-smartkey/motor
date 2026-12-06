@@ -51,104 +51,104 @@ object EspHandshakeParser {
                 id = "kontak",
                 label = "Kontak Motor (S1)",
                 type = DynamicControlType.SWITCH,
-                commandPath = "s1on",
-                offCommandPath = "s1off",
+                commandPath = "kontak/on",
+                offCommandPath = "kontak/off",
                 iconKey = "power"
             ),
             DynamicFeatureItem(
                 id = "starter",
-                label = "Starter Motor (S3)",
+                label = "Starter Motor",
                 type = DynamicControlType.SWITCH,
-                commandPath = "s3on",
-                offCommandPath = "s3off",
+                commandPath = "starter/tekan",
+                offCommandPath = "starter/lepas",
                 iconKey = "speed"
             ),
             DynamicFeatureItem(
                 id = "langsung_hidup",
-                label = "Langsung Hidup",
+                label = "Nyalakan Mesin",
                 type = DynamicControlType.SWITCH,
-                commandPath = "langsung%20hidup",
-                offCommandPath = "s1off",
+                commandPath = "mesin/start",
+                offCommandPath = "kontak/off",
                 iconKey = "bolt"
             ),
             DynamicFeatureItem(
                 id = "mesin_hidup",
-                label = "Hidupkan Mesin",
+                label = "Nyalakan Mesin",
                 type = DynamicControlType.SWITCH,
-                commandPath = "mesin%20hidup",
-                offCommandPath = "s1off",
+                commandPath = "mesin/start",
+                offCommandPath = "mesin/stop",
                 iconKey = "speed"
             ),
             DynamicFeatureItem(
                 id = "mode_aman",
-                label = "Mode Aman (Anti Begal)",
+                label = "Mode Aman",
                 type = DynamicControlType.SWITCH,
-                commandPath = "mode%20aman",
-                offCommandPath = "mode%20normal",
+                commandPath = "keamanan/aman",
+                offCommandPath = "keamanan/normal",
                 iconKey = "lock"
             ),
             DynamicFeatureItem(
                 id = "buka_jok",
                 label = "Buka Jok Motor",
                 type = DynamicControlType.SWITCH,
-                commandPath = "jok",
-                offCommandPath = "jok",
+                commandPath = "jok/buka",
+                offCommandPath = "jok/buka",
                 iconKey = "seat"
             ),
             DynamicFeatureItem(
                 id = "auto_start",
-                label = "Auto Start",
+                label = "Proximity",
                 type = DynamicControlType.SWITCH,
-                commandPath = "autoon",
-                offCommandPath = "autooff",
+                commandPath = "fitur/proximity/on",
+                offCommandPath = "fitur/proximity/off",
                 iconKey = "auto"
             ),
             DynamicFeatureItem(
                 id = "remote_fisik",
-                label = "Remote Fisik",
+                label = "Remote Fisik RF",
                 type = DynamicControlType.SWITCH,
-                commandPath = "remotOn",
-                offCommandPath = "remotOff",
+                commandPath = "fitur/remote_rf/on",
+                offCommandPath = "fitur/remote_rf/off",
                 iconKey = "chip"
             ),
             DynamicFeatureItem(
                 id = "mode_suara",
                 label = "Mode Bersuara",
                 type = DynamicControlType.SWITCH,
-                commandPath = "bunyi",
-                offCommandPath = "senyap",
+                commandPath = "fitur/senyap/off",
+                offCommandPath = "fitur/senyap/on",
                 iconKey = "sound"
             ),
             DynamicFeatureItem(
                 id = "jarak_plus",
-                label = "Sensitivitas Jarak (+)",
+                label = "Jarak Proximity Jauh",
                 type = DynamicControlType.SWITCH,
-                commandPath = "jarakplus",
-                offCommandPath = "jarakplus",
+                commandPath = "fitur/proximity/jauh",
+                offCommandPath = "fitur/proximity/jauh",
                 iconKey = "sensor"
             ),
             DynamicFeatureItem(
                 id = "jarak_min",
-                label = "Sensitivitas Jarak (-)",
+                label = "Jarak Proximity Dekat",
                 type = DynamicControlType.SWITCH,
-                commandPath = "jarakmin",
-                offCommandPath = "jarakmin",
+                commandPath = "fitur/proximity/dekat",
+                offCommandPath = "fitur/proximity/dekat",
                 iconKey = "sensor"
             ),
             DynamicFeatureItem(
                 id = "mode_sleep",
-                label = "Mode Hemat Daya (Sleep)",
+                label = "Mode Hemat Aki",
                 type = DynamicControlType.SWITCH,
-                commandPath = "sleep",
-                offCommandPath = "s1on",
+                commandPath = "daya/hemat",
+                offCommandPath = "kontak/on",
                 iconKey = "sleep"
             ),
             DynamicFeatureItem(
                 id = "status_modul",
                 label = "Cek Status",
                 type = DynamicControlType.SWITCH,
-                commandPath = "status",
-                offCommandPath = "status",
+                commandPath = "sistem/status",
+                offCommandPath = "sistem/status",
                 iconKey = "refresh"
             )
         )

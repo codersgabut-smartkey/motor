@@ -36,26 +36,41 @@ inline bool rejectIfInSetupApMode() {
   return true;
 }
 
+static bool guardHttpActionCooldown(bool allowDuringStarterBusy = false) {
+  static unsigned long lastHttpActMs = 0UL;
+  unsigned long now = millis();
+  if (lastHttpActMs != 0UL && (unsigned long)(now - lastHttpActMs) < 350UL) {
+    sendStatusResponse();
+    return false; // Cooldown senyap (tanpa beep error)
+  }
+  if (!allowDuringStarterBusy && (dsPhase != DS_IDLE || starterPreDelayActive)) {
+    sendStatusResponse();
+    return false; // Transisi starter sedang aktif (senyap)
+  }
+  lastHttpActMs = now;
+  return true;
+}
+
 void handleStatus()         { if (!checkHttpAuthAllowed()) return; sendStatusResponse(); }
-void handleKontakOn()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionKontakOn();       sendStatusResponse(); }
+void handleKontakOn()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return; actionKontakOn();       sendStatusResponse(); }
 void handleKontakOff()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionKontakOff();      sendStatusResponse(); }
-void handleLangsungHidup()  { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionLangsungHidup();  sendStatusResponse(); }
+void handleLangsungHidup()  { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return; actionLangsungHidup();  sendStatusResponse(); }
 void handleModeAman()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionModeAman();       sendStatusResponse(); }
-void handleModeNormal()     { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionModeNormal();     sendStatusResponse(); }
-void handleBukaJok()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionBukaJok();        sendStatusResponse(); }
-void handleStarterPress()   { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionStarterPress();   sendStatusResponse(); }
+void handleModeNormal()     { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return; actionModeNormal();     sendStatusResponse(); }
+void handleBukaJok()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return; actionBukaJok();        sendStatusResponse(); }
+void handleStarterPress()   { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return; actionStarterPress();   sendStatusResponse(); }
 void handleStarterRelease() { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionStarterRelease(); sendStatusResponse(); }
-void handleAutoStartOn()    { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionAutoStartOn();    sendStatusResponse(); }
-void handleAutoStartOff()   { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionAutoStartOff();   sendStatusResponse(); }
-void handleModeBunyi()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionModeBunyi();      sendStatusResponse(); }
-void handleModeSenyap()     { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionModeSenyap();     sendStatusResponse(); }
-void handleRemotOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionRemotOn();        sendStatusResponse(); }
-void handleRemotOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionRemotOff();       sendStatusResponse(); }
-void handleGetarOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionGetarOn();        sendStatusResponse(); }
-void handleGetarOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionGetarOff();       sendStatusResponse(); }
-void handleJarakPlus()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionJarakPlus();      sendStatusResponse(); }
-void handleJarakMin()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionJarakMin();       sendStatusResponse(); }
-void handleCariMotor()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return; actionCariMotor();      sendStatusResponse(); }
+void handleAutoStartOn()    { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionAutoStartOn();    sendStatusResponse(); }
+void handleAutoStartOff()   { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionAutoStartOff();   sendStatusResponse(); }
+void handleModeBunyi()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionModeBunyi();      sendStatusResponse(); }
+void handleModeSenyap()     { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionModeSenyap();     sendStatusResponse(); }
+void handleRemotOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionRemotOn();        sendStatusResponse(); }
+void handleRemotOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionRemotOff();       sendStatusResponse(); }
+void handleGetarOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionGetarOn();        sendStatusResponse(); }
+void handleGetarOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionGetarOff();       sendStatusResponse(); }
+void handleJarakPlus()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionJarakPlus();      sendStatusResponse(); }
+void handleJarakMin()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionJarakMin();       sendStatusResponse(); }
+void handleCariMotor()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionCariMotor();      sendStatusResponse(); }
 
 void handleSleep() {
   if (!checkHttpAuthAllowed() || rejectIfInSetupApMode()) return;
@@ -661,7 +676,7 @@ void registerRoute(const char* cmdPath, void (*fn)()) {
     server.on(String("/") + cmdPath, HTTP_GET, fn);
   }
   if (strlen(serialActive) > 0) {
-    server.on(String("/") + serialActive + cmdPath, HTTP_GET, fn);
+    server.on(String("/") + serialActive + "/" + cmdPath, HTTP_GET, fn);
   }
 }
 
@@ -674,47 +689,32 @@ void setupWebRoutes() {
   server.on("/setup/info", HTTP_GET, handleSetupInfo);
   server.on("/", HTTP_GET, handleSetupPortalPage);
 
-  registerRoute("",               handleStatus);
-  registerRoute("status",         handleStatus);
-  registerRoute("s1on",           handleKontakOn);
-  registerRoute("s1off",          handleKontakOff);
-  registerRoute("s3on",           handleStarterPress);
-  registerRoute("s3off",          handleStarterRelease);
-  registerRoute("langsung hidup", handleLangsungHidup);
-  registerRoute("mesin hidup",    handleLangsungHidup);
-  registerRoute("mode aman",      handleModeAman);
-  registerRoute("aman",           handleModeAman);
-  registerRoute("mode normal",    handleModeNormal);
-  registerRoute("normal",         handleModeNormal);
-  registerRoute("jok",            handleBukaJok);
-  registerRoute("autoon",         handleAutoStartOn);
-  registerRoute("autooff",        handleAutoStartOff);
-  registerRoute("bunyi",          handleModeBunyi);
-  registerRoute("senyap",         handleModeSenyap);
-  registerRoute("remotOn",        handleRemotOn);
-  registerRoute("remotOff",       handleRemotOff);
-  registerRoute("getaron",        handleGetarOn);
-  registerRoute("getaroff",       handleGetarOff);
-  registerRoute("jarakplus",      handleJarakPlus);
-  registerRoute("jarakmin",       handleJarakMin);
-  registerRoute("cari",           handleCariMotor);
-  registerRoute("cari motor",     handleCariMotor);
-  registerRoute("find",           handleCariMotor);
-  registerRoute("sleep",          handleSleep);
-
-  // Alias perintah suara
-  registerRoute("kontak hidup",   handleKontakOn);
-  registerRoute("kontak mati",    handleKontakOff);
-  registerRoute("motor mati",     handleKontakOff);
-  registerRoute("sound",          handleModeBunyi);
-  registerRoute("soundoff",       handleModeSenyap);
-  registerRoute("vibon",          handleGetarOn);
-  registerRoute("viboff",         handleGetarOff);
+  registerRoute("sistem/status",          handleStatus);
+  registerRoute("kontak/on",              handleKontakOn);
+  registerRoute("kontak/off",             handleKontakOff);
+  registerRoute("starter/tekan",          handleStarterPress);
+  registerRoute("starter/lepas",          handleStarterRelease);
+  registerRoute("mesin/start",            handleLangsungHidup);
+  registerRoute("mesin/stop",             handleKontakOff);
+  registerRoute("keamanan/aman",          handleModeAman);
+  registerRoute("keamanan/normal",        handleModeNormal);
+  registerRoute("jok/buka",               handleBukaJok);
+  registerRoute("fitur/proximity/on",     handleAutoStartOn);
+  registerRoute("fitur/proximity/off",    handleAutoStartOff);
+  registerRoute("fitur/proximity/jauh",   handleJarakPlus);
+  registerRoute("fitur/proximity/dekat",  handleJarakMin);
+  registerRoute("fitur/senyap/on",        handleModeSenyap);
+  registerRoute("fitur/senyap/off",       handleModeBunyi);
+  registerRoute("fitur/remote_rf/on",     handleRemotOn);
+  registerRoute("fitur/remote_rf/off",    handleRemotOff);
+  registerRoute("fitur/getar/on",         handleGetarOn);
+  registerRoute("fitur/getar/off",        handleGetarOff);
+  registerRoute("pencarian/bunyi",        handleCariMotor);
+  registerRoute("daya/hemat",             handleSleep);
 
   // Handshake kapabilitas & diagnostik live sensor (dilindungi Serial Lock)
-  registerRoute("handshake",      handleHandshake);
-  registerRoute("capabilities",   handleHandshake);
-  registerRoute("diag",           handleDiag);
+  registerRoute("sistem/info",            handleHandshake);
+  registerRoute("sistem/diagnostik",      handleDiag);
 
   // Pairing 4 Tombol Remote RF lewat Browser HP / Aplikasi (dilindungi Serial Lock)
   registerRoute("rf",             handleRfPairPage);
@@ -761,29 +761,30 @@ void setupWebRoutes() {
         if      (subCmd.equalsIgnoreCase("setup/wifi"))                                                  { handleSetupWifiSubmit(); return; }
         else if (subCmd.equalsIgnoreCase("startercal"))                                                  { handleStarterCal(); return; }
         else if (server.method() == HTTP_GET) {
-          if      (subCmd.length() == 0 || subCmd.equalsIgnoreCase("status"))                            { handleStatus(); return; }
-          else if (subCmd.equalsIgnoreCase("handshake") || subCmd.equalsIgnoreCase("capabilities"))      { handleHandshake(); return; }
-          else if (subCmd.equalsIgnoreCase("diag"))                                                      { handleDiag(); return; }
-          else if (subCmd.equalsIgnoreCase("s1on") || subCmd.equalsIgnoreCase("kontak hidup"))           { handleKontakOn(); return; }
-          else if (subCmd.equalsIgnoreCase("s1off") || subCmd.equalsIgnoreCase("kontak mati") || subCmd.equalsIgnoreCase("motor mati")) { handleKontakOff(); return; }
-          else if (subCmd.equalsIgnoreCase("s3on"))                                                      { handleStarterPress(); return; }
-          else if (subCmd.equalsIgnoreCase("s3off"))                                                     { handleStarterRelease(); return; }
-          else if (subCmd.equalsIgnoreCase("langsung hidup") || subCmd.equalsIgnoreCase("mesin hidup"))  { handleLangsungHidup(); return; }
-          else if (subCmd.equalsIgnoreCase("mode aman") || subCmd.equalsIgnoreCase("aman"))              { handleModeAman(); return; }
-          else if (subCmd.equalsIgnoreCase("mode normal") || subCmd.equalsIgnoreCase("normal"))          { handleModeNormal(); return; }
-          else if (subCmd.equalsIgnoreCase("jok"))                                                       { handleBukaJok(); return; }
-          else if (subCmd.equalsIgnoreCase("autoon"))                                                    { handleAutoStartOn(); return; }
-          else if (subCmd.equalsIgnoreCase("autooff"))                                                   { handleAutoStartOff(); return; }
-          else if (subCmd.equalsIgnoreCase("bunyi") || subCmd.equalsIgnoreCase("sound"))                 { handleModeBunyi(); return; }
-          else if (subCmd.equalsIgnoreCase("senyap") || subCmd.equalsIgnoreCase("soundoff"))             { handleModeSenyap(); return; }
-          else if (subCmd.equalsIgnoreCase("remotOn"))                                                   { handleRemotOn(); return; }
-          else if (subCmd.equalsIgnoreCase("remotOff"))                                                  { handleRemotOff(); return; }
-          else if (subCmd.equalsIgnoreCase("getaron") || subCmd.equalsIgnoreCase("vibon"))               { handleGetarOn(); return; }
-          else if (subCmd.equalsIgnoreCase("getaroff") || subCmd.equalsIgnoreCase("viboff"))             { handleGetarOff(); return; }
-          else if (subCmd.equalsIgnoreCase("jarakplus"))                                                 { handleJarakPlus(); return; }
-          else if (subCmd.equalsIgnoreCase("jarakmin"))                                                  { handleJarakMin(); return; }
-          else if (subCmd.equalsIgnoreCase("cari") || subCmd.equalsIgnoreCase("cari motor") || subCmd.equalsIgnoreCase("find")) { handleCariMotor(); return; }
-          else if (subCmd.equalsIgnoreCase("sleep"))                                                     { handleSleep(); return; }
+          if      (subCmd.length() == 0 || subCmd.equalsIgnoreCase("sistem/status"))     { handleStatus(); return; }
+          else if (subCmd.equalsIgnoreCase("sistem/info"))                               { handleHandshake(); return; }
+          else if (subCmd.equalsIgnoreCase("sistem/diagnostik"))                         { handleDiag(); return; }
+          else if (subCmd.equalsIgnoreCase("kontak/on"))                                 { handleKontakOn(); return; }
+          else if (subCmd.equalsIgnoreCase("kontak/off"))                                { handleKontakOff(); return; }
+          else if (subCmd.equalsIgnoreCase("starter/tekan"))                             { handleStarterPress(); return; }
+          else if (subCmd.equalsIgnoreCase("starter/lepas"))                             { handleStarterRelease(); return; }
+          else if (subCmd.equalsIgnoreCase("mesin/start"))                               { handleLangsungHidup(); return; }
+          else if (subCmd.equalsIgnoreCase("mesin/stop"))                                { handleKontakOff(); return; }
+          else if (subCmd.equalsIgnoreCase("keamanan/aman"))                             { handleModeAman(); return; }
+          else if (subCmd.equalsIgnoreCase("keamanan/normal"))                           { handleModeNormal(); return; }
+          else if (subCmd.equalsIgnoreCase("jok/buka"))                                  { handleBukaJok(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/proximity/on"))                        { handleAutoStartOn(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/proximity/off"))                       { handleAutoStartOff(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/proximity/jauh"))                      { handleJarakPlus(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/proximity/dekat"))                     { handleJarakMin(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/senyap/on"))                           { handleModeSenyap(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/senyap/off"))                          { handleModeBunyi(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/remote_rf/on"))                        { handleRemotOn(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/remote_rf/off"))                       { handleRemotOff(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/getar/on"))                            { handleGetarOn(); return; }
+          else if (subCmd.equalsIgnoreCase("fitur/getar/off"))                           { handleGetarOff(); return; }
+          else if (subCmd.equalsIgnoreCase("pencarian/bunyi"))                           { handleCariMotor(); return; }
+          else if (subCmd.equalsIgnoreCase("daya/hemat"))                                { handleSleep(); return; }
           else if (subCmd.equalsIgnoreCase("rf"))                                                        { handleRfPairPage(); return; }
           else if (subCmd.equalsIgnoreCase("rfstate"))                                                   { handleRfStateJson(); return; }
           else if (subCmd.equalsIgnoreCase("rflearn"))                                                   { handleRfLearnWeb(); return; }
