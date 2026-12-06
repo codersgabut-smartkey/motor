@@ -614,21 +614,6 @@ fun SettingsHubScreen(
                                 testTag = "tile_rf_remote_pairing",
                                 onClick = { requestProtectedAccess(ProtectedSettingsAction.RF_PAIRING) }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            SettingsNavRow(
-                                title = "Pembaruan Perangkat",
-                                subtitle = if (uiState.isModuleConnected) {
-                                    "Dilindungi Biometrik/PIN • Perbarui sistem perangkat lewat Hotspot HP"
-                                } else {
-                                    "Hubungkan motor dulu • Dilindungi Biometrik/PIN"
-                                },
-                                icon = Icons.Filled.SystemUpdate,
-                                iconTint = if (uiState.isModuleConnected) onlineTint else connectionTint,
-                                badgeText = if (uiState.isModuleConnected) "Siap" else "Terputus",
-                                badgeColor = if (uiState.isModuleConnected) onlineTint else MaterialTheme.colorScheme.onSurfaceVariant,
-                                testTag = "tile_ota_firmware_update",
-                                onClick = { requestProtectedAccess(ProtectedSettingsAction.OTA_UPDATE) }
-                            )
                         }
                     }
                 }

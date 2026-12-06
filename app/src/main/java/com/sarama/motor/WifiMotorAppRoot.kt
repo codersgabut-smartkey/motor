@@ -1151,7 +1151,12 @@ internal fun WifiMotorAppRoot(
                                 onOpenWifiProvisioning = {
                                     viewModel.requestOpenWifiProvisioning()
                                     openNetworkRoute()
-                                }
+                                },
+                                onStartOtaUpdate = viewModel::startOtaFirmwareUpdate,
+                                onResetOtaState = viewModel::resetOtaState,
+                                onSuppressNextBackgroundLock = viewModel::suppressNextBackgroundLock,
+                                onVerifyOwnerPin = viewModel::verifyOwnerPinAsync,
+                                onVerifyOwnerPattern = viewModel::verifyOwnerPatternAsync
                             )
                         }
                     }

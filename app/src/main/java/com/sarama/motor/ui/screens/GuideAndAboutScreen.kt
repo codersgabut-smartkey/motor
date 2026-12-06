@@ -255,7 +255,12 @@ private val carUsageGuideSteps = listOf(
 fun GuideAndAboutScreen(
     modifier: Modifier = Modifier,
     uiState: WifiMotorUiState? = null,
-    onOpenWifiProvisioning: (() -> Unit)? = null
+    onOpenWifiProvisioning: (() -> Unit)? = null,
+    onStartOtaUpdate: (ByteArray, String) -> Unit = { _, _ -> },
+    onResetOtaState: () -> Unit = {},
+    onSuppressNextBackgroundLock: () -> Unit = {},
+    onVerifyOwnerPin: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onVerifyOwnerPattern: ((String, (Boolean) -> Unit) -> Unit)? = null
 ) {
     val isCar = uiState?.isCarMode == true
     val activeGuideSteps = remember(isCar) { if (isCar) carUsageGuideSteps else usageGuideSteps }
@@ -268,6 +273,8 @@ fun GuideAndAboutScreen(
     var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var needsInstallPermission by remember { mutableStateOf(false) }
     var apkDownloadError by remember { mutableStateOf<String?>(null) }
+    var showOtaDialog by remember { mutableStateOf(false) }
+    var showOtaAuthGate by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     BackHandler(enabled = selectedTab != 0) {
@@ -276,6 +283,43 @@ fun GuideAndAboutScreen(
 
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
+    val otaHistoryPrefs = remember(context) {
+        context.getSharedPreferences("sarama_ota_history", Context.MODE_PRIVATE)
+    }
+    val connectedVariant = uiState?.resolvedConnectedOtaVariant
+    val installedFwReleaseTag = remember(connectedVariant, uiState?.otaState?.succeeded, showOtaDialog) {
+        connectedVariant?.let { otaHistoryPrefs.getString("installed_release_tag_${it.name}", null) }
+    }
+
+    fun requestOpenOtaDialog() {
+        val settings = uiState?.settings
+        val hasAppLock = settings?.hasAnyAppLockCredential == true
+        val allowFingerprint = settings?.fingerprintUnlockEnabled == true &&
+            com.sarama.motor.network.BiometricAuthHelper.isBiometricOrDeviceCredentialAvailable(context)
+        when {
+            hasAppLock && allowFingerprint -> {
+                com.sarama.motor.network.BiometricAuthHelper.authenticate(
+                    context = context,
+                    title = "Verifikasi Pembaruan Perangkat",
+                    subtitle = "Konfirmasi pemilik sebelum memperbarui firmware perangkat",
+                    mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
+                    negativeButtonText = "Pakai Kunci Aplikasi",
+                    onNegativeButton = { showOtaAuthGate = true },
+                    onSuccess = {
+                        onResetOtaState()
+                        showOtaDialog = true
+                    },
+                    onError = { showOtaAuthGate = true }
+                )
+            }
+            hasAppLock -> showOtaAuthGate = true
+            else -> {
+                onResetOtaState()
+                showOtaDialog = true
+            }
+        }
+    }
+
     val cardBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
     val cardBorder = androidx.compose.foundation.BorderStroke(
         width = 1.dp,
@@ -548,88 +592,189 @@ fun GuideAndAboutScreen(
                                         }
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    CreatorDetailRow(
-                                        icon = Icons.Filled.TwoWheeler,
-                                        label = "Versi Aplikasi",
-                                        value = "v${BuildConfig.VERSION_NAME}",
-                                        monospace = true
-                                    )
-                                    FilledTonalButton(
-                                        onClick = {
-                                            if (!isCheckingUpdate && !isDownloadingApk) {
-                                                isCheckingUpdate = true
-                                                releaseCheckResult = null
-                                                downloadedApkFile = null
-                                                needsInstallPermission = false
-                                                apkDownloadError = null
-                                                apkDownloadProgress = 0
-                                                coroutineScope.launch {
-                                                    releaseCheckResult = GitHubReleaseChecker.checkLatestRelease(
-                                                        BuildConfig.VERSION_NAME
-                                                    )
-                                                    isCheckingUpdate = false
-                                                }
-                                            }
-                                        },
-                                        enabled = !isCheckingUpdate && !isDownloadingApk,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("btn_check_github_update")
+                                    val liveFwVer = uiState?.espHandshakeConfig?.firmwareVersion?.takeIf { it.isNotBlank() }
+                                    val fwDisplayValue = when {
+                                        !installedFwReleaseTag.isNullOrBlank() -> installedFwReleaseTag
+                                        liveFwVer != null -> "v$liveFwVer"
+                                        uiState?.isModuleConnected == true -> "Terhubung"
+                                        else -> "Terputus"
+                                    }
+                                    val fwSubLabel = when {
+                                        connectedVariant != null -> connectedVariant.chipName
+                                        uiState?.isModuleConnected == true -> "Perangkat aktif"
+                                        else -> "Hubungkan modul"
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        if (isCheckingUpdate) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Filled.Refresh,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Versi Aplikasi",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "v${BuildConfig.VERSION_NAME}",
+                                                    fontFamily = JetBrainsMonoFamily,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "Android APK",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { requestOpenOtaDialog() }
+                                                .testTag("tile_ota_firmware_update")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Versi Firmware",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = fwDisplayValue,
+                                                    fontFamily = JetBrainsMonoFamily,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (uiState?.isModuleConnected == true) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = fwSubLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (uiState?.isModuleConnected == true) {
+                                                        if (isDark) StatusOnline else StatusOnlineLight
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                if (!isCheckingUpdate && !isDownloadingApk) {
+                                                    isCheckingUpdate = true
+                                                    releaseCheckResult = null
+                                                    downloadedApkFile = null
+                                                    needsInstallPermission = false
+                                                    apkDownloadError = null
+                                                    apkDownloadProgress = 0
+                                                    coroutineScope.launch {
+                                                        releaseCheckResult = GitHubReleaseChecker.checkLatestRelease(
+                                                            BuildConfig.VERSION_NAME
+                                                        )
+                                                        isCheckingUpdate = false
+                                                    }
+                                                }
+                                            },
+                                            enabled = !isCheckingUpdate && !isDownloadingApk,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1.15f)
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("btn_check_github_update")
+                                        ) {
+                                            if (isCheckingUpdate) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Refresh,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isCheckingUpdate) "Memeriksa..." else "Cek Pembaruan",
+                                                style = MaterialTheme.typography.labelMedium
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = if (isCheckingUpdate) {
-                                                "Memeriksa Pembaruan..."
-                                            } else {
-                                                "Cek Pembaruan"
-                                            },
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
+                                        OutlinedButton(
+                                            onClick = { requestOpenOtaDialog() },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(0.85f)
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("btn_open_ota_from_about")
+                                        ) {
+                                            Text(
+                                                text = "Update OTA",
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
                                     }
                                     releaseCheckResult?.let { result ->
                                         val okAccent = if (isDark) StatusOnline else StatusOnlineLight
                                         val infoAccent = if (isDark) StatusInfo else StatusInfoLight
+                                        val latestRelease = when (result) {
+                                            is ReleaseCheckResult.UpdateAvailable -> result.release
+                                            is ReleaseCheckResult.UpToDate -> result.release
+                                            is ReleaseCheckResult.Error -> null
+                                        }
                                         val updateApkUrl = (result as? ReleaseCheckResult.UpdateAvailable)
                                             ?.release?.apkDownloadUrl
                                             ?.takeIf { ApkUpdateInstaller.isTrustedApkDownloadUrl(it) }
                                         val updateApkName = (result as? ReleaseCheckResult.UpdateAvailable)
                                             ?.release?.apkAssetName
+                                        val fwAssetForConnected = if (latestRelease != null && connectedVariant != null) {
+                                            latestRelease.firmwareFor(connectedVariant)
+                                        } else {
+                                            null
+                                        }
+                                        val isFwUpToDate = latestRelease != null &&
+                                            !installedFwReleaseTag.isNullOrBlank() &&
+                                            !GitHubReleaseChecker.isNewerVersion(latestRelease.normalizedVersion, installedFwReleaseTag)
                                         val display = when (result) {
                                             is ReleaseCheckResult.UpdateAvailable -> {
-                                                val fwHint = result.release.firmwareAssetName?.let {
-                                                    "\nPembaruan perangkat juga tersedia."
-                                                }.orEmpty()
                                                 ReleaseCheckDisplay(
                                                     boxBg = infoAccent.copy(alpha = 0.12f),
                                                     statusColor = infoAccent,
-                                                    statusTitle = "Pembaruan Tersedia (v${result.release.normalizedVersion})",
-                                                    statusDetail = "Versi baru v${result.release.normalizedVersion} siap diunduh (saat ini v${BuildConfig.VERSION_NAME}).$fwHint",
+                                                    statusTitle = "Pembaruan Aplikasi Tersedia (v${result.release.normalizedVersion})",
+                                                    statusDetail = "Versi baru v${result.release.normalizedVersion} siap diunduh (saat ini v${BuildConfig.VERSION_NAME}).",
                                                     openUrl = result.release.releaseUrl
                                                 )
                                             }
                                             is ReleaseCheckResult.UpToDate -> {
-                                                val fwHint = result.release.firmwareAssetName?.let {
-                                                    "\nPembaruan perangkat tersedia di halaman unduhan."
-                                                }.orEmpty()
                                                 ReleaseCheckDisplay(
                                                     boxBg = okAccent.copy(alpha = 0.12f),
                                                     statusColor = okAccent,
                                                     statusTitle = "Aplikasi Sudah Versi Terbaru",
-                                                    statusDetail = "Anda sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME}).$fwHint",
+                                                    statusDetail = "Aplikasi sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME}).",
                                                     openUrl = result.release.releaseUrl
                                                 )
                                             }
@@ -772,10 +917,56 @@ fun GuideAndAboutScreen(
                                                         text = when {
                                                             isDownloadingApk -> "Mengunduh... $apkDownloadProgress%"
                                                             cachedReady != null -> "Pasang Sekarang"
-                                                            else -> "Unduh & Pasang Pembaruan"
+                                                            else -> "Unduh & Pasang Aplikasi"
                                                         },
                                                         style = MaterialTheme.typography.labelMedium
                                                     )
+                                                }
+                                            }
+                                            if (latestRelease != null) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                                val fwStatusTitle = when {
+                                                    connectedVariant == null -> "Firmware Perangkat (Belum Terhubung)"
+                                                    isFwUpToDate -> "Firmware Sudah Versi Terbaru (${latestRelease.tagName})"
+                                                    fwAssetForConnected != null -> "Pembaruan Firmware Tersedia (${latestRelease.tagName})"
+                                                    else -> "Firmware Belum Tersedia untuk ${connectedVariant.chipName}"
+                                                }
+                                                val fwStatusColor = when {
+                                                    connectedVariant == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                    isFwUpToDate -> okAccent
+                                                    fwAssetForConnected != null -> infoAccent
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                                Text(
+                                                    text = fwStatusTitle,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = fwStatusColor
+                                                )
+                                                Text(
+                                                    text = when {
+                                                        connectedVariant == null -> "Hubungkan perangkat agar aplikasi mencocokkan file .bin khusus modul Anda secara otomatis."
+                                                        isFwUpToDate -> "Modul ${connectedVariant.displayLabel} sudah memakai rilis terbaru (${latestRelease.tagName})."
+                                                        fwAssetForConnected != null -> "Target: ${connectedVariant.displayLabel} • File: ${fwAssetForConnected.first}."
+                                                        else -> "Rilis ${latestRelease.tagName} belum menyertakan file .bin untuk modul ini."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                if (connectedVariant != null && fwAssetForConnected != null && !isFwUpToDate) {
+                                                    FilledTonalButton(
+                                                        onClick = { requestOpenOtaDialog() },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("btn_update_firmware_unified")
+                                                    ) {
+                                                        Text(
+                                                            text = "Perbarui Firmware (${latestRelease.tagName})",
+                                                            style = MaterialTheme.typography.labelMedium
+                                                        )
+                                                    }
                                                 }
                                             }
                                             if (display.openUrl != null) {
@@ -887,6 +1078,54 @@ fun GuideAndAboutScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
         }
+    }
+
+    if (showOtaDialog && uiState != null) {
+        if (uiState.otaState.succeeded) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(1500L)
+                onResetOtaState()
+                showOtaDialog = false
+            }
+        }
+        OtaFirmwareDialog(
+            isModuleConnected = uiState.isModuleConnected,
+            ignitionOn = uiState.ignitionOn,
+            lockModeAman = uiState.lockModeAman,
+            activeIp = uiState.selectedMotor?.ipAddress ?: uiState.settings.activeIp,
+            otaState = uiState.otaState,
+            connectedVariant = uiState.resolvedConnectedOtaVariant,
+            currentFirmwareVersion = uiState.espHandshakeConfig?.firmwareVersion,
+            onStartOtaUpdate = onStartOtaUpdate,
+            onSuppressNextBackgroundLock = onSuppressNextBackgroundLock,
+            onDismiss = {
+                if (!uiState.otaState.isUploading) {
+                    onResetOtaState()
+                    showOtaDialog = false
+                }
+            }
+        )
+    }
+
+    if (showOtaAuthGate && uiState != null) {
+        OwnerSecurityAuthGateDialog(
+            featureName = "Pembaruan Perangkat",
+            actionButtonLabel = "Lanjutkan",
+            expectedPin = uiState.settings.appPin,
+            expectedPattern = uiState.settings.appPattern,
+            preferredLockMethod = uiState.settings.effectivePrimaryLockMethod,
+            failedAttempts = uiState.lockFailedAttempts,
+            lockoutUntilElapsedMs = uiState.lockoutUntilElapsedMs,
+            onVerifyPin = onVerifyOwnerPin,
+            onVerifyPattern = onVerifyOwnerPattern,
+            onVerified = {
+                showOtaAuthGate = false
+                onResetOtaState()
+                showOtaDialog = true
+            },
+            onOpenPinSettings = { showOtaAuthGate = false },
+            onDismiss = { showOtaAuthGate = false }
+        )
     }
 }
 
