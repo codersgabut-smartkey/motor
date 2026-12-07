@@ -165,12 +165,12 @@ private val usageGuideSteps = listOf(
         points = listOf(
             "Kontak, Starter, Mode Aman & Mode Normal tersedia di layar utama; setiap tombol ditekan memberi getar lembut di HP dan bunyi penanda langsung dari motor.",
             "Pengaman Anti-Salah Tekan aktif di semua mode: bila kontak sudah menyala atau mesin sudah hidup, perintah berulang otomatis dicegah agar kelistrikan dan starter motor tetap awet.",
-            "Goyang HP: goyangkan ponsel 2x cepat (anti-jalan berlubang) untuk menyalakan motor saat mati atau mematikan saat hidup. Otomatis nonaktif saat Mode Stang aktif dan dapat diatur di Setelan → Koneksi.",
-            "Otomatis Dekat: saat Mode Normal & HP terhubung, cukup mendekat ke motor agar kontak menyala lalu mesin distarter otomatis; saat menjauh mesin mati otomatis.",
-            "Starter Fisik 3x Klik (Khusus Mode Aman): saat parkir di Mode Aman, tekan tombol starter stang 3x cepat untuk menyalakan kontak (HP pemilik wajib dekat motor; jika tidak ada HP ditolak dengan 3x bunyi pendek). Tekan lagi 1x untuk menyalakan mesin. Saat mesin hidup, tekan tombol starter 3x cepat untuk mematikan mesin dan mengunci kembali Mode Aman. Di Mode Normal, tombol starter bekerja penuh seperti standar pabrik.",
-            "Remote Fisik 4 Tombol: Tombol 1 = Kunci Mode Aman (1x tekan) atau Mode Hemat Daya (tahan 2–3 detik saat kontak mati), Tombol 2 = Buka Kunci Mode Normal (1x tekan) atau Bangunkan Koneksi HP dari Mode Hemat (tahan 2–3 detik), Tombol 3 = Cari Motor (1x tekan untuk bunyi penanda), dan Tombol 4 = Nyalakan/Matikan Mesin (tahan 2–3 detik) atau Atur Ulang Koneksi Ganti HP (3x cepat tanpa bunyi + tahan tombol ke-4 ±2,5 detik).",
-            "Arti Bunyi Penanda Motor: 1x Pendek = Mode Aman / Kontak / Starter / Jok, 2x Pendek = Mode Normal / Kontak Nyala dari 3x Klik / HP Terhubung / Remote Tersimpan, 3x Pendek = 3x Klik Ditolak (HP tidak dekat) / Pembaruan Selesai / Masuk Mode Hemat, 1x Panjang = Mesin Dimatikan dari 3x Klik / Koneksi Terputus / Bangun dari Mode Hemat, 3x3 Pendek = Cari Motor, 4x Pendek = Siap Ganti HP / Hotspot.",
-            "Keempat tombol remote fisik dapat didaftarkan langsung lewat menu Setelan → Daftarkan 4 Tombol Remote tanpa kabel."
+            "Goyang HP: goyangkan ponsel 2x cepat (anti-jalan berlubang) untuk menghidupkan atau mematikan motor. Pengaturan tersedia di Setelan → Perangkat.",
+            "Otomatis Dekat: saat Mode Normal & HP terhubung, cukup mendekat agar kontak menyala lalu mesin distarter otomatis; saat menjauh mesin mati otomatis.",
+            "Starter Fisik 3x Klik (Mode Aman): tekan tombol starter stang 3x cepat saat HP pemilik dekat untuk menyalakan kontak, lalu 1x lagi untuk starter. Tekan 3x cepat lagi saat mesin hidup untuk mematikan mesin & mengunci Mode Aman.",
+            "Remote Fisik 4 Tombol: Tombol 1 = Mode Aman / Hemat Daya (tahan 2–3 dtk), Tombol 2 = Mode Normal / Bangunkan Koneksi HP (tahan 2–3 dtk), Tombol 3 = Cari Motor, Tombol 4 = Hidup/Mati Mesin (tahan 2–3 dtk) atau Ganti HP (3x cepat + tahan tombol ke-4).",
+            "Arti Bunyi Penanda: 1x Pendek = Aksi/Mode Aman, 2x Pendek = Mode Normal/HP Terhubung, 3x Pendek = Ditolak/Pembaruan Selesai/Mode Hemat, 1x Panjang = Mati/Putus/Bangun Hemat, 3x3 Pendek = Cari Motor, 4x Pendek = Siap Ganti HP.",
+            "Pendaftaran 4 tombol remote fisik tersedia tanpa kabel di Setelan → Perangkat → Daftarkan 4 Tombol Remote."
         )
     ),
     GuideStep(
@@ -180,10 +180,10 @@ private val usageGuideSteps = listOf(
         summary = "Atur ulang koneksi lewat Remote Fisik, penguncian parkir & hemat daya otomatis",
         icon = Icons.Filled.BatterySaver,
         points = listOf(
-            "Ganti HP / Ganti Hotspot: dilakukan khusus lewat Tombol 4 Remote Fisik (pastikan Mode Normal & kontak mati) dengan menekan 3x cepat tanpa bunyi lalu tekan & tahan tombol ke-4 (±2,5 detik) hingga terdengar 4x bunyi pendek agar jaringan SmartKey_Setup_XXXX aktif kembali.",
+            "Ganti HP / Ganti Hotspot: lewat Tombol 4 Remote Fisik (Mode Normal & kontak mati), tekan 3x cepat lalu tahan tombol ke-4 (±2,5 detik) hingga bunyi 4x pendek agar jaringan SmartKey_Setup_XXXX aktif kembali.",
             "Mode Aman mengunci starter dan melindungi kunci kontak fisik dengan alarm saat motor ditinggal parkir.",
-            "Mode Hemat Daya: dapat diaktifkan lewat tombol Hemat di aplikasi, menahan Tombol 1 Remote Fisik selama 2–3 detik saat kontak mati, atau aktif otomatis setelah 12 jam parkir tanpa koneksi HP. Selama Mode Hemat, seluruh tombol remote fisik dan kunci kontak tetap bekerja normal.",
-            "Bangun dari Mode Hemat Daya: tahan Tombol 2 Remote Fisik selama 2–3 detik hingga terdengar 1x bunyi panjang agar koneksi HP aktif kembali."
+            "Mode Hemat Daya: aktif lewat tombol Hemat di kokpit, tahan Tombol 1 Remote Fisik 2–3 detik saat kontak mati, atau otomatis setelah 12 jam parkir. Remote fisik dan kunci kontak tetap bekerja normal.",
+            "Bangun dari Mode Hemat Daya: tahan Tombol 2 Remote Fisik 2–3 detik hingga terdengar 1x bunyi panjang agar koneksi HP aktif kembali."
         )
     )
 )
@@ -193,30 +193,30 @@ private val carUsageGuideSteps = listOf(
         id = "hotspot",
         number = "01",
         title = "Pasangkan Unit AUTORA PRO & Hotspot HP",
-        summary = "Hubungkan unit AUTORA PRO ke Hotspot HP atau BLE 5.0 dengan cepat",
+        summary = "Hubungkan unit AUTORA PRO ke Hotspot HP atau Bluetooth dekat dengan cepat",
         icon = Icons.Filled.WifiTethering,
         points = listOf(
-            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi pada stiker modul. Mode Pengaturan Awal otomatis menutup setelah 10 menit demi keamanan.",
+            "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"CarSmartKey_Setup_XXXX\" menggunakan sandi pada stiker perangkat. Mode Pengaturan Awal otomatis menutup setelah 10 menit demi keamanan.",
             "Buka menu Jaringan → Pasangkan Perangkat / Ganti HP, lalu ketuk Cek Perangkat agar Kode Perangkat otomatis terisi.",
-            "Simpan Nama & Sandi Hotspot HP. Untuk pemakaian harian, nyalakan Hotspot HP atau Bluetooth (BLE 5.0) agar AUTORA PRO langsung terhubung otomatis."
+            "Simpan Nama & Sandi Hotspot HP. Untuk pemakaian harian, nyalakan Hotspot HP atau Bluetooth agar AUTORA PRO langsung terhubung otomatis."
         )
     ),
     GuideStep(
         id = "autoscan",
         number = "02",
-        title = "Pencarian Otomatis & Hybrid BLE 5.0",
-        summary = "Deteksi perangkat mobil otomatis melalui WiFi Hotspot maupun BLE jarak dekat",
+        title = "Pencarian Otomatis & Koneksi Ganda",
+        summary = "Deteksi perangkat mobil otomatis melalui Hotspot HP maupun Bluetooth jarak dekat",
         icon = Icons.Filled.Radar,
         points = listOf(
-            "Ketuk Cari & Sambungkan Mobil di menu Jaringan untuk mendeteksi modul AUTORA PRO secara instan.",
-            "Saat berada di dekat mobil, koneksi real-time WebSocket dan BLE 5.0 menjaga respon tombol tetap cepat dan stabil."
+            "Ketuk Cari & Sambungkan Mobil di menu Jaringan untuk mendeteksi unit AUTORA PRO secara instan.",
+            "Saat berada di dekat mobil, koneksi langsung WiFi dan Bluetooth jarak dekat menjaga respons tombol tetap cepat dan stabil."
         )
     ),
     GuideStep(
         id = "serial",
         number = "03",
         title = "Kode Perangkat & Proteksi Pemilik",
-        summary = "Setiap modul mobil dilindungi kode unik dan penguncian akses otomatis",
+        summary = "Setiap unit mobil dilindungi kode unik dan penguncian akses otomatis",
         icon = Icons.Filled.Key,
         points = listOf(
             "Setiap unit AUTORA PRO memiliki Kode Perangkat unik yang wajib cocok antara aplikasi dan perangkat kendaraan.",
@@ -230,9 +230,9 @@ private val carUsageGuideSteps = listOf(
         summary = "Kunci Sentral, Kontak, AC & Audio, Hidup/Mati Mesin, Hazard & Sirine",
         icon = Icons.Filled.PowerSettingsNew,
         points = listOf(
-            "Kunci Sentral: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci/membuka seluruh pintu mobil dengan indikator sein.",
-            "AC & Audio (ACC) dan Kontak: nyalakan kelistrikan kabin (ACC) atau kontak utama secara terpisah langsung dari kokpit.",
-            "Hidup/Mati Mesin & Interlock Rem: pastikan kondisi parkir aman; perintah darurat/matikan (Kontak Mati, Mesin Mati, Mode Aman, Sirine Mati) menembus antrean instan 0 ms tanpa jeda.",
+            "Kunci Sentral: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci atau membuka seluruh pintu mobil dengan indikator sein.",
+            "AC & Audio (ACC) dan Kontak: nyalakan kelistrikan kabin atau kontak utama secara terpisah langsung dari kokpit.",
+            "Hidup/Mati Mesin & Interlock Rem: pastikan kondisi parkir aman; perintah darurat/matikan (Kontak Mati, Mesin Mati, Mode Aman, Sirine Mati) langsung dieksekusi seketika tanpa jeda.",
             "Lampu Hazard & Sirine Mobil: bantu pencarian mobil di area parkir luas atau tanda bahaya darurat."
         )
     ),
@@ -240,12 +240,12 @@ private val carUsageGuideSteps = listOf(
         id = "safety",
         number = "05",
         title = "Sensor Pintu/Rem, Mode Aman & Hemat Aki 12V",
-        summary = "Proteksi kabin aktif saat parkir & manajemen daya standby aki mobil",
+        summary = "Proteksi kabin aktif saat parkir & penghematan daya aki mobil",
         icon = Icons.Filled.BatterySaver,
         points = listOf(
-            "Mode Aman mengaktifkan proteksi alarm terhadap pembukaan pintu paksa, injakan rem, maupun getaran bodi saat mobil ditinggal parkir.",
-            "Peredam klik cepat (anti-rapid-click 320 ms UI / 350 ms firmware) mencegah relay HKE 12V bergetar atau memicu bunyi error saat tombol ditekan berulang kali.",
-            "Mode Hemat Daya menjaga konsumsi arus standby aki 12V tetap minimal saat mobil diparkir dalam waktu lama."
+            "Mode Aman mengaktifkan alarm terhadap pembukaan pintu paksa, injakan rem, maupun getaran bodi saat mobil ditinggal parkir.",
+            "Pengaman Anti-Salah Tekan menjaga kelistrikan mobil tetap stabil saat tombol ditekan berulang kali tanpa memicu bunyi gangguan.",
+            "Mode Hemat Daya menjaga konsumsi arus aki 12V tetap minimal saat mobil diparkir dalam waktu lama."
         )
     )
 )
@@ -399,8 +399,8 @@ fun GuideAndAboutScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(heroBrush)
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -424,7 +424,7 @@ fun GuideAndAboutScreen(
                                             shape = CircleShape
                                         ) {
                                             Text(
-                                                text = if (isCar) "WIFI + BLE 5.0" else "HOTSPOT HP",
+                                                text = if (isCar) "WIFI + BLUETOOTH" else "HOTSPOT HP",
                                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 color = hotspotBadgeTint,
@@ -434,38 +434,19 @@ fun GuideAndAboutScreen(
                                     }
                                     Text(
                                         text = if (isCar) "Mulai Cepat AUTORA PRO" else "Mulai Cepat Bikora SmartKey",
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = if (isCar) {
-                                            "Ikuti 5 langkah ringkas berikut dari pemasangan awal unit AUTORA PRO hingga kendali Kunci Sentral, AC, dan Hidup/Mati Mesin harian."
+                                            "5 langkah ringkas dari pemasangan awal unit AUTORA PRO hingga kendali Kunci Sentral, AC, dan Hidup/Mati Mesin harian."
                                         } else {
-                                            "Ikuti 5 langkah ringkas berikut dari pemasangan pertama unit baru hingga kendali harian lewat Hotspot HP."
+                                            "5 langkah ringkas dari pemasangan pertama unit baru hingga kendali harian lewat Hotspot HP."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    if (onOpenWifiProvisioning != null) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        FilledTonalButton(
-                                            onClick = onOpenWifiProvisioning,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(48.dp)
-                                                .testTag("btn_guide_open_wifi_provisioning")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.WifiTethering,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Pasangkan Perangkat Baru / Ganti HP")
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1208,11 +1189,12 @@ private fun PremiumGuideStepCard(
     isExpanded: Boolean,
     onToggle: () -> Unit
 ) {
+    val isDark = isCockpitDarkTheme()
     val cardColor by animateColorAsState(
-        targetValue = if (isExpanded) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
+        targetValue = when {
+            isDark && isExpanded -> MaterialTheme.colorScheme.surfaceContainerHigh
+            isDark -> MaterialTheme.colorScheme.surfaceContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLowest
         },
         label = "guide_card_${step.id}"
     )
@@ -1228,7 +1210,16 @@ private fun PremiumGuideStepCard(
     Surface(
         shape = GuideStepShape,
         color = cardColor,
-        tonalElevation = if (isExpanded) 2.dp else 1.dp,
+        tonalElevation = if (isDark) (if (isExpanded) 2.dp else 1.dp) else 0.dp,
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (isExpanded) 1.5.dp else 1.dp,
+            color = if (isExpanded) {
+                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.52f)
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(GuideStepShape)

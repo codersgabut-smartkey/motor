@@ -30,13 +30,16 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +68,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sarama.motor.network.HapticHelper
+import com.sarama.motor.service.DiscoveryPhase
 import com.sarama.motor.ui.components.SaramaDesignTokens
 import com.sarama.motor.ui.components.SaramaPageHeader
 import com.sarama.motor.ui.components.SaramaSectionLabel
@@ -95,6 +101,9 @@ fun IpNetworkScreen(
     onProvisionModuleHotspot: (serial: String, ssid: String, password: String) -> Unit = { _, _, _ -> },
     onClearHotspotProvisionMessage: () -> Unit = {},
     onConsumeOpenWifiProvisioning: () -> Unit = {},
+    onToggleAutoReconnect: (Boolean) -> Unit = {},
+    onToggleBackgroundDiscovery: (Boolean) -> Unit = {},
+    onTriggerBackgroundScanNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -159,8 +168,8 @@ fun IpNetworkScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val isCar = uiState.isCarMode
             val vehicleLabel = SaramaDesignTokens.vehicleNoun(isCar)
@@ -171,9 +180,9 @@ fun IpNetworkScreen(
                 SaramaPageHeader(
                     title = "Jaringan & Koneksi",
                     subtitle = if (isCar) {
-                        "Hotspot HP, BLE 5.0 Hybrid, dan pemasangan modul AUTORA PRO."
+                        "Hotspot HP, Bluetooth dekat, dan pemasangan unit AUTORA PRO."
                     } else {
-                        "Hotspot HP, pencarian otomatis, dan pemasangan modul SmartKey."
+                        "Hotspot HP, sambung otomatis, dan pemasangan unit SmartKey."
                     },
                     isCarMode = isCar,
                     isConnected = uiState.isModuleConnected
@@ -184,8 +193,8 @@ fun IpNetworkScreen(
             item(key = "network_header") {
                 SaramaSurfaceCard(
                     highlighted = uiState.isModuleConnected,
-                    contentPadding = 16.dp,
-                    contentSpacing = 12.dp
+                    contentPadding = 14.dp,
+                    contentSpacing = 10.dp
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -213,8 +222,8 @@ fun IpNetworkScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             val connectionHint = when {
-                                uiState.isModuleConnected && uiState.isBleActive -> "BLE 5.0 aktif • $vehicleLabel siap dikendalikan"
-                                uiState.isModuleConnected && uiState.isWebSocketConnected -> "WebSocket real-time aktif • Siap dikendalikan"
+                                uiState.isModuleConnected && uiState.isBleActive -> "Bluetooth dekat aktif • $vehicleLabel siap dikendalikan"
+                                uiState.isModuleConnected && uiState.isWebSocketConnected -> "Koneksi langsung aktif • Siap dikendalikan"
                                 uiState.isModuleConnected -> "$vehicleLabel siap dikendalikan"
                                 uiState.localNetwork.isHotspotActive -> "Hotspot HP aktif • Siap mencari"
                                 uiState.localNetwork.isWifiConnected -> "WiFi aktif • Siap mencari"
@@ -243,9 +252,9 @@ fun IpNetworkScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val transportLabel = when {
-                            uiState.isBleActive -> "BLE 5.0 Aktif"
-                            uiState.isWebSocketConnected -> "WebSocket Real-time"
-                            uiState.isModuleConnected -> "HTTP Lokal"
+                            uiState.isBleActive -> "Bluetooth Dekat"
+                            uiState.isWebSocketConnected -> "Koneksi Langsung"
+                            uiState.isModuleConnected -> "Hotspot Lokal"
                             else -> "Siaga"
                         }
                         Surface(
@@ -479,6 +488,112 @@ fun IpNetworkScreen(
                             onSaveIpConfig(host.ip, host.port.toString())
                         }
                     )
+                }
+            }
+
+            item(key = "network_auto_connect_card") {
+                val settings = uiState.settings
+                val bgState = uiState.backgroundDiscoveryState
+                val bgStatusColor = when {
+                    bgState.phase == DiscoveryPhase.CONNECTED -> onlineTint
+                    bgState.isRunning -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                SaramaSurfaceCard(
+                    contentPadding = 14.dp,
+                    contentSpacing = 8.dp
+                ) {
+                    Text(
+                        text = "KONEKSI OTOMATIS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    SettingsSwitchRow(
+                        title = "Sambung Otomatis",
+                        subtitle = "Otomatis menyambungkan $vehicleLower saat Hotspot HP dinyalakan",
+                        icon = Icons.Filled.Sync,
+                        iconTint = infoTint,
+                        checked = settings.autoReconnectEnabled,
+                        testTag = "switch_auto_reconnect",
+                        onCheckedChange = onToggleAutoReconnect
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    SettingsSwitchRow(
+                        title = "Pencarian Otomatis Latar Belakang",
+                        subtitle = if (settings.backgroundDiscoveryEnabled && bgState.isRunning) {
+                            bgState.statusText
+                        } else {
+                            "Tetap mencari perangkat $vehicleLower secara otomatis saat aplikasi aktif"
+                        },
+                        icon = Icons.Filled.Radar,
+                        iconTint = if (settings.backgroundDiscoveryEnabled) bgStatusColor else infoTint,
+                        checked = settings.backgroundDiscoveryEnabled,
+                        testTag = "switch_background_discovery",
+                        onCheckedChange = onToggleBackgroundDiscovery
+                    )
+                    AnimatedVisibility(visible = settings.backgroundDiscoveryEnabled) {
+                        val endpointLabel = if (bgState.lastDiscoveredIp != null) {
+                            "Perangkat Terdeteksi"
+                        } else if (bgState.isRunning) {
+                            "Pencarian Aktif"
+                        } else {
+                            "Menunggu koneksi..."
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .testTag("card_bg_discovery_status"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(bgStatusColor)
+                                )
+                                Text(
+                                    text = endpointLabel,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = bgStatusColor,
+                                    maxLines = 2
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    HapticHelper.vibrateTick(context, strong = false)
+                                    onTriggerBackgroundScanNow()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("btn_bg_discovery_scan_now")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "Cari ulang perangkat sekarang",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Cari",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

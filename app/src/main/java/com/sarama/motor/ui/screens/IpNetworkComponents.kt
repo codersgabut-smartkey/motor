@@ -623,10 +623,16 @@ internal fun AdvancedManualConnectionCard(
     onSaveManualConfig: () -> Unit,
     onStartCustomScan: () -> Unit
 ) {
+    val isDark = isCockpitDarkTheme()
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        tonalElevation = if (isDark) 1.dp else 0.dp,
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.52f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_advanced_manual_connection")

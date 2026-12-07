@@ -1060,7 +1060,10 @@ internal fun WifiMotorAppRoot(
                                 onDetectSetupApModule = viewModel::detectSetupApModule,
                                 onProvisionModuleHotspot = viewModel::provisionModuleHotspot,
                                 onClearHotspotProvisionMessage = viewModel::clearHotspotProvisionMessage,
-                                onConsumeOpenWifiProvisioning = viewModel::consumeOpenWifiProvisioning
+                                onConsumeOpenWifiProvisioning = viewModel::consumeOpenWifiProvisioning,
+                                onToggleAutoReconnect = viewModel::toggleAutoReconnect,
+                                onToggleBackgroundDiscovery = onToggleBgDiscoveryStable,
+                                onTriggerBackgroundScanNow = onTriggerBgScanNow
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_SETTINGS) {

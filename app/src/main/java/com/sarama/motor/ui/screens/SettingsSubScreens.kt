@@ -482,16 +482,21 @@ fun PasswordScreen(
                 } else {
                     item(key = "pattern_setup_card") {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            tonalElevation = 1.dp,
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isDarkScreen) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                            tonalElevation = if (isDarkScreen) 1.dp else 0.dp,
+                            shadowElevation = if (isDarkScreen) 0.dp else 1.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkScreen) 0.34f else 0.52f)
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(

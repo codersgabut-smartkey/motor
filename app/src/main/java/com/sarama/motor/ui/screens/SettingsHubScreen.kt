@@ -121,7 +121,7 @@ private val SettingsBtnShape = RoundedCornerShape(14.dp)
 private val SettingsPreviewBoxShape = RoundedCornerShape(12.dp)
 
 private enum class SettingsCategory(val label: String) {
-    CONNECTION("Koneksi"),
+    CONNECTION("Perangkat"),
     SECURITY("Keamanan"),
     APPEARANCE("Tampilan"),
     VOICE_INFO("Suara")
@@ -321,8 +321,8 @@ fun SettingsHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val isCar = uiState.isCarMode
             val vehicleLower = if (isCar) "mobil" else "motor"
@@ -331,9 +331,9 @@ fun SettingsHubScreen(
                 SaramaPageHeader(
                     title = "Setelan",
                     subtitle = if (isCar) {
-                        "Koneksi AUTORA PRO, keamanan kunci, tampilan kokpit, dan suara."
+                        "Perangkat AUTORA PRO, keamanan kunci, tampilan kokpit, dan suara."
                     } else {
-                        "Koneksi SmartKey, keamanan kunci, tampilan kokpit, dan suara."
+                        "Perangkat SmartKey, keamanan kunci, tampilan kokpit, dan suara."
                     },
                     isCarMode = isCar,
                     isConnected = uiState.isModuleConnected
@@ -400,100 +400,6 @@ fun SettingsHubScreen(
                                 testTag = "tile_serial_settings",
                                 onClick = onOpenSerialScreen
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            SettingsSwitchRow(
-                                title = "Sambung Otomatis",
-                                subtitle = "Otomatis menyambungkan $vehicleLower saat Hotspot HP dinyalakan",
-                                icon = Icons.Filled.Sync,
-                                iconTint = connectionTint,
-                                checked = settings.autoReconnectEnabled,
-                                testTag = "switch_auto_reconnect",
-                                onCheckedChange = onToggleAutoReconnect
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            val bgState = uiState.backgroundDiscoveryState
-                            val bgStatusColor = when {
-                                bgState.phase == DiscoveryPhase.CONNECTED -> onlineTint
-                                bgState.isRunning -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            SettingsSwitchRow(
-                                title = "Pencarian Otomatis Latar Belakang",
-                                subtitle = if (settings.backgroundDiscoveryEnabled && bgState.isRunning) {
-                                    bgState.statusText
-                                } else {
-                                    "Tetap mencari perangkat $vehicleLower secara otomatis saat aplikasi aktif"
-                                },
-                                icon = Icons.Filled.Radar,
-                                iconTint = if (settings.backgroundDiscoveryEnabled) bgStatusColor else connectionTint,
-                                checked = settings.backgroundDiscoveryEnabled,
-                                testTag = "switch_background_discovery",
-                                onCheckedChange = onToggleBackgroundDiscovery
-                            )
-                            AnimatedVisibility(visible = settings.backgroundDiscoveryEnabled) {
-                                val endpointLabel = if (bgState.lastDiscoveredIp != null) {
-                                    "Perangkat Terdeteksi"
-                                } else if (bgState.isRunning) {
-                                    "Pencarian Aktif"
-                                } else {
-                                    "Menunggu koneksi..."
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp, bottom = 6.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        .testTag("card_bg_discovery_status"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(bgStatusColor)
-                                        )
-                                        Text(
-                                            text = endpointLabel,
-                                            fontFamily = JetBrainsMonoFamily,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = bgStatusColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            HapticHelper.vibrateTick(context, strong = false)
-                                            onTriggerBackgroundScanNow()
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("btn_bg_discovery_scan_now")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Refresh,
-                                            contentDescription = "Cari ulang perangkat sekarang",
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Cari",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Goyang HP",
@@ -619,89 +525,6 @@ fun SettingsHubScreen(
                 }
 
                 SettingsCategory.SECURITY -> {
-                    item(key = "cat_security_status_banner") {
-                        val isProtected = settings.requireAppPin && settings.hasAnyAppLockCredential
-                        val activeMethodsSummary = buildList {
-                            if (settings.faceUnlockEnabled && settings.hasEnrolledFace) add("Wajah")
-                            if (settings.fingerprintUnlockEnabled) add("Sidik Jari")
-                            if (settings.hasAppPin) add("PIN")
-                            if (settings.hasAppPattern) add("Pola")
-                        }.joinToString(" • ")
-                        val bannerAccent = if (isProtected) onlineTint else warningTint
-
-                        GroupedSettingsPanel {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp)
-                                    .testTag("card_security_status_banner"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(bannerAccent.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isProtected) Icons.Filled.Security else Icons.Filled.Lock,
-                                        contentDescription = null,
-                                        tint = bannerAccent,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = if (isProtected) "Aplikasi Terlindungi" else "Kunci Aplikasi Belum Aktif",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isProtected) {
-                                            "$activeMethodsSummary • Jeda ${settings.autoLockDelay.shortLabel}"
-                                        } else {
-                                            "Atur PIN, Pola, Sidik Jari, atau Wajah di bawah ini"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (isProtected) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            HapticHelper.vibrateTick(context, strong = false)
-                                            onLockAppNow()
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("btn_quick_lock_banner")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Lock,
-                                            contentDescription = "Kunci sekarang",
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Kunci",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     item(key = "cat_security_app_lock") {
                         var appLockPanelExpanded by remember(settings.requireAppPin) {
                             mutableStateOf(settings.requireAppPin && settings.hasAnyAppLockCredential)
@@ -1341,12 +1164,14 @@ fun SettingsHubScreen(
                                                 HapticHelper.vibrateTick(context, strong = false)
                                                 onSelectThemeMode(mode)
                                             },
+                                            icon = {},
                                             modifier = Modifier
                                                 .minimumInteractiveComponentSize()
                                                 .testTag("theme_mode_${mode.name.lowercase()}"),
                                             label = {
                                                 Text(
                                                     text = mode.label,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis
@@ -1406,12 +1231,14 @@ fun SettingsHubScreen(
                                                 HapticHelper.vibrateTick(context, strong = false)
                                                 onSelectNavMenuPosition(position)
                                             },
+                                            icon = {},
                                             modifier = Modifier
                                                 .minimumInteractiveComponentSize()
                                                 .testTag("nav_pos_${position.name.lowercase()}"),
                                             label = {
                                                 Text(
                                                     text = position.label,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis
@@ -1424,7 +1251,11 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Layar Tetap Menyala",
-                                subtitle = "Layar tidak redup saat ponsel terpasang di stang",
+                                subtitle = if (isCar) {
+                                    "Layar tidak redup saat ponsel terpasang di dasbor mobil"
+                                } else {
+                                    "Layar tidak redup saat ponsel terpasang di stang motor"
+                                },
                                 icon = Icons.Filled.BrightnessHigh,
                                 iconTint = appearanceTint,
                                 checked = settings.keepScreenOn,
@@ -1673,7 +1504,7 @@ private fun CompactLockMethodTile(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (active) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
