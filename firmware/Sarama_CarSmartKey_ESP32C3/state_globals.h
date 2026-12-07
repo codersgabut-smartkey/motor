@@ -138,6 +138,43 @@ bool          rfMesinFired      = false;
 unsigned long lastRfCode        = 0;
 unsigned long lastRfMs          = 0;
 
+// 74HC595 8-Relay Shift Register & AUX1/AUX2 Timers (PCB V4.3 Box X3)
+static volatile uint8_t relayShiftState = 0x00;
+static portMUX_TYPE     srMux           = portMUX_INITIALIZER_UNLOCKED;
+unsigned long           aux1OffAtMs     = 0;
+unsigned long           aux2OffAtMs     = 0;
+
+inline void flushRelayShiftRegister() {
+#if PCB_V43_X3
+  portENTER_CRITICAL(&srMux);
+  uint8_t val = relayShiftState;
+  digitalWrite(PIN_SR_LATCH, LOW);
+  for (int8_t b = 7; b >= 0; b--) {
+    digitalWrite(PIN_SR_CLK, LOW);
+    digitalWrite(PIN_SR_DATA, (val & (1U << b)) ? HIGH : LOW);
+    digitalWrite(PIN_SR_CLK, HIGH);
+  }
+  digitalWrite(PIN_SR_LATCH, HIGH);
+  portEXIT_CRITICAL(&srMux);
+#endif
+}
+
+inline void setRelayPin(uint8_t pinOrBit, bool on) {
+#if PCB_V43_X3
+  if (pinOrBit < 8) {
+    portENTER_CRITICAL(&srMux);
+    if (on) relayShiftState |= (uint8_t)(1U << pinOrBit);
+    else    relayShiftState &= (uint8_t)~(1U << pinOrBit);
+    portEXIT_CRITICAL(&srMux);
+    flushRelayShiftRegister();
+  } else {
+    digitalWrite(pinOrBit, on ? HIGH : LOW);
+  }
+#else
+  digitalWrite(pinOrBit, on ? HIGH : LOW);
+#endif
+}
+
 // Forward declarations
 void broadcastStatusAll();
 void saveConfig();
@@ -151,4 +188,7 @@ void aksiKontakOn();
 void aksiAcOn();
 void aksiAcOff();
 void aksiCrankSaja();
+void aksiBukaBagasi();
+void aksiPulseAux2(unsigned long durasiMs = AUX2_WINDOW_PULSE_MS);
+void updateAuxOutputs();
 void eksekusiPerintah(String cmd);

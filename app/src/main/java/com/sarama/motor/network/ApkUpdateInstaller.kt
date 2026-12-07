@@ -20,8 +20,10 @@ sealed interface ApkInstallLaunchResult {
 }
 
 object ApkUpdateInstaller {
-    private const val TRUSTED_DOWNLOAD_PREFIX =
-        "https://github.com/codersgabut/Bikora-Releases/releases/download/"
+    private val TRUSTED_DOWNLOAD_PREFIXES = listOf(
+        "https://github.com/codersgabut/Bikora-Releases/releases/download/",
+        "https://github.com/codersgabut-smartkey/motor/releases/download/"
+    )
     private const val UPDATES_DIR_NAME = "updates"
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
 
@@ -35,7 +37,7 @@ object ApkUpdateInstaller {
 
     fun isTrustedApkDownloadUrl(url: String): Boolean {
         val clean = url.trim()
-        return clean.startsWith(TRUSTED_DOWNLOAD_PREFIX) &&
+        return TRUSTED_DOWNLOAD_PREFIXES.any { clean.startsWith(it) } &&
             clean.endsWith(".apk", ignoreCase = true) &&
             !clean.contains("..")
     }

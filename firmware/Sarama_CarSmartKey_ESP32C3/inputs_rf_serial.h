@@ -31,11 +31,17 @@ void prosesInputFisikMobil(unsigned long now) {
     resetBtnHoldStart = 0;
   }
 
-  // 1. Debounce Pedal Rem (U4 PC817 -> 4k7) & Rem Tangan/Netral HBK (U7 PC817 -> 15k) via ADC GPIO3
-  //    Level (pull-down 10k): 0mV = off, ~1260mV = HBK only, ~2140mV = REM only (atau 3150mV di PCB V4.1), ~2320mV = REM+HBK
+  // 1. Debounce Pedal Rem (U4 PC817C) & Rem Tangan/Netral HBK (U7 PC817C)
+#if PCB_V43_X3
+  // PCB V4.3 Box X3: Pin mandiri masing-masing (Active-LOW saat optocoupler ON)
+  bool rawRem       = (digitalRead(PIN_REM) == LOW);
+  bool rawHandbrake = (digitalRead(PIN_HBK) == LOW);
+#else
+  // PCB V4.1/V4.2 Legacy: 2-level ADC ladder pada GPIO3
   uint32_t remAdcMv = (uint32_t)analogReadMilliVolts(PIN_REM);
   bool rawRem = (remAdcMv >= 1750UL);
   bool rawHandbrake = (remAdcMv >= 700UL && remAdcMv < 1750UL) || (remAdcMv >= 2240UL && remAdcMv < 2650UL);
+#endif
   if (rawHandbrake != handbrakeLastRaw) {
     handbrakeLastRaw = rawHandbrake;
     handbrakeChangedMs = now;
@@ -102,14 +108,14 @@ void prosesInputFisikMobil(unsigned long now) {
     }
   }
 
-  // 3. Sensor Pintu (U5 PC817 -> R25 2k2) & Sensor Getar SW-420 (U6 LM393DR -> R26 10k)
-  //    via ADC ladder pada GPIO4 (ADC1_CH4) + filter median 5 sampel & debounce anti-EMI:
-  //    - Diam & Pintu Tutup : ~0.00V (ADC ~0)
-  //    - Getar SW-420 saja  : ~1.17V (ADC ~1450) -> band 900..2099
-  //    - Pintu Dibuka       : ~2.15V (ADC ~2670) -> band >=2100
-  //    - Pintu + Getar      : ~2.55V (ADC ~3160) -> band >=2100
+  // 3. Sensor Pintu (U5 PC817C) & Sensor Getar SW-420
   static unsigned long vibStartMs = 0;
   static unsigned long doorStartMs = 0;
+#if PCB_V43_X3
+  // PCB V4.3 Box X3: Pin mandiri (GPIO4 Active-LOW pintu buka, GPIO6 HIGH getar SW-420)
+  bool pintuBuka  = (digitalRead(PIN_SENSOR) == LOW);
+  bool getarAktif = (digitalRead(PIN_VIB) == HIGH);
+#else
   int samples[5];
   for (int i = 0; i < 5; i++) samples[i] = analogRead(PIN_SENSOR);
   for (int i = 0; i < 4; i++) {
@@ -120,6 +126,7 @@ void prosesInputFisikMobil(unsigned long now) {
   int adcSensor = samples[2]; // Median 5 sampel (kebal spike EMI busi/alternator)
   bool pintuBuka = (adcSensor >= 2100);
   bool getarAktif = (adcSensor >= 900 && adcSensor < 2100);
+#endif
 
   if (pintuTerkunci && !mesinHidup && !alarmPintuAktif) {
     if (pintuBuka) {

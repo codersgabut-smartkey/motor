@@ -35,9 +35,12 @@ sealed interface ReleaseCheckResult {
 }
 
 object GitHubReleaseChecker {
-    const val RELEASES_PAGE_URL = "https://github.com/codersgabut/Bikora-Releases/releases/latest"
+    const val RELEASES_PAGE_URL = "https://github.com/codersgabut-smartkey/motor/releases/latest"
     private const val RELEASES_BASE_URL = "https://github.com/codersgabut/Bikora-Releases/releases"
-    private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/codersgabut/Bikora-Releases/releases/latest"
+    private val RELEASE_REPOS = listOf(
+        "codersgabut-smartkey/motor",
+        "codersgabut/Bikora-Releases"
+    )
 
     private val ALLOWED_FIRMWARE_HOSTS = setOf(
         "github.com",
@@ -64,21 +67,21 @@ object GitHubReleaseChecker {
 
     suspend fun checkLatestRelease(currentVersionName: String): ReleaseCheckResult = withContext(Dispatchers.IO) {
         runCatching {
-            val redirectResult = fetchViaReleaseRedirect(currentVersionName)
-            val release = when (redirectResult) {
-                is RedirectFetchOutcome.Found -> redirectResult.release
-                is RedirectFetchOutcome.NoReleaseYet -> {
-                    return@withContext ReleaseCheckResult.Error(
-                        "Belum ada pembaruan yang tersedia saat ini."
-                    )
-                }
-                is RedirectFetchOutcome.Unavailable -> {
-                    when (val apiResult = fetchViaGitHubApi(currentVersionName)) {
-                        is ApiFetchOutcome.Found -> apiResult.release
-                        is ApiFetchOutcome.Failed -> return@withContext apiResult.error
-                    }
+            val foundReleases = mutableListOf<GitHubReleaseInfo>()
+            var lastError: ReleaseCheckResult.Error? = null
+
+            for (ownerRepo in RELEASE_REPOS) {
+                when (val outcome = fetchLatestFromRepo(ownerRepo, currentVersionName)) {
+                    is ApiFetchOutcome.Found -> foundReleases += outcome.release
+                    is ApiFetchOutcome.Failed -> if (lastError == null) lastError = outcome.error
                 }
             }
+
+            val release = foundReleases.reduceOrNull { best, candidate ->
+                if (isNewerVersion(candidate.normalizedVersion, best.normalizedVersion)) candidate else best
+            } ?: return@withContext (lastError ?: ReleaseCheckResult.Error(
+                "Belum ada pembaruan yang tersedia saat ini."
+            ))
 
             if (isNewerVersion(release.normalizedVersion, currentVersionName)) {
                 ReleaseCheckResult.UpdateAvailable(release)
@@ -160,9 +163,20 @@ object GitHubReleaseChecker {
         data class Failed(val error: ReleaseCheckResult.Error) : ApiFetchOutcome
     }
 
-    private fun fetchViaReleaseRedirect(currentVersionName: String): RedirectFetchOutcome {
+    private fun fetchLatestFromRepo(ownerRepo: String, currentVersionName: String): ApiFetchOutcome {
+        val releasesBaseUrl = "https://github.com/$ownerRepo/releases"
+        return when (val redirectResult = fetchViaReleaseRedirect(releasesBaseUrl, currentVersionName)) {
+            is RedirectFetchOutcome.Found -> ApiFetchOutcome.Found(redirectResult.release)
+            is RedirectFetchOutcome.NoReleaseYet -> ApiFetchOutcome.Failed(
+                ReleaseCheckResult.Error("Belum ada pembaruan yang tersedia saat ini.")
+            )
+            is RedirectFetchOutcome.Unavailable -> fetchViaGitHubApi(ownerRepo, currentVersionName)
+        }
+    }
+
+    private fun fetchViaReleaseRedirect(releasesBaseUrl: String, currentVersionName: String): RedirectFetchOutcome {
         val request = Request.Builder()
-            .url(RELEASES_PAGE_URL)
+            .url("$releasesBaseUrl/latest")
             .header("User-Agent", "Bikora-SmartKey/$currentVersionName")
             .head()
             .build()
@@ -172,8 +186,8 @@ object GitHubReleaseChecker {
                 val location = response.header("Location").orEmpty()
                 val tagName = extractTagFromReleaseRedirect(location)
                 if (tagName != null) {
-                    RedirectFetchOutcome.Found(buildReleaseInfoFromTag(tagName))
-                } else if (location.trimEnd('/').equals(RELEASES_BASE_URL, ignoreCase = true) || response.code == 404) {
+                    RedirectFetchOutcome.Found(buildReleaseInfoFromTag(tagName, releasesBaseUrl))
+                } else if (location.trimEnd('/').equals(releasesBaseUrl, ignoreCase = true) || response.code == 404) {
                     RedirectFetchOutcome.NoReleaseYet
                 } else {
                     RedirectFetchOutcome.Unavailable
@@ -182,31 +196,37 @@ object GitHubReleaseChecker {
         }.getOrDefault(RedirectFetchOutcome.Unavailable)
     }
 
-    private fun fetchViaGitHubApi(currentVersionName: String): ApiFetchOutcome {
+    private fun fetchViaGitHubApi(ownerRepo: String, currentVersionName: String): ApiFetchOutcome {
         val request = Request.Builder()
-            .url(LATEST_RELEASE_API_URL)
+            .url("https://api.github.com/repos/$ownerRepo/releases/latest")
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "Bikora-SmartKey/$currentVersionName")
             .get()
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (response.code == 404) {
-                return ApiFetchOutcome.Failed(
-                    ReleaseCheckResult.Error("Belum ada pembaruan yang tersedia saat ini.")
-                )
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    return@use ApiFetchOutcome.Failed(
+                        ReleaseCheckResult.Error("Belum ada pembaruan yang tersedia saat ini.")
+                    )
+                }
+                if (!response.isSuccessful) {
+                    return@use ApiFetchOutcome.Failed(
+                        ReleaseCheckResult.Error("Server pembaruan sedang gangguan. Coba lagi nanti.")
+                    )
+                }
+                val body = response.body?.string().orEmpty()
+                val release = parseLatestReleaseJson(body)
+                    ?: return@use ApiFetchOutcome.Failed(
+                        ReleaseCheckResult.Error("Data pembaruan tidak dapat dibaca. Coba lagi nanti.")
+                    )
+                ApiFetchOutcome.Found(release)
             }
-            if (!response.isSuccessful) {
-                return ApiFetchOutcome.Failed(
-                    ReleaseCheckResult.Error("Server pembaruan sedang gangguan. Coba lagi nanti.")
-                )
-            }
-            val body = response.body?.string().orEmpty()
-            val release = parseLatestReleaseJson(body)
-                ?: return ApiFetchOutcome.Failed(
-                    ReleaseCheckResult.Error("Data pembaruan tidak dapat dibaca. Coba lagi nanti.")
-                )
-            return ApiFetchOutcome.Found(release)
+        }.getOrElse {
+            ApiFetchOutcome.Failed(
+                ReleaseCheckResult.Error("Gagal memeriksa pembaruan. Pastikan koneksi internet aktif.")
+            )
         }
     }
 
@@ -219,9 +239,12 @@ object GitHubReleaseChecker {
         return tag.takeIf { it.isNotBlank() && !it.contains('/') && !it.contains("..") }
     }
 
-    internal fun buildReleaseInfoFromTag(tagName: String): GitHubReleaseInfo {
+    internal fun buildReleaseInfoFromTag(
+        tagName: String,
+        releasesBaseUrl: String = RELEASES_BASE_URL
+    ): GitHubReleaseInfo {
         val apkName = "Bikora-$tagName.apk"
-        val downloadBase = "$RELEASES_BASE_URL/download/$tagName"
+        val downloadBase = "$releasesBaseUrl/download/$tagName"
         val variantsMap = FirmwareHardwareVariant.entries.associateWith { variant ->
             val assetName = variant.expectedAssetName(tagName)
             assetName to "$downloadBase/$assetName"
@@ -231,7 +254,7 @@ object GitHubReleaseChecker {
             tagName = tagName,
             normalizedVersion = normalizeVersion(tagName),
             title = "Bikora $tagName",
-            releaseUrl = "$RELEASES_BASE_URL/tag/$tagName",
+            releaseUrl = "$releasesBaseUrl/tag/$tagName",
             apkAssetName = apkName,
             apkDownloadUrl = "$downloadBase/$apkName",
             firmwareAssetName = defaultFw?.first,

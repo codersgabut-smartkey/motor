@@ -1,0 +1,466 @@
+"""Master design definition for BIKORA CAR PRO V4.3 OEM PnP (Box X3 Flagship, 94.0 x 68.5 mm).
+
+Architecture (ESP32-C3 SuperMini + 8x Relay 15A + 2x AUX 500mA + VBAT Sensor):
+  - Fits full-depth inside Box Hitam X3 (100 x 75 x 35 mm) with 4 round concave corner cutouts (R = 7.5 mm).
+  - Designed for SMD-Up / Relay-Down mounting inside Box X3:
+      * Top side (faces down into Box X3 cavity): 8x Relay CMA51H-S-DC12V-C (15A), ESP32-C3 SuperMini
+        (USB-C facing top edge), RX500 433MHz, SW-420, C1 (330uF/35V), and 4 bottom right-angle
+        locking connectors (22 pins total, flush with bottom edge Y = 68.5 mm).
+      * Bottom side (1-Side PCBA JLCPCB — faces UP when opening Box X3 lid):
+        - SW1 (SMD tactile RESET button, immediately accessible when lid is opened)
+        - U3A (74HC595D SOIC-16) + U3B (ULN2803A SOIC-18W) driving all 8 relays (boot-safe RC /MR reset)
+        - Q1, Q2 (AO3400A N-MOSFET + flyback D11/D12) driving AUX1 (TRUNK -) & AUX2 (WINDOW/WELCOME -)
+        - 3x Optocoupler PC817C (U4 REM, U5 PINTU, U7 HBK/Netral — dedicated GPIOs, HBK low-power 10k from +5V)
+        - VBAT Sensor (100k/22k divider + 100nF on GPIO0 — Auto-Stop Cranking >13.2V + battery monitor)
+        - Buck XL1509-5.0E1 (4.5-40V -> 5V 2A) + Fuse F1 2A + SMBJ18A TVS + SS34 diodes
+"""
+
+REVISION = "CAR-PRO-V4.3-X3"
+SCH_TITLE = "BIKORA CAR PRO V4.3 OEM PnP — Box X3 Flagship (8-Relay + 2-AUX + VBAT)"
+
+# Footprints
+FP_RELAY      = "Sarama:RELAY-TH_CMA51H-S-DCXX-C"
+FP_ESP32C3    = "Sarama:ESP32C3_SuperMini_2x8"
+FP_SW420_HDR  = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+FP_RX500_HDR  = "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical"
+FP_VH7_RA     = "Connector_JST:JST_VH_S7P-VH_1x07_P3.96mm_Horizontal"
+FP_XH6_RA     = "Connector_JST:JST_XH_S6B-XH-A_1x06_P2.50mm_Horizontal"
+FP_XH3_RA     = "Connector_JST:JST_XH_S3B-XH-A_1x03_P2.50mm_Horizontal"
+FP_TACT_SMD   = "Button_Switch_SMD:SW_SPST_PTS645"
+FP_CAP_RAD    = "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm"
+
+# SMD Footprints (Bottom Side — 1-Side PCBA JLCPCB)
+FP_R0805      = "Resistor_SMD:R_0805_2012Metric"
+FP_C0805      = "Capacitor_SMD:C_0805_2012Metric"
+FP_LED0805    = "LED_SMD:LED_0805_2012Metric"
+FP_FUSE2410   = "Sarama:Fuse_2410_6125Metric"
+FP_SMA        = "Diode_SMD:D_SMA"
+FP_SMB        = "Diode_SMD:D_SMB"
+FP_SOD123     = "Diode_SMD:D_SOD-123"
+FP_SOT23      = "Package_TO_SOT_SMD:SOT-23"
+FP_SOIC8      = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+FP_SOIC16     = "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm"
+FP_SOIC18W    = "Package_SO:SOIC-18W_7.5x11.6mm_P1.27mm"
+FP_IND_7X6    = "Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm"
+FP_OPTO_SMD   = "Package_DIP:SMDIP-4_W9.53mm"
+FP_SJ_BRIDGED = "Jumper:SolderJumper-2_P1.3mm_Bridged_Pad1.0x1.5mm"
+
+# Board Geometry — Box Hitam X3 (100 x 75 x 35 mm) with 4 round concave corner cutouts R=7.5mm
+BOARD_W = 94.0
+BOARD_H = 68.5
+CORNER_NOTCH = 7.5
+
+PARTS = {}
+
+
+def part(ref, lib, value, fp, pins, pcb, sch, side="bot", lcsc="", mpn="", desc="", smt=True):
+    PARTS[ref] = {
+        "ref": ref, "lib": lib, "value": value, "fp": fp,
+        "pins": pins, "pcb": pcb, "sch": sch, "side": side,
+        "lcsc": lcsc, "mpn": mpn or value, "desc": desc, "smt": smt,
+    }
+
+
+# ===========================================================================
+# 1. TOP SIDE (Faces DOWN into Box X3 Cavity — 8 Relays, Modules, 4 Bottom RA Sockets)
+# ===========================================================================
+# --- Row 1 Relays (Y = 10.5, rot=90 portrait 12.5 x 15.9 mm): Power & Ignition ---
+part("K2", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_ACC_L", "3": "B_PLUS", "4": "ACC_OUT", "5": "NC"},
+     pcb=(19.5, 10.5, 90), sch=(274.32, 86.36), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay ACC (Audio/Spion)")
+
+part("K1", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_KONTAK_L", "3": "B_PLUS", "4": "KONTAK_OUT", "5": "NC"},
+     pcb=(32.7, 10.5, 90), sch=(274.32, 60.96), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay ON / IG1 (ECU Mesin)")
+
+part("K8", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_IG2_L", "3": "B_PLUS", "4": "IG2_OUT", "5": "NC"},
+     pcb=(45.9, 10.5, 90), sch=(274.32, 111.76), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay IG2 / AC (Programmable IG2/Trunk/Immo)")
+
+part("K3", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_STARTER_L", "3": "B_PLUS", "4": "STARTER_OUT", "5": "NC"},
+     pcb=(59.1, 10.5, 90), sch=(274.32, 137.16), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay START (Auto-Stop via VBAT)")
+
+# --- Row 2 Relays (Y = 28.5, rot=90 portrait): Central Lock, Sirine & Sein ---
+part("K4", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_UNLOCK_L", "3": "CL_UL_COM", "4": "CL_UL_NO", "5": "CL_UL_NC"},
+     pcb=(19.5, 28.5, 90), sch=(274.32, 162.56), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay Central Lock UNLOCK (SPDT)")
+
+part("K5", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_LOCK_L", "3": "CL_LK_COM", "4": "CL_LK_NO", "5": "CL_LK_NC"},
+     pcb=(32.7, 28.5, 90), sch=(274.32, 187.96), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay Central Lock LOCK (SPDT)")
+
+part("K6", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_BUZZER_L", "3": "B_PLUS", "4": "BUZZER_OUT", "5": "NC"},
+     pcb=(45.9, 28.5, 90), sch=(274.32, 213.36), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay Sirine / Buzzer / Klakson (+12V)")
+
+part("K7", "Sarama:CMA51H-S-DC12V-C", "CMA51H-S-DC12V-C", FP_RELAY,
+     {"1": "+12V", "2": "K_SEIN_L", "3": "B_PLUS", "4": "SEIN_OUT", "5": "NC"},
+     pcb=(59.1, 28.5, 90), sch=(274.32, 238.76), side="top", smt=False,
+     mpn="HKE CMA51H-S-DC12V-C (12V SPDT 15A)", desc="Relay Sein / Hazard (+12V)")
+
+# --- ESP32-C3 SuperMini (Top-Right, USB-C facing top edge Y=0, Antenna Keepout above) ---
+part("U1", "Sarama:ESP32-C3-SuperMini", "ESP32-C3 SuperMini", FP_ESP32C3,
+     {
+         # Left column (top->bottom): GPIO5..10, 20, 21
+         "1":  "HBK_IN",        # GPIO5  (Optocoupler U7 Rem Tangan / Netral)
+         "2":  "VIB_IN",        # GPIO6  (SW-420 Sensor Getar)
+         "3":  "SR_LATCH",      # GPIO7  (74HC595 STCP Latch)
+         "4":  "SR_CLK",        # GPIO8  (74HC595 SHCP Clock — strapping HIGH via 10k pull-up)
+         "5":  "RESET_BTN",     # GPIO9  (SW1 SMD RESET button)
+         "6":  "RF_DATA",       # GPIO10 (RX500 433MHz Data)
+         "7":  "AUX1_DRV",      # GPIO20 (Q1 AO3400A -> AUX1 TRUNK -)
+         "8":  "AUX2_DRV",      # GPIO21 (Q2 AO3400A -> AUX2 WINDOW/WELCOME -)
+         # Right column (top->bottom): 5V, GND, 3V3, GPIO4..0
+         "9":  "+5V",           # 5V In
+         "10": "GND",           # GND
+         "11": "+3V3",          # 3V3 Out
+         "12": "DOOR_SENS",     # GPIO4  (Optocoupler U5 Pintu)
+         "13": "REM_SENS",      # GPIO3  (Optocoupler U4 Rem Kaki)
+         "14": "SR_DATA",       # GPIO2  (74HC595 DS Data — strapping HIGH via 10k pull-up)
+         "15": "BTN_SENS",      # GPIO1  (Tombol Push Start-Stop)
+         "16": "VBAT_ADC",      # GPIO0  (ADC1_CH0 Sensor Voltase Aki 100k/22k)
+     },
+     pcb=(80.5, 20.5, 0), sch=(142.24, 152.40), side="top", smt=False,
+     mpn="ESP32-C3 SuperMini (2x8 2.54mm Female Header, BLE 5.0 + Wi-Fi)",
+     desc="Mikrokontroler Utama Car Smart Key V4.3 (USB-C menghadap sisi atas)")
+
+# --- Direct-Plug RF 433MHz RX500 (Left Edge), C1 Elko, SW-420 ---
+part("JP1", "Connector_Generic:Conn_01x04", "RX500 (433MHz)", FP_RX500_HDR,
+     {"1": "GND", "2": "RF_IN", "3": "RF_IN", "4": "+5V"},
+     pcb=(5.5, 22.0, 0), sch=(25.40, 218.44), side="top", smt=False,
+     mpn="Female Header 1x4 2.54mm (Direct-Plug RX500 433MHz)",
+     desc="Soket Tancap Langsung Modul RF 433MHz RX500")
+
+part("C1", "Device:C_Polarized", "330uF/35V", FP_CAP_RAD,
+     {"1": "+12V", "2": "GND"},
+     pcb=(12.5, 45.0, 0), sch=(88.90, 53.34), side="top", smt=False,
+     mpn="Electrolytic 330uF 35V 105C Radial 8x12mm",
+     desc="Elko Filter Input +12V Aki Mobil")
+
+part("J_VIB", "Connector_Generic:Conn_01x03", "SW-420 (GETAR)", FP_SW420_HDR,
+     {"1": "+3V3", "2": "GND", "3": "VIB_RAW"},
+     pcb=(76.0, 38.5, 90), sch=(30.48, 254.00), side="top", smt=False,
+     mpn="Pin Header 1x3 2.54mm (Modul Sensor Getar SW-420)",
+     desc="Header Modul Sensor Getar / Alarm SW-420")
+
+# --- 4 Bottom Right-Angle Locking Connectors (22 Pins Total, Flush with Y = 68.5 mm) ---
+part("J_PWR", "Connector_Generic:Conn_01x07", "VH3.96-7P PWR", FP_VH7_RA,
+     {
+         "1": "B_PLUS",       # MERAH  (+12V Aki via sekring 30A)
+         "2": "GND",          # HITAM  (Ground / Massa Body)
+         "3": "ACC_OUT",      # BIRU   (ACC / Audio / Spion)
+         "4": "KONTAK_OUT",   # PUTIH  (ON / IG1 ECU)
+         "5": "IG2_OUT",      # HIJAU  (IG2 / AC Blower / Programmable)
+         "6": "STARTER_OUT",  # KUNING (START Dinamo)
+         "7": "SEIN_OUT",     # COKLAT (SEIN / HAZARD +12V)
+     },
+     pcb=(10.3, 54.4, 0), sch=(350.52, 91.44), side="top", smt=False,
+     mpn="Wafer Header VH 3.96mm 7P Siku 90° (B+, GND, ACC, IG1, IG2, START, SEIN)",
+     desc="Soket Arus Besar Power, Ignition & Sein (Standar Warna OEM)")
+
+part("J_CL", "Connector_Generic:Conn_01x06", "XH2.54-6P CL", FP_XH6_RA,
+     {
+         "1": "CL_UL_NC",     # ORANYE       (UNLOCK NC)
+         "2": "CL_UL_COM",    # PUTIH        (UNLOCK COM)
+         "3": "CL_UL_NO",     # KUNING       (UNLOCK NO)
+         "4": "CL_LK_NC",     # ORANYE/HITAM (LOCK NC)
+         "5": "CL_LK_COM",    # PUTIH/HITAM  (LOCK COM)
+         "6": "CL_LK_NO",     # KUNING/HITAM (LOCK NO)
+     },
+     pcb=(40.0, 58.6, 0), sch=(350.52, 175.26), side="top", smt=False,
+     mpn="Wafer Header JST-XH 2.54mm 6P Siku 90° (Central Lock Universal 6-Wire)",
+     desc="Soket Central Lock Universal 6-Kabel (Support Semua Tipe Mobil)")
+
+part("J_SENS", "Connector_Generic:Conn_01x06", "XH2.54-6P SENS", FP_XH6_RA,
+     {
+         "1": "REM_IN",       # ORANYE      (Switch Rem Kaki +12V)
+         "2": "DOOR_IN",      # BIRU        (Switch Pintu GND)
+         "3": "HBK_IN_EXT",   # UNGU        (Switch Rem Tangan / Netral GND)
+         "4": "BUZZER_OUT",   # PINK        (+12V Sirine / Buzzer)
+         "5": "AUX1_OUT",     # ABU-ABU     (AUX1: Buka Bagasi - 500mA)
+         "6": "AUX2_OUT",     # HIJAU/PUTIH (AUX2: Auto-Up Kaca / Welcome Light - 500mA)
+     },
+     pcb=(59.2, 58.6, 0), sch=(30.48, 101.60), side="top", smt=False,
+     mpn="Wafer Header JST-XH 2.54mm 6P Siku 90° (REM, PNT, HBK, +BZ, AUX1, AUX2)",
+     desc="Soket Sensor Rem, Pintu, Rem Tangan, Sirine & 2x AUX")
+
+part("J_BTN", "Connector_Generic:Conn_01x03", "XH2.54-3P BTN", FP_XH3_RA,
+     {
+         "1": "BTN_IN",       # KUNING (Signal Tombol Start-Stop)
+         "2": "+5V",          # MERAH  (+5V LED Tombol)
+         "3": "GND",          # HITAM  (GND Tombol)
+     },
+     pcb=(78.3, 58.6, 0), sch=(30.48, 144.78), side="top", smt=False,
+     mpn="Wafer Header JST-XH 2.54mm 3P Siku 90° (Tombol Push Start-Stop)",
+     desc="Soket Terpisah Tombol Push Start-Stop Engine 3-Pin")
+
+# ===========================================================================
+# 2. BOTTOM SIDE (1-Side PCBA JLCPCB — Faces UP when Box X3 Lid is Opened!)
+# ===========================================================================
+# --- Tactile RESET Button SMD (Accessible immediately when opening Box X3 lid!) ---
+part("SW1", "Switch:SW_Push", "RESET (SMD)", FP_TACT_SMD,
+     {"1": "RESET_BTN", "2": "GND"},
+     pcb=(80.5, 46.5, 0), sch=(25.40, 279.40), side="bot", lcsc="C318884",
+     mpn="Tactile Switch SMD 6x6mm (PTS645 / TS-1187A)",
+     desc="Tombol Reset Wi-Fi / Setup AP (Sisi SMD, akses langsung saat tutup box dibuka)")
+
+# --- Input Protection (F1, D2, D1) under J_PWR plastic body (Y = 64.0, 100% THT-free!) ---
+part("F1", "Device:Fuse", "2A 2410", FP_FUSE2410,
+     {"1": "B_PLUS", "2": "+12V_F"},
+     pcb=(16.0, 64.0, 0), sch=(48.26, 43.18), side="bot", lcsc="C5220732")
+part("D2", "Device:D", "SS34", FP_SMA,
+     {"1": "+12V", "2": "+12V_F"},
+     pcb=(24.5, 64.0, 0), sch=(63.50, 43.18), side="bot", lcsc="C8678")
+part("D1", "Device:D_Zener", "SMBJ18A", FP_SMB,
+     {"1": "+12V", "2": "GND"},
+     pcb=(33.0, 64.0, 0), sch=(78.74, 53.34), side="bot", lcsc="C115342")
+
+# --- Buck XL1509-5.0E1 (SOP-8, 4.5-40V Fixed 5V 2A) in Relay Row 1 center corridor (Y = 9.0) ---
+part("U2", "Regulator_Switching:XL1509-3.3", "XL1509-5.0E1", FP_SOIC8,
+     {"1": "+12V", "2": "BUCK_SW", "3": "+5V_BUCK", "4": "GND",
+      "5": "GND", "6": "GND", "7": "GND", "8": "GND"},
+     pcb=(26.0, 9.0, 0), sch=(127.00, 45.72), side="bot", lcsc="C61063",
+     mpn="XLSEMI XL1509-5.0E1 (SOP-8, 4.5-40V, 5.0V Fixed 2A)")
+part("C2", "Device:C", "10uF/25V", FP_C0805,
+     {"1": "+12V", "2": "GND"},
+     pcb=(19.5, 7.7, 0), sch=(104.14, 53.34), side="bot", lcsc="C15850")
+part("C2B", "Device:C", "100nF", FP_C0805,
+     {"1": "+12V", "2": "GND"},
+     pcb=(19.5, 10.3, 0), sch=(111.76, 53.34), side="bot", lcsc="C49678")
+part("D9", "Device:D", "SS34", FP_SMA,
+     {"1": "BUCK_SW", "2": "GND"},
+     pcb=(34.5, 9.0, 0), sch=(142.24, 53.34), side="bot", lcsc="C8678")
+part("L1", "Device:L", "47uH 2A", FP_IND_7X6,
+     {"1": "BUCK_SW", "2": "+5V_BUCK"},
+     pcb=(45.9, 9.2, 0), sch=(152.40, 45.72), side="bot", lcsc="C167222",
+     mpn="CD75 / 7x7mm 47uH 2A SMD Shielded Inductor")
+part("C3A", "Device:C", "22uF/25V", FP_C0805,
+     {"1": "+5V_BUCK", "2": "GND"},
+     pcb=(53.5, 7.7, 0), sch=(162.56, 45.72), side="bot", lcsc="C45783")
+part("C3B", "Device:C", "22uF/25V", FP_C0805,
+     {"1": "+5V_BUCK", "2": "GND"},
+     pcb=(53.5, 10.3, 0), sch=(170.18, 45.72), side="bot", lcsc="C45783")
+part("D7", "Device:D", "SS34", FP_SMA,
+     {"1": "+5V", "2": "+5V_BUCK"},
+     pcb=(60.0, 9.0, 0), sch=(185.42, 43.18), side="bot", lcsc="C8678")
+part("C3C", "Device:C", "22uF/25V", FP_C0805,
+     {"1": "+5V", "2": "GND"},
+     pcb=(66.5, 7.7, 0), sch=(198.12, 53.34), side="bot", lcsc="C45783")
+part("C4", "Device:C", "100nF", FP_C0805,
+     {"1": "+5V", "2": "GND"},
+     pcb=(66.5, 10.3, 0), sch=(205.74, 53.34), side="bot", lcsc="C49678")
+
+# --- Power LED (Visible immediately when opening Box X3 lid!) ---
+part("SJ1", "Jumper:SolderJumper_2_Bridged", "LED_EN", FP_SJ_BRIDGED,
+     {"1": "+5V", "2": "LED_EN"},
+     pcb=(69.5, 29.5, 90), sch=(215.90, 43.18), side="bot", smt=False)
+part("R1", "Device:R", "10k", FP_R0805,
+     {"1": "LED_EN", "2": "LED_PWR"},
+     pcb=(69.5, 34.0, 0), sch=(226.06, 48.26), side="bot", lcsc="C17414")
+part("D3", "Device:LED", "HIJAU PWR", FP_LED0805,
+     {"1": "GND", "2": "LED_PWR"},
+     pcb=(69.5, 37.0, 0), sch=(226.06, 60.96), side="bot", lcsc="C2297")
+
+# --- 8-Relay Driver Chain: U3A (74HC595D) + U3B (ULN2803A) in Wide Open Corridor Y = 43.5 ---
+part("U3A", "74xx:74HC595", "74HC595D", FP_SOIC16,
+     {
+         "1":  "DRV_ACC",      # QB -> K2 ACC
+         "2":  "DRV_STARTER",  # QC -> K3 START
+         "3":  "DRV_UNLOCK",   # QD -> K4 UNLOCK
+         "4":  "DRV_LOCK",     # QE -> K5 LOCK
+         "5":  "DRV_BUZZER",   # QF -> K6 SIRINE
+         "6":  "DRV_SEIN",     # QG -> K7 SEIN
+         "7":  "DRV_IG2",      # QH -> K8 IG2/AC
+         "8":  "GND",          # GND
+         "9":  "NC",           # QH'
+         "10": "SR_MR",        # /MR (RC Power-On Reset -> 0x00 at boot!)
+         "11": "SR_CLK",       # SHCP (GPIO8 + 10k pull-up)
+         "12": "SR_LATCH",     # STCP (GPIO7 + 10k pull-down)
+         "13": "GND",          # /OE (enabled)
+         "14": "SR_DATA",      # DS   (GPIO2 + 10k pull-up)
+         "15": "DRV_KONTAK",   # QA -> K1 ON/IG1
+         "16": "+3V3",         # VCC
+     },
+     pcb=(54.0, 43.5, 90), sch=(193.04, 129.54), side="bot", lcsc="C5947",
+     mpn="74HC595D (SOIC-16, 8-Bit Shift Register)")
+
+part("U3B", "Transistor_Array:ULN2803A", "ULN2803A", FP_SOIC18W,
+     {
+         "1":  "DRV_KONTAK",   "2":  "DRV_ACC",      "3":  "DRV_STARTER", "4":  "DRV_UNLOCK",
+         "5":  "DRV_LOCK",     "6":  "DRV_BUZZER",   "7":  "DRV_SEIN",    "8":  "DRV_IG2",
+         "9":  "GND",          "10": "+12V",
+         "11": "K_IG2_L",      "12": "K_SEIN_L",     "13": "K_BUZZER_L",  "14": "K_LOCK_L",
+         "15": "K_UNLOCK_L",   "16": "K_STARTER_L",  "17": "K_ACC_L",     "18": "K_KONTAK_L",
+     },
+     pcb=(35.5, 43.5, 90), sch=(226.06, 129.54), side="bot", lcsc="C110443",
+     mpn="ULN2803AG (SOIC-18W, 8-Ch 500mA Darlington Relay Driver)")
+
+# 74HC595 Decoupling, RC Power-On Reset (/MR), & Strapping Pull-Ups (GPIO2/GPIO8 HIGH at boot!)
+part("C13", "Device:C", "100nF", FP_C0805,
+     {"1": "+3V3", "2": "GND"},
+     pcb=(62.5, 41.5, 0), sch=(193.04, 104.14), side="bot", lcsc="C49678")
+part("R31", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "SR_MR"},
+     pcb=(62.5, 44.0, 0), sch=(180.34, 114.30), side="bot", lcsc="C17414",
+     desc="RC Power-On Reset /MR 74HC595 (auto-clear 0x00)")
+part("C14", "Device:C", "100nF", FP_C0805,
+     {"1": "SR_MR", "2": "GND"},
+     pcb=(62.5, 46.5, 0), sch=(180.34, 121.92), side="bot", lcsc="C49678")
+part("R23", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "SR_DATA"},
+     pcb=(80.5, 16.0, 0), sch=(180.34, 134.62), side="bot", lcsc="C17414",
+     desc="Strapping pull-up GPIO2 (HIGH at boot)")
+part("R24", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "SR_CLK"},
+     pcb=(80.5, 19.0, 0), sch=(180.34, 142.24), side="bot", lcsc="C17414",
+     desc="Strapping pull-up GPIO8 (HIGH at boot)")
+part("R32", "Device:R", "10k", FP_R0805,
+     {"1": "SR_LATCH", "2": "GND"},
+     pcb=(80.5, 22.0, 0), sch=(180.34, 149.86), side="bot", lcsc="C17414",
+     desc="Pull-down GPIO7 (STCP latch stable at boot)")
+
+# --- 2x AUX Output N-MOSFET Drivers (AO3400A SOT-23 + 10k pull-down + M7 flyback to +12V) ---
+part("Q1", "Device:Q_NMOS_GSD", "AO3400A", FP_SOT23,
+     {"1": "AUX1_DRV", "2": "GND", "3": "AUX1_OUT"},
+     pcb=(68.5, 43.5, 0), sch=(215.90, 213.36), side="bot", lcsc="C20917",
+     mpn="AO3400A (SOT-23 N-MOSFET 30V 5.7A)", desc="Driver AUX1 (Buka Bagasi / TRUNK -)")
+part("R33", "Device:R", "10k", FP_R0805,
+     {"1": "AUX1_DRV", "2": "GND"},
+     pcb=(68.5, 47.5, 0), sch=(203.20, 213.36), side="bot", lcsc="C17414")
+part("D11", "Device:D", "M7", FP_SMA,
+     {"1": "+12V", "2": "AUX1_OUT"},
+     pcb=(64.0, 52.0, 0), sch=(228.60, 213.36), side="bot", lcsc="C95872",
+     desc="Flyback diode proteksi solenoid AUX1")
+
+part("Q2", "Device:Q_NMOS_GSD", "AO3400A", FP_SOT23,
+     {"1": "AUX2_DRV", "2": "GND", "3": "AUX2_OUT"},
+     pcb=(73.5, 43.5, 0), sch=(215.90, 238.76), side="bot", lcsc="C20917",
+     mpn="AO3400A (SOT-23 N-MOSFET 30V 5.7A)", desc="Driver AUX2 (Auto-Up Kaca / Welcome Light -)")
+part("R34", "Device:R", "10k", FP_R0805,
+     {"1": "AUX2_DRV", "2": "GND"},
+     pcb=(73.5, 47.5, 0), sch=(203.20, 238.76), side="bot", lcsc="C17414")
+part("D12", "Device:D", "M7", FP_SMA,
+     {"1": "+12V", "2": "AUX2_OUT"},
+     pcb=(72.0, 52.0, 0), sch=(228.60, 238.76), side="bot", lcsc="C95872",
+     desc="Flyback diode proteksi beban induktif AUX2")
+
+# --- Sensor Voltase Aki VBAT (100k / 22k + 100nF -> GPIO0 ADC1_CH0, only 0.1mA standby!) ---
+part("R35", "Device:R", "100k", FP_R0805,
+     {"1": "+12V", "2": "VBAT_ADC"},
+     pcb=(80.5, 25.0, 0), sch=(104.14, 114.30), side="bot", lcsc="C17407",
+     desc="Pembagi tegangan atas VBAT (100k, hemat daya 0.1mA)")
+part("R36", "Device:R", "22k", FP_R0805,
+     {"1": "VBAT_ADC", "2": "GND"},
+     pcb=(80.5, 27.6, 0), sch=(104.14, 124.46), side="bot", lcsc="C17560",
+     desc="Pembagi tegangan bawah VBAT (22k -> 15V = 2.70V ADC)")
+part("C15", "Device:C", "100nF", FP_C0805,
+     {"1": "VBAT_ADC", "2": "GND"},
+     pcb=(80.5, 30.2, 0), sch=(114.30, 124.46), side="bot", lcsc="C49678",
+     desc="Filter noise ADC sensor VBAT")
+
+# --- 3x Optocoupler PC817C SMD (U4 REM, U5 PINTU, U7 HBK) under bottom connector bodies (Y = 64.0) ---
+part("U4", "Isolator:PC817", "PC817C (REM)", FP_OPTO_SMD,
+     {"1": "REM_LED_A", "2": "GND", "3": "GND", "4": "REM_RAW"},
+     pcb=(44.5, 64.0, 0), sch=(73.66, 86.36), side="bot", lcsc="C7950",
+     mpn="PC817C SMD (SOP-4 Optocoupler)", desc="Isolasi Optocoupler Switch Rem (+12V)")
+part("D8", "Device:D", "M7", FP_SMA,
+     {"1": "REM_LED_A", "2": "REM_IN"},
+     pcb=(44.5, 52.5, 0), sch=(53.34, 83.82), side="bot", lcsc="C95872")
+part("R16", "Device:R", "2k2", FP_R0805,
+     {"1": "REM_IN", "2": "REM_LED_A"},
+     pcb=(38.5, 52.0, 0), sch=(63.50, 83.82), side="bot", lcsc="C17520")
+part("R17", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "REM_RAW"},
+     pcb=(38.5, 54.6, 0), sch=(86.36, 83.82), side="bot", lcsc="C17414")
+part("R18", "Device:R", "1k", FP_R0805,
+     {"1": "REM_RAW", "2": "REM_SENS"},
+     pcb=(49.8, 52.0, 0), sch=(93.98, 86.36), side="bot", lcsc="C17513")
+part("C11", "Device:C", "100nF", FP_C0805,
+     {"1": "REM_SENS", "2": "GND"},
+     pcb=(49.8, 54.6, 0), sch=(101.60, 93.98), side="bot", lcsc="C49678")
+
+part("U5", "Isolator:PC817", "PC817C (PINTU)", FP_OPTO_SMD,
+     {"1": "DOOR_LED_A", "2": "DOOR_IN", "3": "GND", "4": "DOOR_RAW"},
+     pcb=(57.5, 64.0, 0), sch=(73.66, 114.30), side="bot", lcsc="C7950",
+     mpn="PC817C SMD (SOP-4 Optocoupler)", desc="Isolasi Optocoupler Switch Pintu (GND)")
+part("R25", "Device:R", "3k3", FP_R0805,
+     {"1": "+12V", "2": "DOOR_LED_A"},
+     pcb=(57.8, 52.0, 0), sch=(58.42, 111.76), side="bot", lcsc="C17630")
+part("R26", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "DOOR_RAW"},
+     pcb=(53.8, 54.6, 0), sch=(86.36, 111.76), side="bot", lcsc="C17414")
+part("R27", "Device:R", "1k", FP_R0805,
+     {"1": "DOOR_RAW", "2": "DOOR_SENS"},
+     pcb=(53.8, 52.0, 0), sch=(93.98, 114.30), side="bot", lcsc="C17513")
+part("C12", "Device:C", "100nF", FP_C0805,
+     {"1": "DOOR_SENS", "2": "GND"},
+     pcb=(57.8, 54.6, 0), sch=(101.60, 121.92), side="bot", lcsc="C49678")
+
+part("U7", "Isolator:PC817", "PC817C (HBK)", FP_OPTO_SMD,
+     {"1": "HBK_LED_A", "2": "HBK_IN_EXT", "3": "GND", "4": "HBK_RAW"},
+     pcb=(70.5, 64.0, 0), sch=(73.66, 139.70), side="bot", lcsc="C7950",
+     mpn="PC817C SMD (SOP-4 Optocoupler)", desc="Isolasi Optocoupler Rem Tangan / Netral (GND, Low-Power 0.4mA)")
+part("R28", "Device:R", "10k", FP_R0805,
+     {"1": "+5V", "2": "HBK_LED_A"},
+     pcb=(46.0, 27.2, 0), sch=(58.42, 137.16), side="bot", lcsc="C17414",
+     desc="Resistor hemat daya HBK (0.4mA saat parkir)")
+part("R29", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "HBK_RAW"},
+     pcb=(46.0, 29.8, 0), sch=(86.36, 137.16), side="bot", lcsc="C17414")
+part("R30", "Device:R", "1k", FP_R0805,
+     {"1": "HBK_RAW", "2": "HBK_IN"},
+     pcb=(59.0, 27.2, 0), sch=(93.98, 139.70), side="bot", lcsc="C17513")
+part("C16", "Device:C", "100nF", FP_C0805,
+     {"1": "HBK_IN", "2": "GND"},
+     pcb=(59.0, 29.8, 0), sch=(101.60, 147.32), side="bot", lcsc="C49678")
+
+# --- Tombol Start-Stop Protection (D5, R4, R5, C5) ---
+part("D5", "Device:D", "M7", FP_SMA,
+     {"1": "BTN_PROT", "2": "BTN_IN"},
+     pcb=(81.5, 64.0, 90), sch=(48.26, 152.40), side="bot", lcsc="C95872")
+part("R4", "Device:R", "10k", FP_R0805,
+     {"1": "+3V3", "2": "BTN_PROT"},
+     pcb=(88.0, 50.0, 0), sch=(60.96, 144.78), side="bot", lcsc="C17414")
+part("R5", "Device:R", "1k", FP_R0805,
+     {"1": "BTN_PROT", "2": "BTN_SENS"},
+     pcb=(88.0, 52.6, 0), sch=(68.58, 152.40), side="bot", lcsc="C17513")
+part("C5", "Device:C", "100nF", FP_C0805,
+     {"1": "BTN_SENS", "2": "GND"},
+     pcb=(88.0, 55.2, 0), sch=(78.74, 160.02), side="bot", lcsc="C49678")
+
+# --- RF 433MHz Level-Shifter & RC Filter (R14, R15, C10) in Relay Row 2 center corridor (Y = 27.2) ---
+part("R14", "Device:R", "4k7", FP_R0805,
+     {"1": "RF_IN", "2": "RF_DATA"},
+     pcb=(19.5, 26.2, 0), sch=(48.26, 218.44), side="bot", lcsc="C17673")
+part("R15", "Device:R", "10k", FP_R0805,
+     {"1": "RF_DATA", "2": "GND"},
+     pcb=(19.5, 28.8, 0), sch=(58.42, 226.06), side="bot", lcsc="C17414")
+part("C10", "Device:C", "1nF", FP_C0805,
+     {"1": "RF_DATA", "2": "GND"},
+     pcb=(32.7, 27.2, 0), sch=(68.58, 226.06), side="bot", lcsc="C1588")
+
+# --- SW-420 Filter (R2, C6) ---
+part("R2", "Device:R", "1k", FP_R0805,
+     {"1": "VIB_RAW", "2": "VIB_IN"},
+     pcb=(64.0, 36.5, 0), sch=(48.26, 254.00), side="bot", lcsc="C17513")
+part("C6", "Device:C", "100nF", FP_C0805,
+     {"1": "VIB_IN", "2": "GND"},
+     pcb=(64.0, 39.0, 0), sch=(58.42, 261.62), side="bot", lcsc="C49678")
+
+# Netclasses (2-Layer 1oz/2oz: Power 2.0mm, Medium 1.0mm, Logic 0.25mm)
+NETCLASSES = [
+    ("POWER_HIGH", 2.00, 0.25, ["B_PLUS", "KONTAK_OUT", "ACC_OUT", "IG2_OUT", "STARTER_OUT"]),
+    ("POWER_MED",  1.00, 0.25, [
+        "+12V", "+12V_F", "BUCK_SW", "+5V_BUCK", "+5V", "SEIN_OUT", "BUZZER_OUT",
+        "CL_UL_NC", "CL_UL_COM", "CL_UL_NO", "CL_LK_NC", "CL_LK_COM", "CL_LK_NO",
+        "AUX1_OUT", "AUX2_OUT",
+    ]),
+]

@@ -15,6 +15,11 @@ class ApkUpdateInstallerTest {
                 "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.14-release/Bikora-v3.3.14-release.apk"
             )
         )
+        assertTrue(
+            ApkUpdateInstaller.isTrustedApkDownloadUrl(
+                "https://github.com/codersgabut-smartkey/motor/releases/download/v2.6.6/Bikora-v2.6.6.apk"
+            )
+        )
         assertFalse(
             ApkUpdateInstaller.isTrustedApkDownloadUrl(
                 "http://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.14-release/Bikora-v3.3.14-release.apk"

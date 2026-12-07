@@ -24,7 +24,22 @@
 #include "web_ota_routes.h"
 
 void setup() {
-  // Amankan seluruh 7 pin relay sebelum apapun (anti-glitch saat boot)
+  // Amankan seluruh relay & output sebelum apapun (anti-glitch saat boot)
+#if PCB_V43_X3
+  digitalWrite(PIN_SR_LATCH, LOW); pinMode(PIN_SR_LATCH, OUTPUT);
+  digitalWrite(PIN_SR_CLK, LOW);   pinMode(PIN_SR_CLK, OUTPUT);
+  digitalWrite(PIN_SR_DATA, LOW);  pinMode(PIN_SR_DATA, OUTPUT);
+  relayShiftState = 0x00;
+  flushRelayShiftRegister(); // Pastikan K1..K8 OFF semua segera setelah boot
+
+  digitalWrite(PIN_AUX1, LOW);     pinMode(PIN_AUX1, OUTPUT);
+  digitalWrite(PIN_AUX2, LOW);     pinMode(PIN_AUX2, OUTPUT);
+
+  pinMode(PIN_REM, INPUT_PULLUP);    // Optocoupler U4 Active-LOW
+  pinMode(PIN_SENSOR, INPUT_PULLUP); // Optocoupler U5 Active-LOW
+  pinMode(PIN_HBK, INPUT_PULLUP);    // Optocoupler U7 Active-LOW
+  pinMode(PIN_VIB, INPUT_PULLDOWN);  // SW-420 HIGH saat getar
+#else
   digitalWrite(PIN_KONTAK, LOW);  pinMode(PIN_KONTAK, OUTPUT);
   digitalWrite(PIN_AC, LOW);      pinMode(PIN_AC, OUTPUT);
   digitalWrite(PIN_STARTER, LOW); pinMode(PIN_STARTER, OUTPUT);
@@ -35,6 +50,7 @@ void setup() {
 
   pinMode(PIN_REM, INPUT_PULLDOWN);
   pinMode(PIN_SENSOR, INPUT_PULLDOWN);
+#endif
   pinMode(PIN_RESET_BTN, INPUT_PULLUP);
   pinMode(PIN_RF_RX, INPUT);
   analogReadResolution(12);
@@ -174,6 +190,7 @@ void loop() {
   updateBuzzer();
   updateSein();
   updatePulsaPintu();
+  updateAuxOutputs();
   updateStartMesin();
 
   prosesProximityWiFi();

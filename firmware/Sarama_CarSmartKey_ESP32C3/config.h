@@ -7,7 +7,7 @@
 #define REQUIRE_SERIAL_LOCK         true
 #define COMMERCIAL_LOCKED_SETUP_AP  true
 #define RF_STATIC_ALLOW_UNLOCK_START false  // Anti-replay: RF 433MHz statis hanya boleh LOCK/AMAN kecuali BLE terautentikasi dekat
-#define FIRMWARE_VERSION            "2.6.5"
+#define FIRMWARE_VERSION            "2.6.6"
 #define OTA_MAGIC_MARKER            "SARAMA_CAR_SMARTKEY_ESP32C3_V4"
 #define VEHICLE_TYPE                "car"
 
@@ -38,33 +38,71 @@ static const char*    UDP_DISCOVERY_MAGIC = "SARAMA_CAR_DISCOVER_V1";
 #define CAR_BLE_STATUS_CHAR_UUID  "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
 // ============================================================================
-// 2. PEMETAAN PIN HARDWARE PCB BIKORA CAR PRO V1.0 (ESP32-C3 SUPERMINI)
-//    Full 7x Relay HKE CMA51H-S-DC12V-C via ULN2003ADR (0 MOSFET)
+// 2. PEMETAAN PIN HARDWARE PCB BIKORA CAR PRO (ESP32-C3 SUPERMINI)
+//    PCB_V43_X3 = 1 : V4.3 Box X3 Flagship (8x Relay via 74HC595+ULN2803, 2x AUX, VBAT)
+//    PCB_V43_X3 = 0 : V4.1/V4.2 Legacy (7x Relay direct ULN2003)
 // ============================================================================
-static const uint8_t PIN_KONTAK    = 5;   // GPIO5  -> ULN2003 IN1 -> K1 ON / IGN (Kabel 3 Biru)
-static const uint8_t PIN_AC        = 6;   // GPIO6  -> ULN2003 IN2 -> K2 ACC / AC (Kabel 2 Coklat)
-static const uint8_t PIN_STARTER   = 7;   // GPIO7  -> ULN2003 IN3 -> K3 STARTER  (Kabel 4 Hijau)
-static const uint8_t PIN_BUKA      = 20;  // GPIO20 -> ULN2003 IN4 -> K4 UNLOCK SPDT (Kabel 7-9)
-static const uint8_t PIN_KUNCI     = 21;  // GPIO21 -> ULN2003 IN5 -> K5 LOCK SPDT   (Kabel 10-12)
-static const uint8_t PIN_BUZZER    = 2;   // GPIO2  -> ULN2003 IN6 -> K6 BUZZER/SIRINE (+12V Pink atas, pull-up 1k8)
-static const uint8_t PIN_SEIN      = 8;   // GPIO8  -> ULN2003 IN7 -> K7 SEIN/HAZARD (Kabel 5 Pink, pull-up 1k8)
+#define PCB_V43_X3 1
 
-// Input & Sensor Mobil
-static const uint8_t PIN_BATTERY_ADC = 0;   // GPIO0 (ADC1_CH0) <- Pembagi aki 100k/15k + 100nF
-static const uint8_t PIN_TOMBOL      = 1;   // GPIO1 (ADC1_CH1) <- Tombol Push Start/Stop (D5 M7 + 10k pull-up)
-static const uint8_t PIN_REM         = 3;   // GPIO3 <- Optocoupler U4 PC817 Switch Rem (+12V -> HIGH)
-static const uint8_t PIN_SENSOR      = 4;   // GPIO4 <- Optocoupler U5 PC817 Switch Pintu (GND -> HIGH saat buka)
-static const uint8_t PIN_RESET_BTN   = 9;   // GPIO9 <- Tombol RESET fisik (SW1, Active-LOW, tahan 5 dtk = Setup AP)
-static const uint8_t PIN_RF_RX       = 10;  // GPIO10 <- Receiver RF 433MHz RX500 (Direct-Plug JP1)
+#if PCB_V43_X3
+// 74HC595 Shift Register -> ULN2803A -> 8x Relay CMA51H-S-DC12V-C (15A)
+static const uint8_t PIN_SR_DATA   = 2;   // GPIO2  -> 74HC595 DS   (10k pull-up, strapping HIGH)
+static const uint8_t PIN_SR_CLK    = 8;   // GPIO8  -> 74HC595 SHCP (10k pull-up, strapping HIGH)
+static const uint8_t PIN_SR_LATCH  = 7;   // GPIO7  -> 74HC595 STCP (10k pull-down)
+
+// Virtual Relay Channel Bits pada 74HC595 (QA=0 .. QH=7)
+static const uint8_t PIN_KONTAK    = 0;   // QA -> K1 ON / IG1 (Kabel Putih)
+static const uint8_t PIN_AC        = 1;   // QB -> K2 ACC      (Kabel Biru)
+static const uint8_t PIN_STARTER   = 2;   // QC -> K3 START    (Kabel Kuning)
+static const uint8_t PIN_BUKA      = 3;   // QD -> K4 UNLOCK   (Central Lock)
+static const uint8_t PIN_KUNCI     = 4;   // QE -> K5 LOCK     (Central Lock)
+static const uint8_t PIN_BUZZER    = 5;   // QF -> K6 SIRINE   (Kabel Pink)
+static const uint8_t PIN_SEIN      = 6;   // QG -> K7 SEIN     (Kabel Coklat)
+static const uint8_t PIN_IG2       = 7;   // QH -> K8 IG2 / AC (Kabel Hijau)
+
+// 2x Output AUX N-MOSFET AO3400A (Open-Drain GND, 500mA+ dengan flyback diode)
+static const uint8_t PIN_AUX1      = 20;  // GPIO20 -> AUX1 TRUNK / Buka Bagasi (-)
+static const uint8_t PIN_AUX2      = 21;  // GPIO21 -> AUX2 AUTO-WINDOW / WELCOME LIGHT (-)
+
+// Input & Sensor Mobil (Semua Pin Mandiri — 0 Shared ADC!)
+static const uint8_t PIN_BATTERY_ADC = 0; // GPIO0 (ADC1_CH0) <- Pembagi aki 100k/22k + 100nF (0.1mA)
+static const uint8_t PIN_TOMBOL      = 1; // GPIO1 (ADC1_CH1) <- Tombol Push Start/Stop (D5 + 10k)
+static const uint8_t PIN_REM         = 3; // GPIO3 <- Optocoupler U4 PC817C Rem Kaki (Active-LOW)
+static const uint8_t PIN_SENSOR      = 4; // GPIO4 <- Optocoupler U5 PC817C Pintu    (Active-LOW)
+static const uint8_t PIN_HBK         = 5; // GPIO5 <- Optocoupler U7 PC817C Rem Tangan/Netral (Active-LOW)
+static const uint8_t PIN_VIB         = 6; // GPIO6 <- Modul Sensor Getar SW-420 (HIGH saat getar)
+static const uint8_t PIN_RESET_BTN   = 9; // GPIO9 <- Tombol RESET SMD (SW1 sisi atas SMD, Active-LOW)
+static const uint8_t PIN_RF_RX       = 10;// GPIO10 <- Receiver RF 433MHz RX500 (Direct-Plug JP1)
+
+static const float BATTERY_DIVIDER_RATIO       = (100.0f + 22.0f) / 22.0f; // 5.5455x (15V = 2.70V ADC)
+#else
+static const uint8_t PIN_KONTAK    = 5;   // GPIO5  -> ULN2003 IN1 -> K1 ON / IGN
+static const uint8_t PIN_AC        = 6;   // GPIO6  -> ULN2003 IN2 -> K2 ACC / AC
+static const uint8_t PIN_STARTER   = 7;   // GPIO7  -> ULN2003 IN3 -> K3 STARTER
+static const uint8_t PIN_BUKA      = 20;  // GPIO20 -> ULN2003 IN4 -> K4 UNLOCK SPDT
+static const uint8_t PIN_KUNCI     = 21;  // GPIO21 -> ULN2003 IN5 -> K5 LOCK SPDT
+static const uint8_t PIN_BUZZER    = 2;   // GPIO2  -> ULN2003 IN6 -> K6 BUZZER/SIRINE
+static const uint8_t PIN_SEIN      = 8;   // GPIO8  -> ULN2003 IN7 -> K7 SEIN/HAZARD
+
+static const uint8_t PIN_BATTERY_ADC = 0; // GPIO0 (ADC1_CH0) <- Pembagi aki 100k/15k + 100nF
+static const uint8_t PIN_TOMBOL      = 1; // GPIO1 (ADC1_CH1) <- Tombol Push Start/Stop
+static const uint8_t PIN_REM         = 3; // GPIO3 <- Optocoupler U4 (+U7 di V4.2)
+static const uint8_t PIN_SENSOR      = 4; // GPIO4 <- Optocoupler U5 Pintu + SW-420
+static const uint8_t PIN_RESET_BTN   = 9; // GPIO9 <- Tombol RESET fisik (SW1)
+static const uint8_t PIN_RF_RX       = 10;// GPIO10 <- Receiver RF 433MHz RX500
+
+static const float BATTERY_DIVIDER_RATIO       = (100.0f + 15.0f) / 15.0f; // 7.6667x
+#endif
 
 // ============================================================================
 // 3. PARAMETER TIMING, VOLTASE AKI & PROXIMITY
 // ============================================================================
-static const float BATTERY_DIVIDER_RATIO       = (100.0f + 15.0f) / 15.0f; // 7.6667x
 static const float BATTERY_DIODE_DROP_V        = 0.30f;
 static const float BATTERY_ENGINE_RUNNING_V    = 13.40f;
 static const float BATTERY_LOW_WARN_V          = 11.60f;
 static const float BATTERY_OVERCHARGE_V        = 14.80f;
+static const unsigned long AUX1_TRUNK_PULSE_MS = 800UL;
+static const unsigned long AUX2_WINDOW_PULSE_MS= 1000UL;
 
 static const unsigned long DURASI_STARTER_MAX  = 2500UL;
 static const unsigned long SMART_CRANK_MIN_MS  = 400UL;
