@@ -31,8 +31,20 @@ void prosesInputFisikMobil(unsigned long now) {
     resetBtnHoldStart = 0;
   }
 
-  // 1. Debounce Pedal Rem (GPIO3 via Optocoupler U4 PC817)
-  bool rawRem = (digitalRead(PIN_REM) == HIGH);
+  // 1. Debounce Pedal Rem (U4 PC817 -> 4k7) & Rem Tangan/Netral HBK (U7 PC817 -> 15k) via ADC GPIO3
+  //    Level (pull-down 10k): 0mV = off, ~1260mV = HBK only, ~2140mV = REM only (atau 3150mV di PCB V4.1), ~2320mV = REM+HBK
+  uint32_t remAdcMv = (uint32_t)analogReadMilliVolts(PIN_REM);
+  bool rawRem = (remAdcMv >= 1750UL);
+  bool rawHandbrake = (remAdcMv >= 700UL && remAdcMv < 1750UL) || (remAdcMv >= 2240UL && remAdcMv < 2650UL);
+  if (rawHandbrake != handbrakeLastRaw) {
+    handbrakeLastRaw = rawHandbrake;
+    handbrakeChangedMs = now;
+  }
+  if (elapsedSince(now, handbrakeChangedMs) >= DEBOUNCE_INPUT_MS && rawHandbrake != handbrakeStable) {
+    handbrakeStable = rawHandbrake;
+    broadcastStatusAll();
+  }
+
   if (rawRem != remLastRaw) {
     remLastRaw = rawRem;
     remChangedMs = now;

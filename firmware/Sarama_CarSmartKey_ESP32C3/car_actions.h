@@ -141,6 +141,7 @@ String buildStatusJson() {
   json += "\"rf_aktif\":"      + String(cfg.remoteRFAktif ? "true" : "false") + ",";
   json += "\"alarm_pintu\":"   + String(alarmPintuAktif ? "true" : "false") + ",";
   json += "\"alarm_rem\":"     + String(alarmRemAktif ? "true" : "false") + ",";
+  json += "\"handbrake\":"     + String(handbrakeStable ? "true" : "false") + ",";
   json += "\"battV\":"         + String(cachedBatteryVolts, 2) + ",";
   json += "\"tempC\":"         + String(cachedTempC, 1) + ",";
   json += "\"battLow\":"       + String(batteryLowActive ? "true" : "false") + ",";
