@@ -31,12 +31,13 @@ internal fun WifiMotorViewModel.performConfirmPendingVoiceShutdown() {
                 delay(350L)
             }
         }
+        val vehicleWord = if (uiState.value.isCarMode) "mobil" else "motor"
         transientState.update {
             it.copy(
                 pendingTtsAnnouncement = if (allSucceeded) {
-                    "Baik, mesin motor dimatikan."
+                    "Baik, mesin $vehicleWord dimatikan."
                 } else {
-                    "Maaf, gagal mematikan mesin motor. Periksa koneksi perangkat."
+                    "Maaf, belum dapat mematikan mesin $vehicleWord. Periksa koneksi perangkat."
                 }
             )
         }
@@ -189,7 +190,8 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                         pendingTtsAnnouncement = if (ok) {
                             reply
                         } else {
-                            "Maaf, perintah ${action.label.lowercase()} gagal dijalankan. Periksa koneksi motor."
+                            val vehicleWord = if (uiState.value.isCarMode) "mobil" else "motor"
+                            "Maaf, perintah ${action.label.lowercase()} belum dapat dijalankan. Periksa koneksi $vehicleWord."
                         }
                     )
                 }
@@ -413,7 +415,8 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                             pendingTtsAnnouncement = if (allSucceeded) {
                                 decision.reply
                             } else {
-                                "Maaf, perintah gagal dijalankan. Periksa koneksi perangkat motor."
+                                val vehicleWord = if (uiState.value.isCarMode) "mobil" else "motor"
+                                "Maaf, perintah belum dapat dijalankan. Periksa koneksi perangkat $vehicleWord."
                             }
                         )
                     }

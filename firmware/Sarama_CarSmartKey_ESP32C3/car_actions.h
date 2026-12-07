@@ -393,10 +393,15 @@ void eksekusiPerintah(String cmd) {
   unsigned long now = millis();
   bool isSafetyCmd = cmd.equalsIgnoreCase("mesin/stop") ||
                      cmd.equalsIgnoreCase("kontak/off") ||
+                     cmd.equalsIgnoreCase("starter/lepas") ||
                      cmd.equalsIgnoreCase("keamanan/aman") ||
                      cmd.equalsIgnoreCase("pencarian/sirine/off");
   if (!isSafetyCmd && lastCarCmdMs != 0UL && (unsigned long)(now - lastCarCmdMs) < 350UL) {
     broadcastStatusAll(); // Cooldown senyap (tanpa beep error/tabrakan relay)
+    return;
+  }
+  if (!isSafetyCmd && startState != START_IDLE) {
+    broadcastStatusAll(); // Transisi starter sedang aktif (senyap tanpa beep error)
     return;
   }
   lastCarCmdMs = now;
@@ -406,6 +411,7 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("mesin/start"))             { aksiStartMesin(); }
   else if (cmd.equalsIgnoreCase("mesin/stop"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("starter/tekan"))           { aksiCrankSaja(); }
+  else if (cmd.equalsIgnoreCase("starter/lepas"))           { digitalWrite(PIN_STARTER, LOW); if (startState == START_CRANKING) { startState = START_IDLE; } broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("kontak/on"))               { aksiKontakOn(); }
   else if (cmd.equalsIgnoreCase("kontak/off"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("ac/on"))                   { aksiAcOn(); }

@@ -22,7 +22,7 @@ internal fun WifiMotorViewModel.performToggleDynamicSwitch(
     val currentBool = currentState.dynamicOverrides[item.id]?.boolState ?: item.boolState
     if (currentBool == targetState) {
         emitCommandFeedback(
-            message = "${item.label} sudah ${if (targetState) "aktif" else "mati"} — perintah ke-2 ditolak",
+            message = "${item.label} sudah dalam kondisi ${if (targetState) "aktif" else "nonaktif"}",
             isError = false
         )
         return
@@ -615,7 +615,7 @@ internal fun WifiMotorViewModel.performExecuteAction(
                             autoScanAndSaveModuleIp(silent = false)
                         } else if (action != MotorAction.STARTER_RELEASE) {
                             emitCommandFeedback(
-                                message = "${action.label} gagal — pastikan Hotspot HP aktif & perangkat motor menyala.",
+                                message = "${action.label} belum terkirim — pastikan Hotspot HP aktif & ${if (isCarModeActive) "perangkat mobil" else "perangkat motor"} menyala.",
                                 isError = true,
                                 showScanAction = true
                             )

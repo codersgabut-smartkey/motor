@@ -231,7 +231,7 @@ class MotorHttpClient(
                         }.getOrNull()?.takeIf { it.isNotBlank() }
                             ?: rawBody.take(180).ifBlank { "Kondisi keamanan perangkat belum terpenuhi." }
                         429 -> "Terlalu banyak percobaan Kode salah. Tunggu 20 detik."
-                        else -> "Perangkat motor tidak merespons dengan benar"
+                        else -> "Perangkat kendaraan tidak merespons dengan benar"
                     }
                     MotorCommandResult.Failure(
                         message = failureMessage,
@@ -245,13 +245,13 @@ class MotorHttpClient(
             val latency = (System.currentTimeMillis() - startTime).coerceAtLeast(1L)
             val reason = when {
                 e.message?.contains("timeout", ignoreCase = true) == true ->
-                    "Perangkat motor tidak merespons — pastikan Hotspot HP aktif dan perangkat terhubung."
+                    "Perangkat kendaraan tidak merespons — pastikan Hotspot HP aktif dan perangkat terhubung."
                 e.message?.contains("ECONNREFUSED", ignoreCase = true) == true ->
-                    "Koneksi ditolak — pastikan perangkat motor aktif lalu coba cari ulang."
+                    "Koneksi ditolak — pastikan perangkat kendaraan aktif lalu coba cari ulang."
                 e.message?.contains("ENETUNREACH", ignoreCase = true) == true ||
                     e.message?.contains("EHOSTUNREACH", ignoreCase = true) == true ->
-                    "Perangkat motor tidak terjangkau di jaringan saat ini."
-                else -> "Belum terhubung ke perangkat motor."
+                    "Perangkat kendaraan tidak terjangkau di jaringan saat ini."
+                else -> "Belum terhubung ke perangkat kendaraan."
             }
             MotorCommandResult.Failure(
                 message = reason,
@@ -460,7 +460,7 @@ class MotorHttpClient(
                 if (response.isSuccessful) {
                     onProgress(1f)
                     OtaUploadResult.Success(
-                        message = jsonMessage ?: "Perangkat motor berhasil diperbarui. Sedang memulai ulang...",
+                        message = jsonMessage ?: "Perangkat kendaraan berhasil diperbarui. Sedang memulai ulang...",
                         latencyMs = latency
                     )
                 } else {
@@ -473,7 +473,7 @@ class MotorHttpClient(
         } catch (e: IOException) {
             val msg = when {
                 e.message?.contains("timeout", ignoreCase = true) == true ->
-                    "Waktu kirim habis saat memperbarui. Dekatkan HP ke motor."
+                    "Waktu kirim habis saat memperbarui. Dekatkan HP ke perangkat."
                 else ->
                     "Gagal mengirim pembaruan ke perangkat: koneksi terputus."
             }
@@ -617,9 +617,9 @@ class MotorHttpClient(
             }
         } catch (e: IOException) {
             val msg = if (e.message?.contains("timeout", ignoreCase = true) == true) {
-                "Perangkat motor tidak merespons — pastikan Hotspot HP aktif & terhubung."
+                "Perangkat kendaraan tidak merespons — pastikan Hotspot HP aktif & terhubung."
             } else {
-                "Gagal menghubungi perangkat motor."
+                "Gagal menghubungi perangkat kendaraan."
             }
             Result.failure(IllegalStateException(msg))
         }
