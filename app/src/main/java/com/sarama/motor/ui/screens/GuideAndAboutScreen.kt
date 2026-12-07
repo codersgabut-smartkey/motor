@@ -632,7 +632,7 @@ fun GuideAndAboutScreen(
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
-                                                    text = "Android APK",
+                                                    text = "Aplikasi Android",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -652,7 +652,7 @@ fun GuideAndAboutScreen(
                                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
                                                 Text(
-                                                    text = "Versi Firmware",
+                                                    text = "Versi Modul",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -735,7 +735,7 @@ fun GuideAndAboutScreen(
                                                 .testTag("btn_open_ota_from_about")
                                         ) {
                                             Text(
-                                                text = "Update OTA",
+                                                text = "Perbarui Modul",
                                                 style = MaterialTheme.typography.labelMedium
                                             )
                                         }

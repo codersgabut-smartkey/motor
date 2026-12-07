@@ -66,7 +66,9 @@ data class OfflineMotorVoiceContext(
     val brandModel: String = "",
     val dynamicGauges: List<DynamicFeatureItem> = emptyList(),
     val alarmVibrationAlert: String? = null,
-    val authErrorMessage: String? = null
+    val authErrorMessage: String? = null,
+    val isCarMode: Boolean = false,
+    val hasSeatActuator: Boolean = true
 )
 
 data class OfflineVoiceDecision(

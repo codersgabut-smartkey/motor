@@ -218,8 +218,8 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // ZONE 1: Kokpit Otomotif Premium 3-Tema (Obsidian Radar / Sport Racing HUD / Daylight Pearl)
             item(key = "zone_1_premium_automotive_cockpit") {
@@ -348,196 +348,37 @@ fun DashboardScreen(
                 }
             }
 
-            // ZONE 2: Utilitas Tambahan Khusus Hardware Aktif (ESP32-C3 Motor/Mobil & WeMos Motor)
+            // ZONE 2: Dock Utilitas & Asisten Suara menyatu penuh dengan tema kokpit aktif (muat 1 layar)
             item(key = "zone_2_clean_utilities") {
-                val isDark = isCockpitDarkTheme()
-                val primaryAccent = MaterialTheme.colorScheme.primary
-                val emeraldAccent = if (isDark) StatusOnline else StatusOnlineLight
-                val skyAccent = if (isDark) StatusInfo else StatusInfoLight
-                val hasSavedParking = uiState.settings.lastParkingSpot != null
-                val floatingRunning = uiState.settings.floatingServiceRunning
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = DashboardDockCardShape,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (uiState.isCarMode) {
-                                // ESP32-C3 Mobil (AUTORA PRO): tanpa Remote RF / Hemat Aki Motor
-                                CleanUtilityChip(
-                                    label = if (hasSavedParking) "Parkir ✓" else "Lokasi Parkir",
-                                    iconRes = R.drawable.ic_btn_parking_pin,
-                                    active = hasSavedParking,
-                                    accent = skyAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        showParkingSheet = true
-                                    }
-                                )
-                                CleanUtilityChip(
-                                    label = "Sirine Mobil",
-                                    iconRes = R.drawable.ic_btn_siren_horn,
-                                    active = false,
-                                    accent = primaryAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        onExecuteAction(MotorAction.CAR_SIRINE_ON)
-                                    }
-                                )
-                                CleanUtilityChip(
-                                    label = if (floatingRunning) "Floating ON" else "Floating",
-                                    iconRes = R.drawable.ic_btn_floating_widget,
-                                    active = floatingRunning,
-                                    accent = emeraldAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        onToggleFloating()
-                                    }
-                                )
-                            } else {
-                                // WeMos D1 Mini & ESP32-C3 Motor (BIKORA PRO)
-                                CleanUtilityChip(
-                                    label = "Remote RF",
-                                    iconRes = R.drawable.ic_btn_remote_rf,
-                                    active = uiState.remoteFisikOn,
-                                    accent = primaryAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        onToggleRemoteFisik()
-                                    }
-                                )
-                                CleanUtilityChip(
-                                    label = if (hasSavedParking) "Parkir ✓" else "Parkir",
-                                    iconRes = R.drawable.ic_btn_parking_pin,
-                                    active = hasSavedParking,
-                                    accent = skyAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        showParkingSheet = true
-                                    }
-                                )
-                                CleanUtilityChip(
-                                    label = "Hemat Aki",
-                                    iconRes = R.drawable.ic_btn_battery_saver,
-                                    active = false,
-                                    accent = emeraldAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!uiState.isModuleConnected) {
-                                            onPromptOffline()
-                                            return@CleanUtilityChip
-                                        }
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        showSleepDialog = true
-                                    }
-                                )
-                                CleanUtilityChip(
-                                    label = "Floating",
-                                    iconRes = R.drawable.ic_btn_floating_widget,
-                                    active = floatingRunning,
-                                    accent = emeraldAccent,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        if (!acceptDockUiTap()) return@CleanUtilityChip
-                                        onToggleFloating()
-                                    }
-                                )
-                            }
+                com.sarama.motor.ui.components.ThemedCockpitUtilityDock(
+                    uiState = uiState,
+                    onToggleRemoteFisik = {
+                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
+                        onToggleRemoteFisik()
+                    },
+                    onOpenParkingSheet = {
+                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
+                        showParkingSheet = true
+                    },
+                    onRequestSleepMode = {
+                        if (!uiState.isModuleConnected) {
+                            onPromptOffline()
+                            return@ThemedCockpitUtilityDock
                         }
-
-                        if (!uiState.isCarMode && uiState.settings.autoStartEnabled) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Radar,
-                                        contentDescription = null,
-                                        tint = skyAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Jarak Proximity (${uiState.rssiThresholdDbm} dBm)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onExecuteAction(MotorAction.JARAK_MIN) }
-                                    ) {
-                                        Text(
-                                            text = " − ",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Black,
-                                            color = skyAccent,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onExecuteAction(MotorAction.JARAK_PLUS) }
-                                    ) {
-                                        Text(
-                                            text = " + ",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Black,
-                                            color = skyAccent,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (uiState.settings.smartOfflineVoiceEnabled) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
-
-                            SmartVoiceAssistantBanner(
-                                smartVoiceEnabled = uiState.settings.smartOfflineVoiceEnabled,
-                                volumeVoiceShortcutEnabled = uiState.settings.volumeVoiceShortcutEnabled,
-                                onLaunchMic = onLaunchVoiceCommand
-                            )
-                        }
-                    }
-                }
+                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
+                        showSleepDialog = true
+                    },
+                    onToggleFloating = {
+                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
+                        onToggleFloating()
+                    },
+                    onExecuteAction = { act ->
+                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
+                        onExecuteAction(act)
+                    },
+                    onLaunchVoiceCommand = onLaunchVoiceCommand,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
             }
         }
     }

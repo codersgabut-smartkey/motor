@@ -608,7 +608,7 @@ internal fun OtaFirmwareDialog(
                                 installedReleaseTag = installedReleaseTag
                             )
                             Text(
-                                text = "• Target Hardware: ${connectedVariant.displayLabel}",
+                                text = "• Perangkat Terdeteksi: ${connectedVariant.displayLabel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = infoTint
@@ -649,14 +649,14 @@ internal fun OtaFirmwareDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Cek & Unduh Firmware Resmi Otomatis",
+                            text = "Periksa & Unduh Pembaruan Resmi Otomatis",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (connectedVariant == null) {
                             Text(
-                                text = "Sambungkan perangkat terlebih dahulu agar aplikasi dapat mengenali varian hardware (WeMos / ESP32-C3 Motor / ESP32-C3 Mobil) secara otomatis.",
+                                text = "Sambungkan perangkat terlebih dahulu agar aplikasi dapat mengenali jenis modul (WeMos / ESP32-C3 Motor / ESP32-C3 Mobil) secara otomatis.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -686,13 +686,13 @@ internal fun OtaFirmwareDialog(
                                                     onlineStatusIsError = false
                                                 } else {
                                                     onlineRelease = null
-                                                    onlineStatusNote = "Rilis ${res.release.tagName} belum menyertakan file .bin untuk ${connectedVariant.displayLabel}."
+                                                    onlineStatusNote = "Rilis ${res.release.tagName} belum menyertakan berkas .bin untuk ${connectedVariant.displayLabel}."
                                                     onlineStatusIsError = true
                                                 }
                                             }
                                             is com.sarama.motor.network.ReleaseCheckResult.UpToDate -> {
                                                 onlineRelease = null
-                                                onlineStatusNote = "Firmware sudah versi terbaru (${res.release.tagName}). Tidak perlu diunduh ulang."
+                                                onlineStatusNote = "Perangkat sudah menggunakan versi terbaru (${res.release.tagName}). Tidak perlu diunduh ulang."
                                                 onlineStatusIsError = false
                                             }
                                             is com.sarama.motor.network.ReleaseCheckResult.Error -> {
@@ -711,7 +711,7 @@ internal fun OtaFirmwareDialog(
                                     .minimumInteractiveComponentSize()
                                     .testTag("btn_check_online_ota_bin")
                             ) {
-                                Text(if (isCheckingOnline) "Memeriksa rilis resmi..." else "Cek Update Firmware (${connectedVariant.chipName})")
+                                Text(if (isCheckingOnline) "Memeriksa rilis resmi..." else "Periksa Pembaruan (${connectedVariant.chipName})")
                             }
 
                             val matchedAsset = onlineRelease?.firmwareFor(connectedVariant)
@@ -732,11 +732,11 @@ internal fun OtaFirmwareDialog(
                                             dl.onSuccess { bytes ->
                                                 applyValidatedFirmware(assetName, bytes)
                                                 if (localReadError == null) {
-                                                    onlineStatusNote = "Unduhan selesai & terverifikasi. Tekan Kirim Pembaruan untuk mulai flash."
+                                                    onlineStatusNote = "Unduhan selesai dan terverifikasi. Tekan Kirim Pembaruan untuk memulai pemasangan."
                                                     onlineStatusIsError = false
                                                 }
                                             }.onFailure { err ->
-                                                onlineStatusNote = err.message ?: "Gagal mengunduh file firmware."
+                                                onlineStatusNote = err.message ?: "Gagal mengunduh berkas pembaruan."
                                                 onlineStatusIsError = true
                                             }
                                         }
@@ -752,7 +752,7 @@ internal fun OtaFirmwareDialog(
                                         text = if (isDownloadingOnline) {
                                             "Mengunduh (${(downloadProgress * 100).toInt()}%)..."
                                         } else {
-                                            "Unduh Firmware ${onlineRelease?.tagName.orEmpty()}"
+                                            "Unduh Pembaruan ${onlineRelease?.tagName.orEmpty()}"
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

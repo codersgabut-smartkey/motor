@@ -221,7 +221,7 @@ internal fun MotorEditorDialog(
         onDismissRequest = handleDismiss,
         title = {
             Text(
-                text = if (initialMotor == null) "Tambah Profil Kendaraan" else "Edit Profil Kendaraan",
+                text = if (initialMotor == null) "Tambah Profil Kendaraan" else "Ubah Profil Kendaraan",
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()

@@ -399,12 +399,12 @@ private fun MotorProfileCard(
     val isCarProfile = remember(motor.category) { SaramaDesignTokens.isCarCategory(motor.category) }
     val primaryColor = MaterialTheme.colorScheme.primary
     val cardContainerColor = when {
-        motor.isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.38f else 0.48f)
+        motor.isSelected && isDark -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
         isDark -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val cardBorderColor = when {
-        motor.isSelected -> primaryColor.copy(alpha = if (isDark) 0.52f else 0.45f)
+        motor.isSelected -> primaryColor.copy(alpha = if (isDark) 0.55f else 0.65f)
         isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
     }
@@ -413,8 +413,8 @@ private fun MotorProfileCard(
         shape = MotorCardShape,
         color = cardContainerColor,
         tonalElevation = if (isDark) (if (motor.isSelected) 2.dp else 1.dp) else 0.dp,
-        shadowElevation = if (isDark) 0.dp else 1.5.dp,
-        border = BorderStroke(1.dp, cardBorderColor),
+        shadowElevation = if (isDark || cardContainerColor.alpha < 1f) 0.dp else 1.5.dp,
+        border = BorderStroke(if (motor.isSelected && !isDark) 1.5.dp else 1.dp, cardBorderColor),
         modifier = Modifier
             .fillMaxWidth()
             .clip(MotorCardShape)
@@ -589,7 +589,7 @@ private fun MotorProfileCard(
                 if (isCarProfile) {
                     ModuleCapabilityMiniBadge(
                         icon = SaramaCarFilledIcon,
-                        label = "AUTORA PRO • Central Lock"
+                        label = "AUTORA PRO • Kunci Sentral"
                     )
                 } else if (motor.hasSeatActuator) {
                     ModuleCapabilityMiniBadge(iconRes = R.drawable.ic_motor_seat, label = "Buka Jok")

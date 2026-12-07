@@ -278,7 +278,7 @@ internal fun SmartCockpitHudCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Reset Durasi",
+                            text = "Atur Ulang Durasi",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface

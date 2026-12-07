@@ -88,10 +88,17 @@ object SmartOfflineVoiceEngine {
 
         // 0b. Voice capabilities help ("bisa perintah apa saja", "daftar perintah", "bantuan suara")
         if (isHelpQuestion(normalizedFull)) {
+            val helpReply = if (context.isCarMode) {
+                "Anda bisa bilang: hidupkan mobil, matikan mobil, hidupkan kontak, kunci pintu, buka pintu, " +
+                    "hidupkan atau matikan AC, nyalakan hazard, nyalakan atau matikan sirine, mode aman atau normal, mode senyap, proximity, atau cek status."
+            } else {
+                val seatPart = if (context.hasSeatActuator) "buka jok, " else ""
+                "Anda bisa bilang: hidupkan motor, matikan mesin, panaskan 5 menit, mode aman atau normal, " +
+                    "mode senyap, auto start, remote fisik, sensor getar, ${seatPart}cari motor, tombol melayang, sambungkan motor, atau cek status."
+            }
             return OfflineVoiceDecision(
                 actions = emptyList(),
-                reply = "Anda bisa bilang: hidupkan motor, matikan mesin, panaskan 5 menit, mode aman atau normal, " +
-                    "mode senyap atau suara, auto start, remote fisik, buka jok, cari motor, mode stang, tombol melayang, sambungkan motor, atau cek status.",
+                reply = helpReply,
                 understood = true
             )
         }
@@ -553,7 +560,77 @@ object SmartOfflineVoiceEngine {
             return ClauseMatch(appActions = listOf(VoiceAppAction.QUICK_RECONNECT))
         }
 
-        // 1k. Cari Motor / Answer Back (buzzer beep 3x — evaluated before generic "motor" start/stop rule)
+        // 1k. Mode Mobil (AUTORA PRO): perintah khusus mobil agar 100% sesuai fitur yang tersedia
+        if (context.isCarMode) {
+            if (containsAny(clause, "pintu")) {
+                return when {
+                    containsAny(clause, "buka", "unlock") -> ClauseMatch(actions = listOf(MotorAction.CAR_UNLOCK))
+                    containsAny(clause, "kunci", "tutup", "lock") -> ClauseMatch(actions = listOf(MotorAction.CAR_LOCK))
+                    else -> ClauseMatch()
+                }
+            }
+            if (containsAny(clause, "ac", "audio", "acc", "pendingin")) {
+                return when {
+                    hasOff && !hasOn -> ClauseMatch(actions = listOf(MotorAction.CAR_AC_OFF))
+                    else -> ClauseMatch(actions = listOf(MotorAction.CAR_AC_ON))
+                }
+            }
+            if (containsAny(clause, "hazard", "lampu hazard", "lampu darurat")) {
+                return ClauseMatch(actions = listOf(MotorAction.CAR_HAZARD_TOGGLE))
+            }
+            if (containsAny(clause, "sirine", "sirene", "cari mobil", "bunyikan mobil", "klakson")) {
+                return if (hasOff && !hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_SIRINE_OFF))
+                } else {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_SIRINE_ON))
+                }
+            }
+            if (containsAny(clause, "proximity", "auto start", "otomatis", "keyless")) {
+                return if (hasOff && !hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_PROXIMITY_OFF))
+                } else {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_PROXIMITY_ON))
+                }
+            }
+            if (containsAny(clause, "senyap", "silent", "diam", "mute")) {
+                return if (hasOff && !hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_SILENT_OFF))
+                } else {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_SILENT_ON))
+                }
+            }
+            if (containsAny(clause, "mode normal", "buka kunci", "buka aman")) {
+                return ClauseMatch(actions = listOf(MotorAction.CAR_MODE_NORMAL))
+            }
+            if (containsAny(clause, "mode aman", "kunci aman", "kunci mobil")) {
+                return if (hasOff && !hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_MODE_NORMAL))
+                } else {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_MODE_AMAN))
+                }
+            }
+            if (containsAny(clause, "kontak")) {
+                return if (hasOff && !hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_KONTAK_OFF))
+                } else {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_KONTAK_ON))
+                }
+            }
+            if (containsAny(clause, "mobil", "mesin", "starter")) {
+                return if (hasOff && !hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_ENGINE_STOP))
+                } else if (hasOn) {
+                    ClauseMatch(actions = listOf(MotorAction.CAR_ENGINE_START))
+                } else {
+                    ClauseMatch()
+                }
+            }
+            if (containsAny(clause, "jok", "bagasi", "mode hemat", "hemat daya", "hemat aki", "sleep", "mode stang", "sensor getar")) {
+                return ClauseMatch(statusNote = "Perintah tersebut tidak tersedia pada mode mobil.")
+            }
+        }
+
+        // 1l. Cari Motor / Answer Back (buzzer beep 3x — evaluated before generic "motor" start/stop rule)
         if (containsAny(clause, "cari motor", "dimana motor", "di mana motor", "posisi motor", "answer back", "bunyikan motor", "klakson cari") ||
             (containsAny(clause, "cari", "temukan", "lacak") && containsAny(clause, "motor", "sepeda", "unit") && !containsAny(clause, "modul", "ip", "parkir"))
         ) {
@@ -575,7 +652,11 @@ object SmartOfflineVoiceEngine {
         // 3. Hardware / Smart Keyless Features
         // A. Buka Jok / Bagasi
         if (containsAny(clause, "jok", "bagasi", "seat")) {
-            return ClauseMatch(actions = listOf(MotorAction.SEAT))
+            return if (!context.hasSeatActuator) {
+                ClauseMatch(statusNote = "Fitur buka jok tidak tersedia pada profil motor ini.")
+            } else {
+                ClauseMatch(actions = listOf(MotorAction.SEAT))
+            }
         }
 
         // D. Sensitivitas Jarak / Radius (jarakplus / jarakmin)

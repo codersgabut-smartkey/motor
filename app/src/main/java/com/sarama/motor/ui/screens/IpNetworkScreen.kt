@@ -183,9 +183,8 @@ fun IpNetworkScreen(
             // Unified Telemetry Connection Card
             item(key = "network_header") {
                 SaramaSurfaceCard(
-                    highlighted = isDark && uiState.isModuleConnected,
-                    transparentInLightMode = true,
-                    contentPadding = if (isDark) 16.dp else 4.dp,
+                    highlighted = uiState.isModuleConnected,
+                    contentPadding = 16.dp,
                     contentSpacing = 12.dp
                 ) {
                     Row(

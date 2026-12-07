@@ -568,7 +568,9 @@ private fun WifiMotorViewModel.buildVoiceContextFromUiState(
         brandModel = activeMotor?.brandModel.orEmpty(),
         dynamicGauges = snapshot.espHandshakeConfig?.gauges.orEmpty(),
         alarmVibrationAlert = snapshot.alarmVibrationAlert,
-        authErrorMessage = authErrorMessage
+        authErrorMessage = authErrorMessage,
+        isCarMode = snapshot.isCarMode,
+        hasSeatActuator = activeMotor?.hasSeatActuator ?: true
     )
 }
 

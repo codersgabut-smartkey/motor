@@ -136,24 +136,24 @@ enum class MenuLayoutStyle(
     val description: String
 ) {
     CLASSIC(
-        label = "Radar / Pearl",
-        badge = "Utama",
-        description = "Kokpit utama dengan panggung kendaraan, tombol Start cincin LED & grid kontrol lengkap"
+        label = "Kokpit Utama",
+        badge = "Standar",
+        description = "Kokpit utama dengan tampilan kendaraan, tombol hidup/mati cincin LED, dan panel kendali lengkap"
     ),
     MODERN_COMPACT(
-        label = "Hyper-Glass",
-        badge = "Floating",
-        description = "Gaya minimalis melayang ala Tesla dengan bar Kunci | START | Buka & kartu status cepat"
+        label = "Kaca Melayang",
+        badge = "Ringkas",
+        description = "Tampilan minimalis melayang dengan bilah Kunci | Hidupkan | Buka dan kartu status cepat"
     ),
     SPORT_HUD(
-        label = "Cyber Deck HUD",
-        badge = "Sporty",
-        description = "Dek telemetri 3-kolom (Aki, Sinyal, Status), panggung HUD siku & geser untuk Start"
+        label = "Panel Telemetri",
+        badge = "Sport",
+        description = "Panel informasi 3 kolom (Aki, Sinyal, Status), tampilan siku tegas, dan geser untuk menghidupkan mesin"
     ),
     MINIMAL_ZEN(
-        label = "One-Hand Thumb",
+        label = "Satu Tangan",
         badge = "1 Jempol",
-        description = "Tata letak ergonomis 1 jempol: kendaraan bersih di atas, semua tombol utama di bawah"
+        description = "Tata letak ergonomis satu jempol: tampilan kendaraan bersih di atas, semua tombol utama di bawah"
     );
 
     val usesCompactFourTabs: Boolean
@@ -170,9 +170,9 @@ enum class VehicleMode(
     val shortLabel: String,
     val description: String
 ) {
-    AUTO("Otomatis (Serial)", "Auto", "Deteksi otomatis: prefix serial CAR -> Mobil, lainnya -> Motor"),
-    MOTOR("Mode Motor", "Motor", "Tampilkan kokpit & perintah khusus sepeda motor"),
-    CAR("Mode Mobil", "Mobil", "Tampilkan kokpit & perintah khusus mobil (ACC, ON, Start, Central Lock, Sein)");
+    AUTO("Otomatis (Kode Unit)", "Oto", "Deteksi otomatis berdasarkan kode unit modul: mobil atau sepeda motor"),
+    MOTOR("Mode Motor", "Motor", "Tampilkan kokpit dan perintah khusus sepeda motor"),
+    CAR("Mode Mobil", "Mobil", "Tampilkan kokpit dan perintah khusus mobil (Kelistrikan, Kontak, Starter, Kunci Sentral, Sein)");
 
     companion object {
         fun fromStored(value: String?): VehicleMode =

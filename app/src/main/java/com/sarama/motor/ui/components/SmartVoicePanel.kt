@@ -147,40 +147,73 @@ fun SmartVoiceAssistantBanner(
 
     if (showGuideDialog) {
         VoiceCommandGuideDialog(
+            isCarMode = false,
+            hasSeatActuator = true,
             onDismiss = { showGuideDialog = false }
         )
     }
 }
 
 @Composable
-private fun VoiceCommandGuideDialog(
+internal fun VoiceCommandGuideDialog(
+    isCarMode: Boolean = false,
+    hasSeatActuator: Boolean = true,
     onDismiss: () -> Unit
 ) {
-    val sections = remember {
-        listOf(
-            "Mesin, Kontak & Pemanasan" to listOf(
-                "\"Hidupkan motor\" / \"Matikan motor\"",
-                "\"Hidupkan kontak\" / \"Matikan kontak\"",
-                "\"Panaskan mesin 5 menit\" / \"Matikan pemanasan\"",
-                "\"Buka jok\" / \"Cek status\""
-            ),
-            "Keamanan & Fitur Motor" to listOf(
-                "\"Hidupkan mode aman\" / \"Matikan mode aman\"",
-                "\"Hidupkan mode senyap\" / \"Matikan mode senyap\"",
-                "\"Hidupkan suara\" / \"Matikan suara\"",
-                "\"Hidupkan auto start\" / \"Matikan auto start\"",
-                "\"Hidupkan remote\" / \"Matikan remote\"",
-                "\"Cari motor\" / \"Bunyikan motor\"",
-                "\"Tambah jarak\" / \"Kurangi jarak\" / \"Mode hemat\""
-            ),
-            "Aplikasi & Koneksi" to listOf(
-                "\"Hidupkan mode stang\" / \"Matikan mode stang\"",
-                "\"Hidupkan tombol melayang\" / \"Matikan melayang\"",
-                "\"Hidupkan layar tetap nyala\" / \"Matikan layar tetap\"",
-                "\"Hidupkan mode gelap\" / \"Mode terang\"",
-                "\"Sambungkan ulang\" / \"Cari perangkat\" / \"Simpan lokasi parkir\""
+    val sections = remember(isCarMode, hasSeatActuator) {
+        if (isCarMode) {
+            listOf(
+                "Mesin, Kontak, Pintu & AC" to listOf(
+                    "\"Hidupkan mobil\" / \"Matikan mobil\"",
+                    "\"Hidupkan kontak\" / \"Matikan kontak\"",
+                    "\"Kunci pintu\" / \"Buka pintu\"",
+                    "\"Hidupkan AC\" / \"Matikan AC\"",
+                    "\"Cek status\""
+                ),
+                "Keamanan & Fitur Mobil" to listOf(
+                    "\"Hidupkan mode aman\" / \"Matikan mode aman\"",
+                    "\"Nyalakan hazard\" / \"Matikan hazard\"",
+                    "\"Nyalakan sirine\" / \"Matikan sirine\"",
+                    "\"Hidupkan mode senyap\" / \"Matikan mode senyap\"",
+                    "\"Hidupkan proximity\" / \"Matikan proximity\""
+                ),
+                "Aplikasi & Koneksi" to listOf(
+                    "\"Hidupkan tombol melayang\" / \"Matikan melayang\"",
+                    "\"Hidupkan layar tetap nyala\" / \"Matikan layar tetap\"",
+                    "\"Mode gelap\" / \"Mode terang\"",
+                    "\"Sambungkan ulang\" / \"Cari perangkat\" / \"Simpan lokasi parkir\""
+                )
             )
-        )
+        } else {
+            val engineItems = buildList {
+                add("\"Hidupkan motor\" / \"Matikan motor\"")
+                add("\"Hidupkan kontak\" / \"Matikan kontak\"")
+                add("\"Panaskan mesin 5 menit\" / \"Matikan pemanasan\"")
+                if (hasSeatActuator) {
+                    add("\"Buka jok\" / \"Cek status\"")
+                } else {
+                    add("\"Cek status\"")
+                }
+            }
+            listOf(
+                "Mesin, Kontak & Pemanasan" to engineItems,
+                "Keamanan & Fitur Motor" to listOf(
+                    "\"Hidupkan mode aman\" / \"Matikan mode aman\"",
+                    "\"Hidupkan mode senyap\" / \"Matikan mode senyap\"",
+                    "\"Hidupkan auto start\" / \"Matikan auto start\"",
+                    "\"Hidupkan remote\" / \"Matikan remote\"",
+                    "\"Hidupkan sensor getar\" / \"Matikan sensor getar\"",
+                    "\"Cari motor\" / \"Bunyikan motor\"",
+                    "\"Tambah jarak\" / \"Kurangi jarak\" / \"Mode hemat\""
+                ),
+                "Aplikasi & Koneksi" to listOf(
+                    "\"Hidupkan tombol melayang\" / \"Matikan melayang\"",
+                    "\"Hidupkan layar tetap nyala\" / \"Matikan layar tetap\"",
+                    "\"Mode gelap\" / \"Mode terang\"",
+                    "\"Sambungkan ulang\" / \"Cari perangkat\" / \"Simpan lokasi parkir\""
+                )
+            )
+        }
     }
 
     val isDark = isCockpitDarkTheme()
@@ -197,7 +230,7 @@ private fun VoiceCommandGuideDialog(
         },
         title = {
             Text(
-                text = "Daftar Perintah Suara",
+                text = if (isCarMode) "Perintah Suara Mobil" else "Perintah Suara Motor",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )

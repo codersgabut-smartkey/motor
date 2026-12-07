@@ -42,10 +42,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -57,6 +59,7 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -131,6 +134,9 @@ private val PearlBorder = Color(0xFFE2E8F0)
 private val PearlInk = Color(0xFF0F172A)
 private val PearlMuted = Color(0xFF64748B)
 private val PearlBlue = Color(0xFF2563EB)
+
+// Tinggi seragam untuk kotak gambar motor/mobil di SELURUH tema agar proporsional & muat 1 layar penuh
+private val UNIFORM_HERO_IMAGE_HEIGHT = 114.dp
 
 /**
  * Kokpit Otomotif Premium 3-Tema (Obsidian Radar, Sport Racing HUD, Daylight Pearl)
@@ -313,8 +319,8 @@ private fun ObsidianRadarCockpit(
                         listOf(ObsidianBgTop, ObsidianBgBottom)
                     )
                 )
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Top Bar: BLE/Wi-Fi badge + Switcher AUTO/MOTOR/MOBIL + Ganti Tema
             Row(
@@ -340,7 +346,7 @@ private fun ObsidianRadarCockpit(
                 )
 
                 ThemeCycleChip(
-                    label = "Tema",
+                    label = "Utama",
                     accent = primaryAccent,
                     darkSurface = true,
                     onClick = onCycleThemeStyle
@@ -351,7 +357,7 @@ private fun ObsidianRadarCockpit(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(172.dp)
+                    .height(UNIFORM_HERO_IMAGE_HEIGHT)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.radialGradient(
@@ -393,8 +399,8 @@ private fun ObsidianRadarCockpit(
                 val statusBadge = when {
                     isAlarm -> "ALARM AKTIF!"
                     isCar && uiState.carDoorsLocked -> "PINTU TERKUNCI"
-                    uiState.lockModeAman -> "IMMOBILIZER AKTIF"
-                    isRunning -> "MESIN / KONTAK ON"
+                    uiState.lockModeAman -> "KUNCI PENGAMAN AKTIF"
+                    isRunning -> "MESIN / KONTAK AKTIF"
                     else -> "SIAGA · SIAP JALAN"
                 }
                 Box(
@@ -640,8 +646,8 @@ private fun SportRacingHudCockpit(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(hudBgColors))
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             // Top Racing Telemetry Bar
             Row(
@@ -662,7 +668,7 @@ private fun SportRacingHudCockpit(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "WIFI" else "OFFLINE",
+                        text = if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "WI-FI" else "TERPUTUS",
                         color = if (uiState.isModuleConnected) hudInk else hudMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -671,13 +677,13 @@ private fun SportRacingHudCockpit(
                     Text(
                         text = battText,
                         color = RacingAmber,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Black,
                         fontStyle = FontStyle.Normal,
                         fontFamily = FontFamily.Monospace
                     )
                     ThemeCycleChip(
-                        label = "HUD",
+                        label = "Telemetri",
                         accent = RacingAmber,
                         darkSurface = isDarkTheme,
                         onClick = onCycleThemeStyle
@@ -689,7 +695,7 @@ private fun SportRacingHudCockpit(
             val deckCardBg = if (isDarkTheme) RacingCard else PearlCard
             val deckBorder = if (isDarkTheme) Color(0x26FFFFFF) else PearlBorder
             val signalText = uiState.moduleRssi?.let { "${it} dBm" }
-                ?: if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "WI-FI" else "OFFLINE"
+                ?: if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "WI-FI" else "TERPUTUS"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -697,39 +703,39 @@ private fun SportRacingHudCockpit(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(deckCardBg)
-                        .border(1.dp, deckBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .border(1.dp, deckBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                 ) {
-                    Text("AKI 12V", color = hudMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(battText, color = RacingAmber, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                    Text("AKI 12V", color = hudMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(battText, color = RacingAmber, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(deckCardBg)
-                        .border(1.dp, deckBorder, RoundedCornerShape(14.dp))
+                        .border(1.dp, deckBorder, RoundedCornerShape(12.dp))
                         .clickable(onClick = onRefreshConnection)
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                 ) {
-                    Text("SINYAL", color = hudMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(signalText, color = hudInk, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1)
+                    Text("SINYAL", color = hudMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(signalText, color = hudInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, maxLines = 1)
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(deckCardBg)
-                        .border(1.dp, deckBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .border(1.dp, deckBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                 ) {
-                    Text("STATUS", color = hudMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("STATUS", color = hudMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = if (uiState.lockModeAman) "AMAN" else if (isRunning) "AKTIF" else "SIAGA",
                         color = if (uiState.lockModeAman) RacingRed else if (isRunning) MotorEmerald else RacingAmber,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Black
                     )
                 }
@@ -739,7 +745,7 @@ private fun SportRacingHudCockpit(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(166.dp)
+                    .height(UNIFORM_HERO_IMAGE_HEIGHT)
                     .clip(RoundedCornerShape(18.dp))
                     .background(if (isDarkTheme) Color(0xFF0B0D12) else PearlCard)
                     .border(1.dp, Color(0x33FF6B00), RoundedCornerShape(18.dp))
@@ -756,7 +762,7 @@ private fun SportRacingHudCockpit(
                 )
             }
 
-            // Status Strip: KONTAK / ACC | SARAMA SMARTKEY | IMMOBILIZER
+            // Status Strip: KONTAK / KELISTRIKAN | SARAMA | KEAMANAN
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -764,9 +770,9 @@ private fun SportRacingHudCockpit(
             ) {
                 Text(
                     text = if (isCar) {
-                        if (uiState.carAcOn || uiState.ignitionOn) "ACC / MESIN ON" else "MESIN MATI"
+                        if (uiState.carAcOn || uiState.ignitionOn) "MESIN AKTIF" else "MESIN MATI"
                     } else {
-                        if (uiState.ignitionOn) "KONTAK ON" else "KONTAK OFF"
+                        if (uiState.ignitionOn) "KONTAK AKTIF" else "KONTAK MATI"
                     },
                     color = if (uiState.ignitionOn || (isCar && uiState.carAcOn)) RacingAmber else hudMuted,
                     fontSize = 11.sp,
@@ -953,8 +959,8 @@ private fun DaylightPearlCockpit(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Top Bar: SARAMA + MOTOR|MOBIL + BLE Connected + Theme
             Row(
@@ -977,7 +983,7 @@ private fun DaylightPearlCockpit(
                     onSelect = onSelectVehicleMode
                 )
                 ThemeCycleChip(
-                    label = "Pearl",
+                    label = "Utama",
                     accent = PearlBlue,
                     darkSurface = false,
                     onClick = onCycleThemeStyle
@@ -988,7 +994,7 @@ private fun DaylightPearlCockpit(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(168.dp)
+                    .height(UNIFORM_HERO_IMAGE_HEIGHT)
                     .clickable(onClick = onOpenVehiclePicker),
                 shape = RoundedCornerShape(22.dp),
                 color = PearlCard,
@@ -1020,7 +1026,7 @@ private fun DaylightPearlCockpit(
                                 .background(if (uiState.isModuleConnected) MotorEmerald else PearlMuted)
                         )
                         Text(
-                            text = if (uiState.isBleActive) "BLE 5.0 · Terhubung" else if (uiState.isModuleConnected) "Wi-Fi · Aktif" else "Offline",
+                            text = if (uiState.isBleActive) "BLE 5.0 · Terhubung" else if (uiState.isModuleConnected) "Wi-Fi · Aktif" else "Terputus",
                             color = PearlMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1206,7 +1212,7 @@ private fun DaylightPearlCockpit(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PearlSwitchItem("Proximity", uiState.settings.autoStartEnabled) {
+                            PearlSwitchItem("Otomatis", uiState.settings.autoStartEnabled) {
                                 onExecuteAction(if (uiState.settings.autoStartEnabled) MotorAction.CAR_PROXIMITY_OFF else MotorAction.CAR_PROXIMITY_ON)
                             }
                             PearlSwitchItem("Alarm Rem", uiState.carAlarmBrake) {
@@ -1222,7 +1228,7 @@ private fun DaylightPearlCockpit(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PearlSwitchItem("Proximity", uiState.settings.autoStartEnabled, onToggleAutoStart)
+                            PearlSwitchItem("Otomatis", uiState.settings.autoStartEnabled, onToggleAutoStart)
                             PearlSwitchItem("Getar", uiState.settings.vibrationSensorEnabled, onToggleVibrationSensor)
                             PearlSwitchItem("Senyap", uiState.settings.silenceMode, onToggleSilence)
                         }
@@ -1255,7 +1261,7 @@ private fun TactileStartStopButton(
         label = "start_ring_sweep"
     )
 
-    val outerSize = if (isLightMode) 114.dp else 134.dp
+    val outerSize = if (isLightMode) 88.dp else 96.dp
 
     Box(
         modifier = Modifier
@@ -1332,32 +1338,32 @@ private fun TactileStartStopButton(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = if (isLightMode) "" else "ENGINE",
+                text = if (isLightMode) "" else "MESIN",
                 color = if (isLightMode) PearlMuted else Color(0xFF94A3B8),
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.6.sp
+                letterSpacing = 1.4.sp
             )
             Text(
                 text = when {
                     isLocked -> "TERKUNCI"
-                    isRunning -> "STOP"
-                    isLightMode -> "START"
-                    else -> "START / STOP"
+                    isRunning -> "MATIKAN"
+                    isLightMode -> "HIDUPKAN"
+                    else -> "HIDUP / MATI"
                 },
                 color = if (isLightMode) PearlInk else Color.White,
-                fontSize = if (isLightMode) 16.sp else 14.sp,
+                fontSize = if (isLightMode) 13.sp else 11.5.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 0.8.sp
+                letterSpacing = 0.5.sp
             )
             if (!isLightMode) {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isHolding) "MENYALAKAN..." else if (isRunning) "TAHAN UNTUK STOP" else "TAHAN UNTUK START",
+                    text = if (isHolding) "MENYALAKAN..." else if (isRunning) "TAHAN MATI" else "TAHAN HIDUP",
                     color = ringColor.copy(alpha = 0.90f),
-                    fontSize = 8.sp,
+                    fontSize = 7.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
+                    letterSpacing = 0.5.sp
                 )
             }
         }
@@ -1392,33 +1398,33 @@ private fun SlideToStartBar(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .height(46.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(Brush.horizontalGradient(trackGradient))
-            .border(1.5.dp, borderColor, RoundedCornerShape(28.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(24.dp))
             .padding(4.dp)
     ) {
-        val thumbSizePx = with(density) { 46.dp.toPx() }
+        val thumbSizePx = with(density) { 38.dp.toPx() }
         val maxDragPx = (constraints.maxWidth - thumbSizePx).coerceAtLeast(1f)
 
         Text(
             text = when {
                 isLocked -> "BUKA MODE AMAN DULU"
                 isRunning -> "GESER UNTUK MATIKAN MESIN  >>>"
-                else -> "GESER UNTUK START MESIN  >>>"
+                else -> "GESER UNTUK HIDUPKAN MESIN  >>>"
             },
             color = labelInk,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Normal,
-            letterSpacing = 0.9.sp,
+            letterSpacing = 0.8.sp,
             modifier = Modifier.align(Alignment.Center)
         )
 
         Box(
             modifier = Modifier
                 .offset { IntOffset(animatedOffset.roundToInt(), 0) }
-                .size(46.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(Brush.radialGradient(listOf(RacingAmber, RacingRed)))
                 .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
@@ -1628,10 +1634,10 @@ private fun TelemetryStripRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1641,24 +1647,24 @@ private fun TelemetryStripRow(
                 Text(
                     text = battText,
                     color = ink,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace
                 )
-                Text(text = "AKI", color = PearlMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(text = "AKI", color = PearlMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.75f)
-                    .height(4.dp)
+                    .height(3.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(Color.White.copy(alpha = 0.10f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(((batteryVolts ?: 12.4f) - 10.5f).div(4.2f).coerceIn(0.15f, 1f))
-                        .height(4.dp)
+                        .height(3.dp)
                         .background(battColor)
                 )
             }
@@ -1666,9 +1672,9 @@ private fun TelemetryStripRow(
 
         // BLE / Wi-Fi
         Text(
-            text = if (isBle) "BLE 5.0" else if (isConnected) "WI-FI" else "OFFLINE",
+            text = if (isBle) "BLE 5.0" else if (isConnected) "WI-FI" else "TERPUTUS",
             color = if (isConnected) accent else PearlMuted,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Black,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
@@ -1685,13 +1691,13 @@ private fun TelemetryStripRow(
                 imageVector = Icons.Default.Shield,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = statusText,
                 color = ink,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold
             )
         }
@@ -1721,17 +1727,17 @@ private fun GlassActionTile(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(18.dp))
+            .border(1.dp, border, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(30.dp)
                 .clip(CircleShape)
                 .background(accent.copy(alpha = if (active) 0.24f else 0.12f)),
             contentAlignment = Alignment.Center
@@ -1740,14 +1746,14 @@ private fun GlassActionTile(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
                 tint = if (active || !darkSurface) accent else Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 color = titleColor,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1755,7 +1761,7 @@ private fun GlassActionTile(
             Text(
                 text = subtitle,
                 color = subColor,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1786,26 +1792,26 @@ private fun RacingLedSwitchTile(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(tileBg)
-            .border(1.dp, tileBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, tileBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Top Glowing LED Strip
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.55f)
-                .height(4.dp)
+                .height(3.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(if (ledActive) ledColor else inactiveLed)
         )
         Text(
             text = title,
             color = titleColor,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Normal,
             maxLines = 1
@@ -2138,8 +2144,8 @@ private fun HyperGlassFloatingCockpit(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Clean Header: Brand + Vehicle Switcher + Theme Chip
             Row(
@@ -2171,7 +2177,7 @@ private fun HyperGlassFloatingCockpit(
                     onSelect = onSelectVehicleMode
                 )
                 ThemeCycleChip(
-                    label = "Glass",
+                    label = "Melayang",
                     accent = accent,
                     darkSurface = isDarkTheme,
                     onClick = onCycleThemeStyle
@@ -2182,11 +2188,11 @@ private fun HyperGlassFloatingCockpit(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(if (isDarkTheme) Color(0xFF0B0D12) else Color.White)
-                    .border(1.dp, borderCol, RoundedCornerShape(24.dp))
+                    .border(1.dp, borderCol, RoundedCornerShape(22.dp))
                     .clickable(onClick = onOpenVehiclePicker)
-                    .padding(bottom = 8.dp)
+                    .padding(bottom = 6.dp)
             ) {
                 VehicleRadarCanvas(
                     isCar = isCar,
@@ -2197,7 +2203,7 @@ private fun HyperGlassFloatingCockpit(
                     isLightMode = !isDarkTheme,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(156.dp)
+                        .height(UNIFORM_HERO_IMAGE_HEIGHT)
                 )
                 Row(
                     modifier = Modifier
@@ -2208,7 +2214,7 @@ private fun HyperGlassFloatingCockpit(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "● ${if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "Wi-Fi" else "Offline"} · $battText",
+                        text = "● ${if (uiState.isBleActive) "BLE 5.0" else if (uiState.isModuleConnected) "Wi-Fi" else "Terputus"} · $battText",
                         color = if (uiState.isModuleConnected) accent else muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -2548,8 +2554,8 @@ private fun OneHandThumbCockpit(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(heroBg)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2572,7 +2578,7 @@ private fun OneHandThumbCockpit(
                         onSelect = onSelectVehicleMode
                     )
                     ThemeCycleChip(
-                        label = "1-Jempol",
+                        label = "1 Jempol",
                         accent = accent,
                         darkSurface = isDarkTheme,
                         onClick = onCycleThemeStyle
@@ -2588,7 +2594,7 @@ private fun OneHandThumbCockpit(
                     isLightMode = !isDarkTheme,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(152.dp)
+                        .height(UNIFORM_HERO_IMAGE_HEIGHT)
                         .clickable(onClick = onOpenVehiclePicker)
                 )
             }
@@ -2597,11 +2603,11 @@ private fun OneHandThumbCockpit(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(sheetBg)
-                    .border(1.dp, borderCol, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .border(1.dp, borderCol, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 // Status mini strip
                 Row(
@@ -2612,7 +2618,7 @@ private fun OneHandThumbCockpit(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "● ${if (uiState.isModuleConnected) "TERHUBUNG" else "OFFLINE"} · $battText",
+                        text = "● ${if (uiState.isModuleConnected) "TERHUBUNG" else "TERPUTUS"} · $battText",
                         color = if (uiState.isModuleConnected) accent else muted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -2628,24 +2634,24 @@ private fun OneHandThumbCockpit(
                 // Big 3-Column Thumb Primary Row: [Kunci/Aman] | [GIANT ENGINE] | [Buka/Jok]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(tileBg)
-                            .border(1.dp, if (uiState.lockModeAman || uiState.carDoorsLocked) HazardAmber else borderCol, RoundedCornerShape(20.dp))
+                            .border(1.dp, if (uiState.lockModeAman || uiState.carDoorsLocked) HazardAmber else borderCol, RoundedCornerShape(18.dp))
                             .clickable {
                                 onExecuteAction(
                                     if (isCar) MotorAction.CAR_LOCK
                                     else if (uiState.lockModeAman) MotorAction.MODE_NORMAL else MotorAction.MODE_AMAN
                                 )
                             }
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_btn_lock_door),
@@ -2782,7 +2788,7 @@ private fun OneHandThumbCockpit(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (uiState.settings.autoStartEnabled) "● Proximity" else "Proximity",
+                        text = if (uiState.settings.autoStartEnabled) "● Otomatis" else "Otomatis",
                         color = if (uiState.settings.autoStartEnabled) accent else muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -2832,6 +2838,402 @@ private fun OneHandThumbCockpit(
                 }
             }
         }
+    }
+}
+
+/**
+ * Dock Utilitas & Asisten Suara yang 100% menyatu dengan gaya visual tema kokpit aktif
+ * (Obsidian Radar, Sport Racing HUD, Daylight Pearl, HyperGlass Floating, One-Hand Thumb)
+ * serta dipadatkan agar seluruh kokpit muat penuh dalam 1 layar tanpa perlu scroll.
+ */
+@Composable
+fun ThemedCockpitUtilityDock(
+    uiState: WifiMotorUiState,
+    onToggleRemoteFisik: () -> Unit,
+    onOpenParkingSheet: () -> Unit,
+    onRequestSleepMode: () -> Unit,
+    onToggleFloating: () -> Unit,
+    onExecuteAction: (MotorAction) -> Unit,
+    onLaunchVoiceCommand: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val style = uiState.settings.menuLayoutStyle
+    val isDarkTheme = isCockpitDarkTheme()
+    val isCar = uiState.isCarMode
+    val hasSeatActuator = !isCar && (uiState.selectedMotor?.hasSeatActuator ?: true)
+    val hasSavedParking = uiState.settings.lastParkingSpot != null
+    val floatingRunning = uiState.settings.floatingServiceRunning
+    var showVoiceGuideDialog by remember { mutableStateOf(false) }
+
+    val isHudStyle = style == MenuLayoutStyle.SPORT_HUD
+    val shellCorner = when (style) {
+        MenuLayoutStyle.SPORT_HUD -> 20.dp
+        MenuLayoutStyle.MODERN_COMPACT -> 26.dp
+        else -> 24.dp
+    }
+    val tileCorner = when (style) {
+        MenuLayoutStyle.SPORT_HUD -> 12.dp
+        MenuLayoutStyle.MINIMAL_ZEN -> 16.dp
+        else -> 14.dp
+    }
+    val shellBgColors = when (style) {
+        MenuLayoutStyle.SPORT_HUD -> if (isDarkTheme) listOf(RacingBgTop, RacingBgBottom) else listOf(Color(0xFFF8FAFC), Color(0xFFE2E8F0))
+        MenuLayoutStyle.MODERN_COMPACT -> if (isDarkTheme) listOf(Color(0xFF070A0F), Color(0xFF0B101B)) else listOf(Color(0xFFF6F8FC), Color(0xFFF6F8FC))
+        MenuLayoutStyle.MINIMAL_ZEN -> if (isDarkTheme) listOf(Color(0xFF10141F), Color(0xFF0D111A)) else listOf(Color(0xFFF3F6FA), Color(0xFFF3F6FA))
+        MenuLayoutStyle.CLASSIC -> if (isDarkTheme) listOf(ObsidianBgTop, ObsidianBgBottom) else listOf(PearlBg, PearlBg)
+    }
+    val shellBorder = when (style) {
+        MenuLayoutStyle.SPORT_HUD -> RacingAmber.copy(alpha = if (isDarkTheme) 0.28f else 0.40f)
+        MenuLayoutStyle.MODERN_COMPACT -> if (isDarkTheme) Color(0x18FFFFFF) else PearlBorder
+        MenuLayoutStyle.MINIMAL_ZEN -> if (isDarkTheme) Color(0x1EFFFFFF) else PearlBorder
+        MenuLayoutStyle.CLASSIC -> if (isDarkTheme) ObsidianBorder else PearlBorder
+    }
+    val tileBg = when (style) {
+        MenuLayoutStyle.SPORT_HUD -> if (isDarkTheme) RacingCard else PearlCard
+        MenuLayoutStyle.MODERN_COMPACT -> if (isDarkTheme) Color(0xFF111622) else Color.White
+        MenuLayoutStyle.MINIMAL_ZEN -> if (isDarkTheme) Color(0xFF181F30) else Color.White
+        MenuLayoutStyle.CLASSIC -> if (isDarkTheme) ObsidianCard else PearlCard
+    }
+    val tileBorder = when (style) {
+        MenuLayoutStyle.SPORT_HUD -> if (isDarkTheme) Color(0x26FFFFFF) else PearlBorder
+        MenuLayoutStyle.MODERN_COMPACT -> if (isDarkTheme) Color(0x18FFFFFF) else PearlBorder
+        MenuLayoutStyle.MINIMAL_ZEN -> if (isDarkTheme) Color(0x1EFFFFFF) else PearlBorder
+        MenuLayoutStyle.CLASSIC -> if (isDarkTheme) ObsidianBorder else PearlBorder
+    }
+    val ink = if (isDarkTheme) Color.White else PearlInk
+    val muted = if (isDarkTheme) Color(0xFF94A3B8) else PearlMuted
+    val primaryAccent = when {
+        isHudStyle -> RacingAmber
+        uiState.lockModeAman -> HazardAmber
+        isCar && isDarkTheme -> CarIceBlue
+        isCar -> PearlBlue
+        isDarkTheme -> MotorCyan
+        else -> PearlBlue
+    }
+    val emeraldAccent = MotorEmerald
+    val skyAccent = if (isDarkTheme) CarIceBlue else PearlBlue
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, shellBorder, RoundedCornerShape(shellCorner)),
+        shape = RoundedCornerShape(shellCorner),
+        color = shellBgColors.first(),
+        shadowElevation = if (isDarkTheme) 8.dp else 4.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(shellBgColors))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isCar) {
+                    ThemedUtilityTile(
+                        label = if (hasSavedParking) "Parkir ✓" else "Parkir",
+                        iconRes = R.drawable.ic_btn_parking_pin,
+                        active = hasSavedParking,
+                        accent = skyAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenParkingSheet
+                    )
+                    ThemedUtilityTile(
+                        label = "Sirine",
+                        iconRes = R.drawable.ic_btn_siren_horn,
+                        active = false,
+                        accent = primaryAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onExecuteAction(MotorAction.CAR_SIRINE_ON) }
+                    )
+                    ThemedUtilityTile(
+                        label = if (floatingRunning) "Melayang ✓" else "Melayang",
+                        iconRes = R.drawable.ic_btn_floating_widget,
+                        active = floatingRunning,
+                        accent = emeraldAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleFloating
+                    )
+                } else {
+                    ThemedUtilityTile(
+                        label = "Remot Fisik",
+                        iconRes = R.drawable.ic_btn_remote_rf,
+                        active = uiState.remoteFisikOn,
+                        accent = primaryAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleRemoteFisik
+                    )
+                    ThemedUtilityTile(
+                        label = if (hasSavedParking) "Parkir ✓" else "Parkir",
+                        iconRes = R.drawable.ic_btn_parking_pin,
+                        active = hasSavedParking,
+                        accent = skyAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenParkingSheet
+                    )
+                    ThemedUtilityTile(
+                        label = "Hemat Aki",
+                        iconRes = R.drawable.ic_btn_battery_saver,
+                        active = false,
+                        accent = emeraldAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = onRequestSleepMode
+                    )
+                    ThemedUtilityTile(
+                        label = "Melayang",
+                        iconRes = R.drawable.ic_btn_floating_widget,
+                        active = floatingRunning,
+                        accent = emeraldAccent,
+                        tileBg = tileBg,
+                        tileBorder = tileBorder,
+                        ink = ink,
+                        muted = muted,
+                        corner = tileCorner,
+                        showHudLed = isHudStyle,
+                        darkSurface = isDarkTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = onToggleFloating
+                    )
+                }
+            }
+
+            if (!isCar && uiState.settings.autoStartEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(tileCorner))
+                        .background(tileBg)
+                        .border(1.dp, tileBorder, RoundedCornerShape(tileCorner))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Radar,
+                            contentDescription = null,
+                            tint = skyAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Jarak Otomatis (${uiState.rssiThresholdDbm} dBm)",
+                            color = ink,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(skyAccent.copy(alpha = 0.14f))
+                                .border(1.dp, skyAccent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                .clickable { onExecuteAction(MotorAction.JARAK_MIN) }
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                        ) {
+                            Text("−", color = skyAccent, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(skyAccent.copy(alpha = 0.14f))
+                                .border(1.dp, skyAccent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                .clickable { onExecuteAction(MotorAction.JARAK_PLUS) }
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                        ) {
+                            Text("+", color = skyAccent, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+            }
+
+            if (uiState.settings.smartOfflineVoiceEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(tileCorner))
+                        .background(tileBg)
+                        .border(1.dp, tileBorder, RoundedCornerShape(tileCorner))
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .testTag("card_smart_voice_strip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(primaryAccent.copy(alpha = 0.18f))
+                            .border(1.dp, primaryAccent.copy(alpha = 0.45f), CircleShape)
+                            .clickable(onClick = onLaunchVoiceCommand)
+                            .testTag("btn_voice_command"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Mic,
+                            contentDescription = "Ucapkan Perintah Suara",
+                            tint = primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onLaunchVoiceCommand)
+                    ) {
+                        Text(
+                            text = if (isCar) "Asisten Suara Mobil" else "Asisten Suara",
+                            color = ink,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (uiState.settings.volumeVoiceShortcutEnabled) {
+                                "Ketuk mikrofon atau tekan Volume 2x cepat"
+                            } else {
+                                "Ketuk mikrofon untuk perintah suara tanpa internet"
+                            },
+                            color = muted,
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0))
+                            .clickable { showVoiceGuideDialog = true }
+                            .testTag("btn_open_voice_guide"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Daftar Perintah Suara",
+                            tint = ink.copy(alpha = 0.85f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showVoiceGuideDialog) {
+        VoiceCommandGuideDialog(
+            isCarMode = isCar,
+            hasSeatActuator = hasSeatActuator,
+            onDismiss = { showVoiceGuideDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ThemedUtilityTile(
+    label: String,
+    @androidx.annotation.DrawableRes iconRes: Int,
+    active: Boolean,
+    accent: Color,
+    tileBg: Color,
+    tileBorder: Color,
+    ink: Color,
+    muted: Color,
+    corner: androidx.compose.ui.unit.Dp,
+    showHudLed: Boolean,
+    darkSurface: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val bg = if (active) accent.copy(alpha = if (darkSurface) 0.18f else 0.12f) else tileBg
+    val border = if (active) accent.copy(alpha = 0.65f) else tileBorder
+    val iconTint = if (active) accent else if (darkSurface) Color.White.copy(alpha = 0.82f) else muted
+    val textTint = if (active) accent else ink
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(corner))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(corner))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (showHudLed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (active) accent else if (darkSurface) Color(0xFF334155) else Color(0xFFCBD5E1))
+            )
+        }
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = label,
+            tint = iconTint,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            color = textTint,
+            fontSize = 10.sp,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

@@ -200,7 +200,7 @@ fun SaramaSurfaceCard(
     val useTransparentLight = !isDark && transparentInLightMode
     val containerColor = when {
         useTransparentLight -> Color.Transparent
-        highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.36f else 0.48f)
+        highlighted && isDark -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
         isDark -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
@@ -208,18 +208,18 @@ fun SaramaSurfaceCard(
         null
     } else {
         val borderColor = when {
-            highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.50f else 0.45f)
+            highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.60f)
             isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
         }
-        BorderStroke(1.dp, borderColor)
+        BorderStroke(if (highlighted && !isDark) 1.5.dp else 1.dp, borderColor)
     }
 
     Surface(
         shape = shape,
         color = containerColor,
         tonalElevation = if (isDark) 1.dp else 0.dp,
-        shadowElevation = if (isDark || useTransparentLight) 0.dp else 1.5.dp,
+        shadowElevation = if (isDark || useTransparentLight || containerColor.alpha < 1f) 0.dp else 1.5.dp,
         border = borderStroke,
         modifier = modifier.fillMaxWidth()
     ) {
