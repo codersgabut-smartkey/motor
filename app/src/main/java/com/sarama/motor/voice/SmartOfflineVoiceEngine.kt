@@ -552,11 +552,23 @@ object SmartOfflineVoiceEngine {
             return ClauseMatch(appActions = listOf(VoiceAppAction.CAPTURE_PARKING))
         }
 
-        // 1j. Scan IP & Sambung Ulang Modul
-        if (containsAny(clause, "scan modul", "scan ip", "cari modul", "cari ip", "deteksi modul", "pindai")) {
+        // 1j. Scan IP & Sambung Ulang Perangkat
+        if (containsAny(
+                clause,
+                "scan modul", "scan perangkat", "scan ip",
+                "cari modul", "cari perangkat", "cari alat", "cari ip",
+                "deteksi modul", "deteksi perangkat", "pindai"
+            )
+        ) {
             return ClauseMatch(appActions = listOf(VoiceAppAction.SCAN_MODULE_IP))
         }
-        if (containsAny(clause, "sambung ulang", "sambungkan ulang", "hubungkan ulang", "hubungkan modul", "konek ulang", "reconnect")) {
+        if (containsAny(
+                clause,
+                "sambung ulang", "sambungkan ulang", "sambungkan perangkat",
+                "hubungkan ulang", "hubungkan modul", "hubungkan perangkat",
+                "konek ulang", "reconnect"
+            )
+        ) {
             return ClauseMatch(appActions = listOf(VoiceAppAction.QUICK_RECONNECT))
         }
 
@@ -632,7 +644,7 @@ object SmartOfflineVoiceEngine {
 
         // 1l. Cari Motor / Answer Back (buzzer beep 3x — evaluated before generic "motor" start/stop rule)
         if (containsAny(clause, "cari motor", "dimana motor", "di mana motor", "posisi motor", "answer back", "bunyikan motor", "klakson cari") ||
-            (containsAny(clause, "cari", "temukan", "lacak") && containsAny(clause, "motor", "sepeda", "unit") && !containsAny(clause, "modul", "ip", "parkir"))
+            (containsAny(clause, "cari", "temukan", "lacak") && containsAny(clause, "motor", "sepeda", "unit") && !containsAny(clause, "modul", "perangkat", "ip", "parkir"))
         ) {
             return ClauseMatch(actions = listOf(MotorAction.FIND_MOTOR))
         }
@@ -662,9 +674,17 @@ object SmartOfflineVoiceEngine {
         // D. Sensitivitas Jarak / Radius (jarakplus / jarakmin)
         if (containsAny(clause, "jarak", "radius", "sensitivitas")) {
             return when {
-                containsAny(clause, "tambah", "plus", "naik", "jauh", "perjauh", "besar", "tinggi", "maksimal", "+") || (hasOn && !hasOff) ->
+                containsAny(
+                    clause,
+                    "tambah", "tambahkan", "tambahi", "plus", "naik", "naikkan",
+                    "jauh", "perjauh", "jauhkan", "besar", "besarkan", "perbesar", "tinggi", "maksimal", "+"
+                ) || (hasOn && !hasOff) ->
                     ClauseMatch(actions = listOf(MotorAction.JARAK_PLUS))
-                containsAny(clause, "kurang", "min", "minus", "turun", "dekat", "perdekat", "kecil", "rendah", "minimal", "-") || (hasOff && !hasOn) ->
+                containsAny(
+                    clause,
+                    "kurang", "kurangi", "kurangkan", "min", "minus", "turun", "turunkan",
+                    "dekat", "perdekat", "dekatkan", "kecil", "kecilkan", "perkecil", "pendek", "rendah", "minimal", "-"
+                ) || (hasOff && !hasOn) ->
                     ClauseMatch(actions = listOf(MotorAction.JARAK_MIN))
                 else -> ClauseMatch()
             }

@@ -210,6 +210,59 @@ fun DashboardScreen(
         return true
     }
 
+    val fingerprintStartRequired = uiState.settings.fingerprintMotorControlEnabled
+    val isLiveConnected = uiState.isModuleConnected || uiState.isWebSocketConnected
+    val vehicleWord = if (uiState.isCarMode) "Mobil" else "Motor"
+
+    fun runWithFingerprintIfNeeded(
+        actionLabel: String,
+        onAuthorized: () -> Unit
+    ) {
+        if (!fingerprintStartRequired || !isLiveConnected) {
+            onAuthorized()
+            return
+        }
+        com.sarama.motor.network.BiometricAuthHelper.authenticate(
+            context = context,
+            title = "$actionLabel via Sidik Jari",
+            subtitle = "Tempelkan sidik jari pemilik untuk melanjutkan pada $vehicleWord",
+            mode = com.sarama.motor.network.BiometricPromptMode.FINGERPRINT,
+            negativeButtonText = "Batal",
+            onNegativeButton = {},
+            onSuccess = onAuthorized,
+            onError = { errMsg ->
+                if (errMsg.isNotBlank()) {
+                    Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
+    val guardedExecuteAction: (MotorAction) -> Unit = { action ->
+        val requiresFingerprintStart = when (action) {
+            MotorAction.IGNITION_ON,
+            MotorAction.DIRECT_START,
+            MotorAction.ENGINE_START,
+            MotorAction.STARTER_PRESS,
+            MotorAction.CAR_KONTAK_ON,
+            MotorAction.CAR_ENGINE_START -> true
+            else -> false
+        }
+        if (requiresFingerprintStart) {
+            runWithFingerprintIfNeeded(action.label) { onExecuteAction(action) }
+        } else {
+            onExecuteAction(action)
+        }
+    }
+
+    val guardedToggleIgnition: () -> Unit = {
+        if (!uiState.ignitionOn) {
+            runWithFingerprintIfNeeded("Nyalakan Kontak $vehicleWord") { onToggleIgnition() }
+        } else {
+            onToggleIgnition()
+        }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -221,14 +274,14 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // ZONE 1: Kokpit Otomotif Premium 3-Tema (Obsidian Radar / Sport Racing HUD / Daylight Pearl)
+            // ZONE 1: Kokpit Otomotif Premium 5-Tema
             item(key = "zone_1_premium_automotive_cockpit") {
                 com.sarama.motor.ui.components.PremiumAutomotiveCockpit(
                     uiState = uiState,
                     onSelectVehicleMode = onUpdateVehicleMode,
                     onCycleThemeStyle = onCycleThemeStyle,
-                    onExecuteAction = onExecuteAction,
-                    onToggleIgnition = onToggleIgnition,
+                    onExecuteAction = guardedExecuteAction,
+                    onToggleIgnition = guardedToggleIgnition,
                     onToggleAutoStart = onToggleAutoStart,
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
