@@ -37,6 +37,7 @@
 #include <WebSocketsServer.h>
 #include <RCSwitch.h>
 #include <Updater.h>
+#include <Ticker.h>
 
 // Urutan include modul internal (jangan diubah)
 #include "config.h"

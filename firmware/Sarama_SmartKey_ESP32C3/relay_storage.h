@@ -36,9 +36,28 @@ inline void cancelFinderSequence() {
   finderWaitingGap = false;
 }
 
+void onBeepCutoffTimer() {
+  setRelay(PIN_RELAY_BEEP, false);
+  beepHardwareCutoffFired = true;
+}
+
+inline void disarmBeepHardwareCutoff() {
+  beepCutoffTicker.detach();
+  beepHardwareCutoffFired = false;
+}
+
+inline void armBeepHardwareCutoff(unsigned long onDurationMs) {
+  beepCutoffTicker.detach();
+  beepHardwareCutoffFired = false;
+  uint32_t safeMs = (onDurationMs > BEEP_LONG_ON_MS) ? (uint32_t)BEEP_LONG_ON_MS : (uint32_t)onDurationMs;
+  if (safeMs == 0) safeMs = (uint32_t)BEEP_ON_MS;
+  beepCutoffTicker.once_ms(safeMs, onBeepCutoffTimer);
+}
+
 inline void stopFinderSequenceCompletely() {
-  if (isFinderSequenceActive() || beepRemaining > 0) {
+  if (isFinderSequenceActive() || beepRemaining > 0 || beepIsHigh) {
     cancelFinderSequence();
+    disarmBeepHardwareCutoff();
     beepRemaining = 0;
     beepIsHigh = false;
     activeBeepOnMs = BEEP_ON_MS;
@@ -49,6 +68,7 @@ inline void stopFinderSequenceCompletely() {
 }
 
 void allRelaysOffSafe() {
+  disarmBeepHardwareCutoff();
   setRelay(PIN_RELAY_KONTAK,  false);
   setRelay(PIN_RELAY_STARTER, false);
   setRelay(PIN_RELAY_JOK,     false);
@@ -208,7 +228,8 @@ void saveConfig() {
 }
 
 void updateEepromDebounce(unsigned long now) {
-  if (eepromDirty && (elapsedSince(now, eepromDirtySinceMs) >= EEPROM_DEBOUNCE_MS)) {
+  if (eepromDirty && !beepIsHigh && beepRemaining == 0 &&
+      (elapsedSince(now, eepromDirtySinceMs) >= EEPROM_DEBOUNCE_MS)) {
     flushConfigNow();
   }
 }
@@ -422,10 +443,11 @@ void triggerBeepPulse(uint8_t count, unsigned long onDurationMs, bool forceSound
   if (!preserveFinder) {
     cancelFinderSequence();
   }
+  disarmBeepHardwareCutoff();
   alarmHornPulse = false;
   hotspotWarnPulse = false;
   unsigned long now = millis();
-  activeBeepOnMs = onDurationMs;
+  activeBeepOnMs = (onDurationMs > BEEP_LONG_ON_MS) ? BEEP_LONG_ON_MS : onDurationMs;
   if (beepIsHigh) {
     setRelay(PIN_RELAY_BEEP, false);
     beepIsHigh = false;
@@ -435,8 +457,9 @@ void triggerBeepPulse(uint8_t count, unsigned long onDurationMs, bool forceSound
   }
   beepRemaining = count;
   beepIsHigh = true;
-  setRelay(PIN_RELAY_BEEP, true);
   beepTimerMs = now;
+  setRelay(PIN_RELAY_BEEP, true);
+  armBeepHardwareCutoff(activeBeepOnMs);
 }
 
 void queueBeep(uint8_t count)          { triggerBeepPulse(count, BEEP_ON_MS, false, false); }
@@ -452,6 +475,15 @@ void startFinderBeepSequence() {
 
 void updateBeepTimer(unsigned long now) {
   if (beepRemaining == 0) {
+    if (beepIsHigh || beepHardwareCutoffFired) {
+      disarmBeepHardwareCutoff();
+      beepIsHigh = false;
+      activeBeepOnMs = BEEP_ON_MS;
+    }
+    if (!alarmTriggered && !hotspotCountdownWarnActive) {
+      // Failsafe keras: pastikan pin buzzer selalu OFF saat idle agar mustahil nyangkut bunyi panjang
+      setRelay(PIN_RELAY_BEEP, false);
+    }
     if (finderWaitingGap) {
       if (alarmTriggered) {
         cancelFinderSequence();
@@ -469,12 +501,12 @@ void updateBeepTimer(unsigned long now) {
     }
     return;
   }
-  unsigned long interval = beepIsHigh ? activeBeepOnMs : BEEP_GAP_MS;
-  if (elapsedSince(now, beepTimerMs) >= interval) {
-    beepTimerMs = now;
-    if (beepIsHigh) {
+  if (beepIsHigh) {
+    if (beepHardwareCutoffFired || elapsedSince(now, beepTimerMs) >= activeBeepOnMs) {
+      disarmBeepHardwareCutoff();
       beepIsHigh = false;
       setRelay(PIN_RELAY_BEEP, false);
+      beepTimerMs = now;
       beepRemaining--;
       if (beepRemaining == 0) {
         activeBeepOnMs = BEEP_ON_MS;
@@ -485,10 +517,12 @@ void updateBeepTimer(unsigned long now) {
           finderSequenceActive = false;
         }
       }
-    } else {
-      beepIsHigh = true;
-      setRelay(PIN_RELAY_BEEP, true);
     }
+  } else if (elapsedSince(now, beepTimerMs) >= BEEP_GAP_MS) {
+    beepIsHigh = true;
+    beepTimerMs = now;
+    setRelay(PIN_RELAY_BEEP, true);
+    armBeepHardwareCutoff(activeBeepOnMs);
   }
 }
 

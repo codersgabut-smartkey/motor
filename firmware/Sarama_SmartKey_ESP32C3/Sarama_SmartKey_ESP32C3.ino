@@ -21,6 +21,7 @@
 #include <WebSocketsServer.h>
 #include <RCSwitch.h>
 #include <Update.h>
+#include <Ticker.h>
 #include <esp_task_wdt.h>
 
 // Urutan include modul internal (jangan diubah)

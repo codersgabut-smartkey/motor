@@ -903,7 +903,7 @@ internal fun CommandFeedbackToastOverlay(
 ) {
     LaunchedEffect(feedback?.nonce) {
         if (feedback != null) {
-            delay(3400L)
+            delay(if (feedback.isError) 3800L else 2200L)
             onDismiss()
         }
     }
@@ -912,28 +912,28 @@ internal fun CommandFeedbackToastOverlay(
         visible = feedback != null,
         enter = slideInVertically(
             initialOffsetY = { fullHeight -> -(fullHeight + 36) },
-            animationSpec = tween(200, easing = FastOutSlowInEasing)
-        ) + fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Top),
+            animationSpec = tween(190, easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(160)) + expandVertically(expandFrom = Alignment.Top),
         exit = slideOutVertically(
             targetOffsetY = { fullHeight -> -(fullHeight + 36) },
-            animationSpec = tween(180, easing = FastOutSlowInEasing)
-        ) + fadeOut(tween(160)) + shrinkVertically(shrinkTowards = Alignment.Top),
+            animationSpec = tween(170, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(150)) + shrinkVertically(shrinkTowards = Alignment.Top),
         modifier = modifier
     ) {
         val current = feedback ?: return@AnimatedVisibility
         val isDark = isCockpitDarkTheme()
         val accent = if (current.isError) {
-            if (isDark) StatusWarningBright else StatusWarningLight
+            if (isDark) StatusDanger else StatusDangerLight
         } else {
             if (isDark) StatusOnline else StatusOnlineLight
         }
         val containerColor = if (current.isError) {
-            MaterialTheme.colorScheme.errorContainer
+            if (isDark) Color(0xF02B1117) else Color(0xFFFDF2F4)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLowest
         }
         val contentColor = if (current.isError) {
-            MaterialTheme.colorScheme.onErrorContainer
+            if (isDark) Color(0xFFFFD9DF) else Color(0xFF7F1D1D)
         } else {
             MaterialTheme.colorScheme.onSurface
         }
@@ -941,8 +941,12 @@ internal fun CommandFeedbackToastOverlay(
         Surface(
             shape = shape,
             color = containerColor,
-            tonalElevation = 6.dp,
-            shadowElevation = 4.dp,
+            tonalElevation = if (isDark) 6.dp else 2.dp,
+            shadowElevation = 6.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = accent.copy(alpha = if (isDark) 0.45f else 0.35f)
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
@@ -950,52 +954,63 @@ internal fun CommandFeedbackToastOverlay(
                 .clickable(onClick = onDismiss)
                 .testTag("toast_command_feedback")
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (current.isError) Icons.Filled.Info else Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = if (current.isError) MaterialTheme.colorScheme.error else accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = current.message,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
+                Text(
+                    text = current.message,
+                    style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (current.showScanAction) {
-                    TextButton(
-                        onClick = onScanIp,
+                    Surface(
+                        color = accent.copy(alpha = 0.16f),
+                        shape = CircleShape,
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onScanIp)
                             .testTag("btn_toast_scan_ip")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Radar,
-                            contentDescription = "Sambungkan Perangkat Motor",
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = " Sambung",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Radar,
+                                contentDescription = "Sambungkan Perangkat",
+                                tint = accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Sambung",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accent
+                            )
+                        }
                     }
                 }
             }

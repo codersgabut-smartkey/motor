@@ -673,7 +673,7 @@ private fun SportRacingHudCockpit(
                         color = RacingAmber,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Black,
-                        fontStyle = FontStyle.Italic,
+                        fontStyle = FontStyle.Normal,
                         fontFamily = FontFamily.Monospace
                     )
                     ThemeCycleChip(
@@ -771,7 +771,7 @@ private fun SportRacingHudCockpit(
                     color = if (uiState.ignitionOn || (isCar && uiState.carAcOn)) RacingAmber else hudMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    fontStyle = FontStyle.Italic
+                    fontStyle = FontStyle.Normal
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -779,7 +779,7 @@ private fun SportRacingHudCockpit(
                         color = hudInk,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
-                        fontStyle = FontStyle.Italic,
+                        fontStyle = FontStyle.Normal,
                         letterSpacing = 1.5.sp
                     )
                     Text(
@@ -795,7 +795,7 @@ private fun SportRacingHudCockpit(
                     color = if (uiState.lockModeAman) RacingRed else MotorEmerald,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    fontStyle = FontStyle.Italic
+                    fontStyle = FontStyle.Normal
                 )
             }
 
@@ -1410,7 +1410,7 @@ private fun SlideToStartBar(
             color = labelInk,
             fontSize = 11.sp,
             fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
+            fontStyle = FontStyle.Normal,
             letterSpacing = 0.9.sp,
             modifier = Modifier.align(Alignment.Center)
         )
@@ -1807,7 +1807,7 @@ private fun RacingLedSwitchTile(
             color = titleColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
+            fontStyle = FontStyle.Normal,
             maxLines = 1
         )
         Text(

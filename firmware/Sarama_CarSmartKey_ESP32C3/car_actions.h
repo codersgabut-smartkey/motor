@@ -8,14 +8,35 @@
 // ============================================================================
 // BUZZER (K6) & SEIN/HAZARD (K7) NON-BLOCKING ENGINE
 // ============================================================================
+void onCarBuzCutoffTimer() {
+  digitalWrite(PIN_BUZZER, LOW);
+  buzHardwareCutoffFired = true;
+}
+
+inline void disarmCarBuzCutoff() {
+  buzCutoffTicker.detach();
+  buzHardwareCutoffFired = false;
+}
+
+inline void armCarBuzCutoff(int durasiOn) {
+  buzCutoffTicker.detach();
+  buzHardwareCutoffFired = false;
+  uint32_t safeMs = (durasiOn <= 0) ? 120U : (durasiOn > 500 ? 500U : (uint32_t)durasiOn);
+  buzCutoffTicker.once_ms(safeMs, onCarBuzCutoffTimer);
+}
+
 void bip(int jumlah, int durasiOn = 120, int durasiOff = 180, bool force = false) {
+  if (jumlah <= 0 || durasiOn <= 0) return;
   if ((!force && cfg.modeSilent) || alarmPintuAktif) return;
+  sirineManualAktif = false;
+  disarmCarBuzCutoff();
   buzSisaBip     = jumlah;
-  buzOnMs        = durasiOn;
-  buzOffMs       = durasiOff;
+  buzOnMs        = (durasiOn > 500) ? 500 : durasiOn;
+  buzOffMs       = (durasiOff < 0) ? 0 : durasiOff;
   buzSedangNyala = true;
   buzTimer       = millis();
   digitalWrite(PIN_BUZZER, HIGH);
+  armCarBuzCutoff(buzOnMs);
 }
 
 void kedipSein(int jumlah) {
@@ -29,6 +50,7 @@ void kedipSein(int jumlah) {
 void updateBuzzer() {
   unsigned long now = millis();
   if (alarmPintuAktif) {
+    disarmCarBuzCutoff();
     if (buzSedangNyala && elapsedSince(now, buzTimer) >= 250) {
       digitalWrite(PIN_BUZZER, LOW);
       buzSedangNyala = false;
@@ -40,16 +62,27 @@ void updateBuzzer() {
     }
     return;
   }
-  if (buzSisaBip <= 0) return;
-  if (buzSedangNyala && elapsedSince(now, buzTimer) >= (unsigned long)buzOnMs) {
+  if (buzSisaBip <= 0) {
+    if (buzSedangNyala || buzHardwareCutoffFired) {
+      disarmCarBuzCutoff();
+      buzSedangNyala = false;
+    }
+    if (!sirineManualAktif) {
+      digitalWrite(PIN_BUZZER, LOW);
+    }
+    return;
+  }
+  if (buzSedangNyala && (buzHardwareCutoffFired || elapsedSince(now, buzTimer) >= (unsigned long)buzOnMs)) {
+    disarmCarBuzCutoff();
     digitalWrite(PIN_BUZZER, LOW);
     buzSedangNyala = false;
     buzSisaBip--;
     buzTimer = now;
   } else if (!buzSedangNyala && buzSisaBip > 0 && elapsedSince(now, buzTimer) >= (unsigned long)buzOffMs) {
-    digitalWrite(PIN_BUZZER, HIGH);
     buzSedangNyala = true;
     buzTimer = now;
+    digitalWrite(PIN_BUZZER, HIGH);
+    armCarBuzCutoff(buzOnMs);
   }
 }
 
@@ -162,6 +195,8 @@ void aksiBukaPintu() {
   alarmPintuAktif    = false;
   alarmRemAktif      = false;
   alarmRemBunyi      = false;
+  sirineManualAktif  = false;
+  disarmCarBuzCutoff();
   digitalWrite(PIN_BUZZER, LOW);
   if (!hazardAktif) digitalWrite(PIN_SEIN, LOW);
   mulaiPulsaPintu(PIN_BUKA);
@@ -372,8 +407,8 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("lampu/hazard"))            { hazardAktif = !hazardAktif; seinTimer = millis(); digitalWrite(PIN_SEIN, hazardAktif ? HIGH : LOW); seinSedangNyala = hazardAktif; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("keamanan/aman"))           { setModeAman(true); aksiKunciPintu(); }
   else if (cmd.equalsIgnoreCase("keamanan/normal"))         { setModeAman(false); aksiBukaPintu(); }
-  else if (cmd.equalsIgnoreCase("pencarian/sirine/on"))     { digitalWrite(PIN_BUZZER, HIGH); kedipSein(3); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("pencarian/sirine/off"))    { digitalWrite(PIN_BUZZER, LOW); buzSisaBip = 0; alarmPintuAktif = false; alarmRemAktif = false; alarmRemBunyi = false; if (!hazardAktif) digitalWrite(PIN_SEIN, LOW); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("pencarian/sirine/on"))     { disarmCarBuzCutoff(); buzSisaBip = 0; buzSedangNyala = false; sirineManualAktif = true; digitalWrite(PIN_BUZZER, HIGH); kedipSein(3); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("pencarian/sirine/off"))    { disarmCarBuzCutoff(); sirineManualAktif = false; digitalWrite(PIN_BUZZER, LOW); buzSisaBip = 0; buzSedangNyala = false; alarmPintuAktif = false; alarmRemAktif = false; alarmRemBunyi = false; if (!hazardAktif) digitalWrite(PIN_SEIN, LOW); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/alarm_rem/on"))      { alarmRemAktif = true; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/alarm_rem/off"))     { alarmRemAktif = false; alarmRemBunyi = false; siapAlarmRem = true; buzSisaBip = 0; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/senyap/on"))         { cfg.modeSilent = true; saveConfig(); broadcastStatusAll(); }

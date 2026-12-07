@@ -190,7 +190,6 @@ internal fun WifiMotorViewModel.performExecuteAction(
     // Strict anti-2nd-command guard across all modes BEFORE network send
     if (action == MotorAction.DIRECT_START || action == MotorAction.ENGINE_START) {
         if (directStartInFlight) {
-            emitCommandFeedback(message = "Proses menghidupkan motor sedang berjalan — perintah ke-2 ditolak", isError = false)
             onFinished?.invoke(true)
             return
         }
@@ -201,39 +200,38 @@ internal fun WifiMotorViewModel.performExecuteAction(
     val hasKnownAutoStartState = isConnectedLive || autoStartSeq > 0L || prevSnapshot.optimisticAutoStart != null
     val hasKnownSilenceState = isConnectedLive || silenceSeq > 0L || prevSnapshot.optimisticSilenceMode != null
     val hasKnownVibrationSensorState = isConnectedLive || vibrationSensorSeq > 0L || prevSnapshot.optimisticVibrationSensor != null
-    val alreadyInStateMsg = when (action) {
+    val alreadyInState = when (action) {
         MotorAction.IGNITION_ON ->
-            if (prevSnapshot.ignitionOn && !prevSnapshot.lockModeAman) "Kontak motor sudah ON — perintah ke-2 ditolak" else null
+            prevSnapshot.ignitionOn && !prevSnapshot.lockModeAman
         MotorAction.IGNITION_OFF ->
-            if (hasKnownIgnitionState && !prevSnapshot.ignitionOn && !prevSnapshot.warmUpTimer.isRunning) "Mesin dan kontak motor memang sudah mati" else null
+            hasKnownIgnitionState && !prevSnapshot.ignitionOn && !prevSnapshot.warmUpTimer.isRunning
         MotorAction.DIRECT_START ->
-            if (!prevSnapshot.lockModeAman && prevSnapshot.ignitionOn && (engineStartedInCycle || prevSnapshot.engineStartedInCycle)) "Mesin motor sudah dalam keadaan hidup — perintah ke-2 ditolak" else null
+            !prevSnapshot.lockModeAman && prevSnapshot.ignitionOn && (engineStartedInCycle || prevSnapshot.engineStartedInCycle)
         MotorAction.ENGINE_START ->
-            if (prevSnapshot.ignitionOn && (engineStartedInCycle || prevSnapshot.engineStartedInCycle)) "Mesin motor sudah hidup — starter ke-2 ditolak" else null
+            prevSnapshot.ignitionOn && (engineStartedInCycle || prevSnapshot.engineStartedInCycle)
         MotorAction.MODE_AMAN ->
-            if (prevSnapshot.lockModeAman && !prevSnapshot.ignitionOn && prevSnapshot.alarmVibrationAlert == null) "Mode Aman sudah aktif — perintah ke-2 ditolak" else null
+            prevSnapshot.lockModeAman && !prevSnapshot.ignitionOn && prevSnapshot.alarmVibrationAlert == null
         MotorAction.MODE_NORMAL ->
-            if (hasKnownLockState && !prevSnapshot.lockModeAman && prevSnapshot.alarmVibrationAlert == null) "Mode Normal sudah aktif — perintah ke-2 ditolak" else null
+            hasKnownLockState && !prevSnapshot.lockModeAman && prevSnapshot.alarmVibrationAlert == null
         MotorAction.AUTO_START_ON ->
-            if (effectiveAutoStart) "Fitur Auto Start sudah ON — perintah ke-2 ditolak" else null
+            effectiveAutoStart
         MotorAction.AUTO_START_OFF ->
-            if (hasKnownAutoStartState && !effectiveAutoStart) "Fitur Auto Start memang sudah OFF — perintah ke-2 ditolak" else null
+            hasKnownAutoStartState && !effectiveAutoStart
         MotorAction.SILENCE ->
-            if (effectiveSilence) "Mode Senyap sudah aktif — perintah ke-2 ditolak" else null
+            effectiveSilence
         MotorAction.SOUND ->
-            if (hasKnownSilenceState && !effectiveSilence) "Mode Bersuara sudah aktif — perintah ke-2 ditolak" else null
+            hasKnownSilenceState && !effectiveSilence
         MotorAction.REMOTE_ON ->
-            if (hasKnownRemoteState && prevSnapshot.remoteFisikOn) "Remote fisik sudah ON — perintah ke-2 ditolak" else null
+            hasKnownRemoteState && prevSnapshot.remoteFisikOn
         MotorAction.REMOTE_OFF ->
-            if (hasKnownRemoteState && !prevSnapshot.remoteFisikOn) "Remote fisik memang sudah OFF — perintah ke-2 ditolak" else null
+            hasKnownRemoteState && !prevSnapshot.remoteFisikOn
         MotorAction.VIBRATION_SENSOR_ON ->
-            if (hasKnownVibrationSensorState && effectiveVibrationSensor) "Sensor Getar sudah ON — perintah ke-2 ditolak" else null
+            hasKnownVibrationSensorState && effectiveVibrationSensor
         MotorAction.VIBRATION_SENSOR_OFF ->
-            if (hasKnownVibrationSensorState && !effectiveVibrationSensor) "Sensor Getar memang sudah OFF — perintah ke-2 ditolak" else null
-        else -> null
+            hasKnownVibrationSensorState && !effectiveVibrationSensor
+        else -> false
     }
-    if (alreadyInStateMsg != null) {
-        emitCommandFeedback(message = alreadyInStateMsg, isError = false)
+    if (alreadyInState) {
         onFinished?.invoke(true)
         return
     }
@@ -279,7 +277,6 @@ internal fun WifiMotorViewModel.performExecuteAction(
     if (action == MotorAction.FIND_MOTOR) {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastFindMotorClickAtMs < WifiMotorViewModel.FIND_MOTOR_COOLDOWN_MS) {
-            emitCommandFeedback(message = "Cari Motor sedang berbunyi — tunggu sebentar", isError = false)
             onFinished?.invoke(true)
             return
         }
@@ -289,7 +286,6 @@ internal fun WifiMotorViewModel.performExecuteAction(
     if (action == MotorAction.SEAT) {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastSeatClickAtMs < WifiMotorViewModel.SEAT_COOLDOWN_MS) {
-            emitCommandFeedback(message = "Pembuka jok sedang bekerja — tunggu sebentar", isError = false)
             onFinished?.invoke(true)
             return
         }
@@ -486,7 +482,11 @@ internal fun WifiMotorViewModel.performExecuteAction(
                         else -> "${action.label} berhasil"
                     }
                     applyParsedStatus(result.parsedStatus, result.latencyMs, successBanner)
-                    if (action != MotorAction.STATUS && action != MotorAction.STARTER_RELEASE) {
+                    val shouldAnnounceSuccessPill = action == MotorAction.JARAK_PLUS ||
+                        action == MotorAction.JARAK_MIN ||
+                        action == MotorAction.AUTO_START_ON ||
+                        action == MotorAction.SLEEP
+                    if (shouldAnnounceSuccessPill) {
                         emitCommandFeedback(message = successBanner, isError = false)
                     }
                     if (result.parsedStatus == null) {
@@ -665,7 +665,6 @@ internal fun WifiMotorViewModel.performExecuteAction(
                                     transientState.update { it.copy(optimisticSilenceMode = committedSilence) }
                                 }
                                 applyParsedStatus(verifyRes.parsedStatus, verifyRes.latencyMs, "${action.label} berhasil")
-                                emitCommandFeedback(message = "${action.label} berhasil", isError = false)
                             } else if (verifyRes is MotorCommandResult.Success) {
                                 restoreEngineStartedFlagIfNeeded()
                                 transientState.update { it.revertTouchedDomains() }

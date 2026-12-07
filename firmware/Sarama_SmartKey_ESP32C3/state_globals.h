@@ -185,10 +185,12 @@ enum DirectStartPhase { DS_IDLE, DS_WAIT_PUMP, DS_CRANKING };
 DirectStartPhase dsPhase   = DS_IDLE;
 unsigned long    dsTimerMs = 0;
 
-uint8_t       beepRemaining       = 0;
-bool          beepIsHigh          = false;
-unsigned long beepTimerMs         = 0;
-unsigned long activeBeepOnMs      = BEEP_ON_MS;
+uint8_t       beepRemaining           = 0;
+bool          beepIsHigh              = false;
+unsigned long beepTimerMs             = 0;
+unsigned long activeBeepOnMs          = BEEP_ON_MS;
+Ticker        beepCutoffTicker;
+volatile bool beepHardwareCutoffFired = false;
 bool          finderSequenceActive = false; // Aktif penuh selama seluruh siklus 3x3 Finder Motor
 uint8_t       finderBurstsLeft    = 0;      // Sisa siklus 3-beep pendek Finder Motor
 bool          finderWaitingGap    = false;  // Sedang jeda 3 detik antar siklus Finder Motor

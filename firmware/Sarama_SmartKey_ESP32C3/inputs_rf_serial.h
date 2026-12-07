@@ -401,6 +401,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
           setRelay(PIN_RELAY_STANDAR, false);
           setRelay(PIN_RELAY_REM, false);
           cancelFinderSequence();
+          disarmBeepHardwareCutoff();
           hotspotCountdownWarnActive = false;
           hotspotWarnPulse = false;
           beepRemaining = 0;
@@ -766,6 +767,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
         vibIdleLowSinceMs     = 0;
         Serial.println(F("[VIBRATION] Getaran nyata terdeteksi di Mode Aman -> Picu Sirine Alarm 10 dtk & Tamper Telemetry!"));
         cancelFinderSequence();
+        disarmBeepHardwareCutoff();
         hotspotCountdownWarnActive = false;
         hotspotWarnPulse = false;
         beepRemaining = 0;

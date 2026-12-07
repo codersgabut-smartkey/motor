@@ -97,11 +97,14 @@ uint8_t       pinPulsaAktif = 255;
 unsigned long pulsaTimer    = 0;
 
 // Buzzer (K6) & Sein/Hazard (K7) non-blocking
-int           buzSisaBip     = 0;
-int           buzOnMs        = 120;
-int           buzOffMs       = 180;
-bool          buzSedangNyala = false;
-unsigned long buzTimer       = 0;
+int           buzSisaBip             = 0;
+int           buzOnMs                = 120;
+int           buzOffMs               = 180;
+bool          buzSedangNyala         = false;
+unsigned long buzTimer               = 0;
+Ticker        buzCutoffTicker;
+volatile bool buzHardwareCutoffFired = false;
+bool          sirineManualAktif      = false;
 
 int           seinSisaKedip   = 0;
 bool          seinSedangNyala = false;
