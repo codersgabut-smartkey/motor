@@ -47,15 +47,15 @@ internal suspend fun WifiMotorViewModel.startBatterySafeguardLoop() {
             val isIgnition = current.ignitionOn
 
             val alertText = if (isIgnition) {
-                "Baterai HP tersisa $batteryPct%! Segera putar KUNCI KONTAK FISIK ke posisi hidup agar motor tidak mati saat HP padam."
+                "Baterai HP tersisa $batteryPct%! Segera siapkan KUNCI KONTAK FISIK atau REMOTE FISIK untuk keluar dari Mode Aman jika HP padam."
             } else {
-                "Baterai HP tersisa $batteryPct%! Siapkan REMOTE FISIK atau KUNCI KONTAK FISIK sebelum HP padam."
+                "Baterai HP tersisa $batteryPct%! Siapkan KUNCI KONTAK FISIK atau REMOTE FISIK untuk keluar dari Mode Aman sebelum HP padam."
             }
 
             val ttsText = if (isIgnition) {
-                "Peringatan! Baterai ponsel tersisa $batteryPct persen. Segera putar kunci kontak fisik ke posisi hidup agar motor tidak mati."
+                "Peringatan! Baterai ponsel tersisa $batteryPct persen. Segera siapkan kunci kontak fisik atau remote fisik untuk keluar dari Mode Aman jika ponsel padam."
             } else {
-                "Peringatan! Baterai ponsel tersisa $batteryPct persen. Segera siapkan remote fisik atau kunci kontak fisik Anda."
+                "Peringatan! Baterai ponsel tersisa $batteryPct persen. Segera siapkan kunci kontak fisik atau remote fisik untuk keluar dari Mode Aman."
             }
 
             transientState.update {

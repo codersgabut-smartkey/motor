@@ -78,7 +78,19 @@ class MotorDiscoveryService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var mdnsCollectorJob: Job? = null
     private var discoveryLoopJob: Job? = null
+    private var wsSafetyMonitorJob: Job? = null
+    private var batterySafeguardJob: Job? = null
+    private var autoReconnectSyncJob: Job? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile
+    private var lastKnownIgnitionOn: Boolean = false
+
+    @Volatile
+    private var lastKnownLockModeAman: Boolean = false
+
+    @Volatile
+    private var lastKnownAlarmTriggered: Boolean = false
 
     private val mdnsCandidates = Channel<DiscoveredHost>(capacity = Channel.BUFFERED)
     private val wakeSignal = Channel<Unit>(capacity = Channel.CONFLATED)
@@ -205,6 +217,115 @@ class MotorDiscoveryService : Service() {
             discoveryLoopJob = serviceScope.launch {
                 runContinuousDiscoveryLoop()
             }
+        }
+
+        if (wsSafetyMonitorJob?.isActive != true) {
+            wsSafetyMonitorJob = serviceScope.launch {
+                runWsSafetyMonitor()
+            }
+        }
+
+        if (batterySafeguardJob?.isActive != true) {
+            batterySafeguardJob = serviceScope.launch {
+                runBatterySafeguardLoop()
+            }
+        }
+
+        if (autoReconnectSyncJob?.isActive != true) {
+            autoReconnectSyncJob = serviceScope.launch {
+                runAutoReconnectSync()
+            }
+        }
+    }
+
+    @Volatile
+    private var hasObservedConnectedStatus: Boolean = false
+
+    private suspend fun runWsSafetyMonitor() {
+        repository.wsEvents.collect { event ->
+            when (event) {
+                is com.sarama.motor.network.WsModuleEvent.StatusPush -> {
+                    val parsed = event.parsedStatus ?: return@collect
+                    val wasAlarm = lastKnownAlarmTriggered
+                    hasObservedConnectedStatus = true
+                    lastKnownIgnitionOn = parsed.ignitionOn
+                    lastKnownLockModeAman = parsed.lockModeAman
+                    lastKnownAlarmTriggered = parsed.triggerAlertVibration
+
+                    if (parsed.triggerAlertVibration && !wasAlarm) {
+                        val settings = repository.getSettingsOnce()
+                        if (settings.alarmNotificationEnabled) {
+                            val motorName = repository.getSelectedMotorOnce()?.name ?: "Bikora SmartKey"
+                            com.sarama.motor.network.MotorAlertNotifier.notifyVibrationAlert(
+                                context = applicationContext,
+                                motorName = motorName,
+                                ipAddress = event.ip
+                            )
+                        }
+                    }
+                }
+                is com.sarama.motor.network.WsModuleEvent.Disconnected -> {
+                    val wasConnected = hasObservedConnectedStatus
+                    val wasIgnitionOn = lastKnownIgnitionOn
+                    val wasLocked = lastKnownLockModeAman
+                    hasObservedConnectedStatus = false
+                    if (wasConnected && !wasLocked) {
+                        val settings = repository.getSettingsOnce()
+                        if (settings.walkAwayAlertEnabled) {
+                            val motorName = repository.getSelectedMotorOnce()?.name ?: "Bikora SmartKey"
+                            val reason = if (wasIgnitionOn) {
+                                "Koneksi ke $motorName terputus saat kontak masih MENYALA dan Mode Aman belum aktif!"
+                            } else {
+                                "Sinyal $motorName terputus — Mode Aman belum dikunci!"
+                            }
+                            repository.notifyWalkAwayAlert(motorName = motorName, reason = reason)
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private suspend fun runBatterySafeguardLoop() {
+        var lastAlertedThreshold = 0
+        while (serviceScope.isActive) {
+            delay(15_000L)
+            val (batteryPct, isCharging) = repository.getBatteryStatus()
+            if (batteryPct <= 0) continue
+
+            if (isCharging || batteryPct > 15) {
+                lastAlertedThreshold = 0
+                continue
+            }
+
+            val shouldMonitor = isModuleReachable || lastKnownIgnitionOn
+            if (!shouldMonitor) continue
+
+            val targetThreshold = when {
+                batteryPct <= 5 -> 5
+                batteryPct <= 10 -> 10
+                else -> 0
+            }
+
+            if (targetThreshold > 0 && (lastAlertedThreshold == 0 || targetThreshold < lastAlertedThreshold)) {
+                lastAlertedThreshold = targetThreshold
+                val motor = repository.getSelectedMotorOnce()
+                val motorName = motor?.name ?: "Bikora SmartKey"
+                val hasSeat = motor?.hasSeatActuator ?: true
+                repository.notifyLowBatterySafeguard(
+                    motorName = motorName,
+                    batteryPct = batteryPct,
+                    isIgnitionOn = lastKnownIgnitionOn,
+                    hasSeat = hasSeat
+                )
+            }
+        }
+    }
+
+    private suspend fun runAutoReconnectSync() {
+        repository.settingsFlow.collect { settings ->
+            repository.setWebSocketAutoReconnect(settings.autoReconnectEnabled)
         }
     }
 

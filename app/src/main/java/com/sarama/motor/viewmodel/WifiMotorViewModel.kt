@@ -310,6 +310,47 @@ class WifiMotorViewModel(
             }
         }
         viewModelScope.launch {
+            com.sarama.motor.service.WarmUpTimerService.state.collect { serviceTimer ->
+                transientState.update { current ->
+                    if (current.warmUpTimer != serviceTimer) {
+                        current.copy(warmUpTimer = serviceTimer)
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            com.sarama.motor.service.WarmUpTimerService.completionEvents.collect { event ->
+                warmUpEndElapsedMs = 0L
+                if (event.shutdownSucceeded) {
+                    engineStartedInCycle = false
+                    applyParsedStatus(event.parsedStatus, event.latencyMs, "Pemanasan selesai — mesin dimatikan")
+                    if (event.parsedStatus == null) {
+                        transientState.update { it.copy(ignitionOn = false, engineStartedInCycle = false) }
+                    }
+                } else if (!event.errorMessage.isNullOrBlank()) {
+                    transientState.update {
+                        it.copy(
+                            isModuleConnected = false,
+                            isWebSocketConnected = false,
+                            connectionState = ConnectionBannerState.Offline(event.errorMessage)
+                        )
+                    }
+                }
+                transientState.update {
+                    it.copy(
+                        warmUpTimer = WarmUpTimerState(),
+                        pendingTtsAnnouncement = if (event.shutdownSucceeded) {
+                            "Pemanasan mesin selesai, kendaraan sudah dimatikan otomatis."
+                        } else {
+                            "Pemanasan selesai, namun gagal mematikan mesin. Mohon periksa kendaraan anda."
+                        }
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             var isInitialEmission = true
             var wasConnectedBefore = false
             transientState
@@ -1006,6 +1047,7 @@ class WifiMotorViewModel(
         warmUpJob?.cancel()
         warmUpJob = null
         warmUpEndElapsedMs = 0L
+        com.sarama.motor.service.WarmUpTimerService.cancelKeepRunning(repository.appContext)
         starterRestartHoldJob?.cancel()
         starterRestartHoldJob = null
         disconnectVerifyJob?.cancel()

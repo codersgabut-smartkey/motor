@@ -292,12 +292,19 @@ internal fun WifiMotorViewModel.performExecuteAction(
         lastSeatClickAtMs = nowMs
     }
 
-    if (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN || action == MotorAction.SLEEP) {
+    if (action == MotorAction.IGNITION_OFF ||
+        action == MotorAction.MODE_AMAN ||
+        action == MotorAction.SLEEP ||
+        action == MotorAction.CAR_ENGINE_STOP ||
+        action == MotorAction.CAR_KONTAK_OFF ||
+        action == MotorAction.CAR_MODE_AMAN
+    ) {
         engineStartedInCycle = false
         if (prevSnapshot.warmUpTimer.isRunning) {
             warmUpEndElapsedMs = 0L
             warmUpJob?.cancel()
             warmUpJob = null
+            com.sarama.motor.service.WarmUpTimerService.cancelKeepRunning(repository.appContext)
             transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
         }
     }

@@ -57,6 +57,9 @@ class WifiMotorRepository(
     private val udpDiscovery: UdpDiscoveryHelper = UdpDiscoveryHelper(context),
     private val udpDiscoverOverride: (suspend (LocalNetworkSnapshot, Long) -> List<DiscoveredHost>)? = null
 ) {
+    internal val appContext: Context
+        get() = context.applicationContext
+
     private val bookkeepingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val motorsFlow: Flow<List<MotorEntity>> = dao.observeMotors().map { list ->
         list.map { it.withDecryptedSerial() }

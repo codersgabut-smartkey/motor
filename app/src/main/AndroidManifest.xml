@@ -90,6 +90,16 @@
                 android:value="Continuous local WiFi/Hotspot mDNS and ARP discovery service for zero-touch motorcycle IoT module connection." />
         </service>
 
+        <service
+            android:name="com.sarama.motor.service.WarmUpTimerService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated engine warm-up countdown timer and automatic engine shutdown for local WiFi vehicle IoT module." />
+        </service>
+
         <receiver
             android:name="com.sarama.motor.widget.MotorWidgetProvider"
             android:exported="true">

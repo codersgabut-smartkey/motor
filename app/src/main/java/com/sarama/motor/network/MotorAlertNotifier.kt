@@ -407,9 +407,9 @@ object MotorAlertNotifier {
 
         val title = "Baterai HP Kritis ($batteryPct%): Siapkan Kunci / Remote Fisik!"
         val body = if (isIgnitionOn) {
-            "Baterai HP Anda tersisa $batteryPct%! Segera putar KUNCI KONTAK FISIK ke posisi hidup agar mesin tidak mati saat HP padam. Setelah HP mati, kontrol penuh beralih ke Remote Fisik & Kunci Kontak."
+            "Baterai HP Anda tersisa $batteryPct%! Segera siapkan KUNCI KONTAK FISIK atau REMOTE FISIK untuk keluar dari Mode Aman jika HP padam."
         } else {
-            "Baterai HP tersisa $batteryPct%! Segera siapkan REMOTE FISIK atau KUNCI KONTAK FISIK Anda sebelum HP padam. Motor tetap dapat dikendalikan penuh dengan Remote Fisik (Tombol 1-4) & Kunci Fisik."
+            "Baterai HP tersisa $batteryPct%! Segera siapkan KUNCI KONTAK FISIK atau REMOTE FISIK untuk keluar dari Mode Aman sebelum HP padam. Kendaraan tetap dapat dikendalikan penuh dengan Remote Fisik & Kunci Kontak Fisik."
         }
 
         val builder = NotificationCompat.Builder(context, LOW_BATTERY_CHANNEL_ID)
