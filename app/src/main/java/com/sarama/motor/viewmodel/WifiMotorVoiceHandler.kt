@@ -121,6 +121,12 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                 notifyModuleNotConnected(offlineVoiceMsg)
                 return
             }
+            if (snapshot.settings.fingerprintMotorControlEnabled && action.isVoiceStartOrIgnitionAction()) {
+                val blockedMsg = "Mode sidik jari aktif. Nyalakan kendaraan lewat tombol Sidik Jari."
+                transientState.update { it.copy(pendingTtsAnnouncement = blockedMsg) }
+                emitCommandFeedback(message = blockedMsg, isError = false)
+                return
+            }
             if (action == MotorAction.SLEEP) {
                 val confirmMsg = "Konfirmasi dibutuhkan untuk mengaktifkan Mode Hemat Daya."
                 transientState.update {
@@ -133,19 +139,20 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
             }
             if (snapshot.settings.voiceShutdownConfirmEnabled &&
                 snapshot.ignitionOn &&
-                (action == MotorAction.IGNITION_OFF || action == MotorAction.MODE_AMAN)
+                action.isVoiceShutdownAction()
             ) {
-                val shutdownPrompt = if (action == MotorAction.MODE_AMAN) {
-                    "Kontak motor sedang menyala. Yakin ingin mengaktifkan Mode Aman dan mematikan mesin? Ucapkan ya atau batal."
+                val shutdownPrompt = if (action.isVoiceSafeModeAction()) {
+                    "Kontak kendaraan sedang menyala. Yakin ingin mengaktifkan Mode Aman dan mematikan mesin? Ucapkan ya atau batal."
                 } else {
-                    "Kontak motor sedang menyala. Yakin ingin mematikan mesin? Ucapkan ya atau batal."
+                    "Kontak kendaraan sedang menyala. Yakin ingin mematikan mesin? Ucapkan ya atau batal."
                 }
                 transientState.update {
                     it.copy(
                         pendingVoiceShutdownConfirmation = PendingVoiceShutdownConfirmation(
                             spokenText = cleaned,
                             actions = listOf(action),
-                            cancelWarmUp = snapshot.warmUpTimer.isRunning && action == MotorAction.IGNITION_OFF,
+                            cancelWarmUp = snapshot.warmUpTimer.isRunning &&
+                                (action == MotorAction.IGNITION_OFF || action == MotorAction.CAR_ENGINE_STOP || action == MotorAction.CAR_KONTAK_OFF),
                             label = action.label
                         ),
                         pendingTtsAnnouncement = shutdownPrompt
@@ -254,25 +261,21 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
 
     val requestsSleep = decision.actions.contains(MotorAction.SLEEP)
     val nonSleepActions = decision.actions.filterNot { it == MotorAction.SLEEP }
-    val includesShutdownAction = nonSleepActions.any { it == MotorAction.IGNITION_OFF || it == MotorAction.MODE_AMAN }
+    val includesShutdownAction = nonSleepActions.any { it.isVoiceShutdownAction() }
     val requiresShutdownConfirm = snapshot.settings.voiceShutdownConfirmEnabled &&
         snapshot.ignitionOn &&
         includesShutdownAction
 
     val shutdownActions = if (requiresShutdownConfirm) {
-        nonSleepActions.filter { it == MotorAction.IGNITION_OFF || it == MotorAction.MODE_AMAN }
+        nonSleepActions.filter { it.isVoiceShutdownAction() }
     } else emptyList()
     val immediateActions = if (requiresShutdownConfirm) {
-        nonSleepActions.filterNot { it == MotorAction.IGNITION_OFF || it == MotorAction.MODE_AMAN }
+        nonSleepActions.filterNot { it.isVoiceShutdownAction() }
     } else nonSleepActions
 
     val blocksVoiceStartForFingerprint = uiState.value.settings.fingerprintMotorControlEnabled && (
         decision.warmUpMinutes != null ||
-            immediateActions.any {
-                it == MotorAction.DIRECT_START ||
-                    it == MotorAction.ENGINE_START ||
-                    it == MotorAction.IGNITION_ON
-            }
+            immediateActions.any { it.isVoiceStartOrIgnitionAction() }
         )
     if (blocksVoiceStartForFingerprint) {
         val blockedMsg = "Mode sidik jari aktif. Nyalakan kendaraan lewat tombol Sidik Jari."
@@ -303,10 +306,10 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
     val immediateTtsReply = when {
         requestsSleep -> "Konfirmasi di layar dibutuhkan untuk mengaktifkan Mode Hemat Daya."
         pendingShutdownConfirmation != null -> {
-            if (shutdownActions.contains(MotorAction.MODE_AMAN)) {
-                "Kontak motor sedang menyala. Yakin ingin mengaktifkan Mode Aman dan mematikan mesin? Ucapkan ya atau batal."
+            if (shutdownActions.any { it.isVoiceSafeModeAction() }) {
+                "Kontak kendaraan sedang menyala. Yakin ingin mengaktifkan Mode Aman dan mematikan mesin? Ucapkan ya atau batal."
             } else {
-                "Kontak motor sedang menyala. Yakin ingin mematikan mesin? Ucapkan ya atau batal."
+                "Kontak kendaraan sedang menyala. Yakin ingin mematikan mesin? Ucapkan ya atau batal."
             }
         }
         includesLiveStatusReport || decision.warmUpMinutes != null || defersTtsUntilHardwareFinish -> null
@@ -679,3 +682,22 @@ private fun WifiMotorViewModel.executeVoiceAppAction(appAction: VoiceAppAction) 
         }
     }
 }
+
+private fun MotorAction.isVoiceStartOrIgnitionAction(): Boolean =
+    this == MotorAction.DIRECT_START ||
+        this == MotorAction.ENGINE_START ||
+        this == MotorAction.IGNITION_ON ||
+        this == MotorAction.CAR_ENGINE_START ||
+        this == MotorAction.CAR_KONTAK_ON
+
+private fun MotorAction.isVoiceShutdownAction(): Boolean =
+    this == MotorAction.IGNITION_OFF ||
+        this == MotorAction.MODE_AMAN ||
+        this == MotorAction.CAR_ENGINE_STOP ||
+        this == MotorAction.CAR_KONTAK_OFF ||
+        this == MotorAction.CAR_MODE_AMAN
+
+private fun MotorAction.isVoiceSafeModeAction(): Boolean =
+    this == MotorAction.MODE_AMAN ||
+        this == MotorAction.CAR_MODE_AMAN
+
