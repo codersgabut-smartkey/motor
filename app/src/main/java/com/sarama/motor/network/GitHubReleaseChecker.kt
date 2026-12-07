@@ -262,6 +262,50 @@ object GitHubReleaseChecker {
         return false
     }
 
+    /**
+     * Mengenali versi firmware seri legacy (sebelum penyatuan versi rilis v2.5.6):
+     * 3.0.0-sarama-ota, 4.0.0-esp32c3-ble, 4.1.1-esp32c3-car-sec.
+     */
+    fun isLegacyHardwareFirmwareVersion(fwVersion: String?): Boolean {
+        val clean = fwVersion?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        if (clean.isEmpty()) return false
+        return clean.contains("sarama-ota") ||
+            clean.contains("esp32c3-ble") ||
+            clean.contains("esp32c3-car")
+    }
+
+    /**
+     * Menentukan versi rilis firmware efektif untuk perbandingan OTA lintas HP:
+     * - Modul dengan versi rilis modern (misal "2.5.6") langsung dipercaya dari handshake modul.
+     * - Modul seri legacy fallback ke riwayat tag rilis lokal di HP bila tersedia.
+     */
+    fun resolveEffectiveFirmwareReleaseVersion(
+        moduleFirmwareVersion: String?,
+        installedReleaseTag: String?
+    ): String? {
+        val mod = moduleFirmwareVersion?.trim()?.removePrefix("v")?.removePrefix("V").orEmpty()
+        if (mod.isNotEmpty() && !isLegacyHardwareFirmwareVersion(mod) && mod.first().isDigit()) {
+            return normalizeVersion(mod)
+        }
+        val tag = installedReleaseTag?.trim().orEmpty()
+        return if (tag.isNotEmpty()) normalizeVersion(tag) else null
+    }
+
+    /**
+     * Format label versi firmware yang bersih dan seragam untuk ditampilkan di UI.
+     */
+    fun formatFirmwareDisplayVersion(
+        moduleFirmwareVersion: String?,
+        installedReleaseTag: String?
+    ): String? {
+        val effective = resolveEffectiveFirmwareReleaseVersion(moduleFirmwareVersion, installedReleaseTag)
+        if (!effective.isNullOrBlank()) {
+            return "v$effective"
+        }
+        val raw = moduleFirmwareVersion?.trim()?.removePrefix("v")?.removePrefix("V").orEmpty()
+        return if (raw.isNotEmpty()) "v$raw" else null
+    }
+
     internal fun parseLatestReleaseJson(json: String): GitHubReleaseInfo? {
         if (json.isBlank()) return null
         val tagName = extractTopLevelString(json, "tag_name")?.takeIf { it.isNotBlank() } ?: return null

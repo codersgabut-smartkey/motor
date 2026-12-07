@@ -135,4 +135,33 @@ class GitHubReleaseCheckerTest {
             info.firmwareFor(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR)?.first
         )
     }
+
+    @Test
+    fun unifiedFirmwareVersion_resolvesModernModuleDirectlyAndHandlesLegacySafely() {
+        // Modern unified module version works across any phone even without local OTA history
+        assertEquals(
+            "2.5.6",
+            GitHubReleaseChecker.resolveEffectiveFirmwareReleaseVersion("2.5.6", null)
+        )
+        assertEquals(
+            "v2.5.6",
+            GitHubReleaseChecker.formatFirmwareDisplayVersion("2.5.6", null)
+        )
+        assertFalse(GitHubReleaseChecker.isNewerVersion("2.5.6", "2.5.6"))
+        assertTrue(GitHubReleaseChecker.isNewerVersion("2.5.7", "2.5.6"))
+
+        // Legacy hardware-line versions must NOT look newer than v2.5.6
+        assertTrue(GitHubReleaseChecker.isLegacyHardwareFirmwareVersion("3.0.0-sarama-ota"))
+        assertTrue(GitHubReleaseChecker.isLegacyHardwareFirmwareVersion("4.0.0-esp32c3-ble"))
+        assertTrue(GitHubReleaseChecker.isLegacyHardwareFirmwareVersion("4.1.1-esp32c3-car-sec"))
+        assertNull(GitHubReleaseChecker.resolveEffectiveFirmwareReleaseVersion("3.0.0-sarama-ota", null))
+        assertEquals(
+            "2.5.5",
+            GitHubReleaseChecker.resolveEffectiveFirmwareReleaseVersion("3.0.0-sarama-ota", "v2.5.5")
+        )
+        assertEquals(
+            "v2.5.5",
+            GitHubReleaseChecker.formatFirmwareDisplayVersion("3.0.0-sarama-ota", "v2.5.5")
+        )
+    }
 }

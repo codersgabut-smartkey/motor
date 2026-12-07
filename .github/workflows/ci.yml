@@ -286,7 +286,7 @@ jobs:
           ### Info Build
           - **Firmware WeMos (ESP8266):** \`${FIRMWARE_VERSION}\`
           - **Firmware ESP32-C3 Motor (Box X1):** \`${FIRMWARE_C3_VERSION}\`
-          - **Firmware ESP32-C3 Mobil (Box X1):** \`4.1.1-esp32c3-car-sec\`
+          - **Firmware ESP32-C3 Mobil (Box X1):** \`${FIRMWARE_C3_VERSION}\`
 
           ### Checksums
           - \`Bikora-${GITHUB_REF_NAME}.apk\`

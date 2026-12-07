@@ -603,16 +603,24 @@ internal fun OtaFirmwareDialog(
                             color = if (isModuleConnected) onlineTint else dangerTint
                         )
                         if (connectedVariant != null) {
-                            val versionSummary = buildList {
-                                currentFirmwareVersion?.takeIf { it.isNotBlank() }?.let { add("FW v$it") }
-                                installedReleaseTag?.takeIf { it.isNotBlank() }?.let { add("Rilis $it") }
-                            }.joinToString(" • ").let { if (it.isNotEmpty()) " ($it)" else "" }
+                            val displayFw = com.sarama.motor.network.GitHubReleaseChecker.formatFirmwareDisplayVersion(
+                                moduleFirmwareVersion = currentFirmwareVersion,
+                                installedReleaseTag = installedReleaseTag
+                            )
                             Text(
-                                text = "• Target Hardware: ${connectedVariant.displayLabel}$versionSummary",
+                                text = "• Target Hardware: ${connectedVariant.displayLabel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = infoTint
                             )
+                            if (!displayFw.isNullOrBlank()) {
+                                Text(
+                                    text = "• Versi Terpasang: $displayFw",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = infoTint
+                                )
+                            }
                         }
                         Text(
                             text = if (!lockModeAman) "• Mode Keamanan: Mode Normal (Siap)" else "• Mode Keamanan: Mode Aman (Buka kunci ke Mode Normal dulu)",
@@ -659,13 +667,22 @@ internal fun OtaFirmwareDialog(
                                     onlineStatusNote = null
                                     onlineStatusIsError = false
                                     scope.launch {
-                                        val refTag = installedReleaseTag?.takeIf { it.isNotBlank() } ?: "0.0.0"
+                                        val effectiveVer = com.sarama.motor.network.GitHubReleaseChecker
+                                            .resolveEffectiveFirmwareReleaseVersion(
+                                                moduleFirmwareVersion = currentFirmwareVersion,
+                                                installedReleaseTag = installedReleaseTag
+                                            )
+                                        val refTag = effectiveVer ?: "0.0.0"
                                         when (val res = com.sarama.motor.network.GitHubReleaseChecker.checkLatestRelease(refTag)) {
                                             is com.sarama.motor.network.ReleaseCheckResult.UpdateAvailable -> {
                                                 val asset = res.release.firmwareFor(connectedVariant)
                                                 if (asset != null) {
                                                     onlineRelease = res.release
-                                                    onlineStatusNote = "Pembaruan tersedia: ${res.release.tagName} untuk ${connectedVariant.displayLabel}."
+                                                    onlineStatusNote = if (effectiveVer != null) {
+                                                        "Pembaruan tersedia: v$effectiveVer → ${res.release.tagName} untuk ${connectedVariant.displayLabel}."
+                                                    } else {
+                                                        "Pembaruan tersedia: ${res.release.tagName} untuk ${connectedVariant.displayLabel}."
+                                                    }
                                                     onlineStatusIsError = false
                                                 } else {
                                                     onlineRelease = null
@@ -735,7 +752,7 @@ internal fun OtaFirmwareDialog(
                                         text = if (isDownloadingOnline) {
                                             "Mengunduh (${(downloadProgress * 100).toInt()}%)..."
                                         } else {
-                                            "Unduh ${onlineRelease?.tagName.orEmpty()} • $assetName"
+                                            "Unduh Firmware ${onlineRelease?.tagName.orEmpty()}"
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

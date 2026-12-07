@@ -593,12 +593,14 @@ fun GuideAndAboutScreen(
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     val liveFwVer = uiState?.espHandshakeConfig?.firmwareVersion?.takeIf { it.isNotBlank() }
-                                    val fwDisplayValue = when {
-                                        !installedFwReleaseTag.isNullOrBlank() -> installedFwReleaseTag
-                                        liveFwVer != null -> "v$liveFwVer"
-                                        uiState?.isModuleConnected == true -> "Terhubung"
-                                        else -> "Terputus"
-                                    }
+                                    val effectiveFwVer = GitHubReleaseChecker.resolveEffectiveFirmwareReleaseVersion(
+                                        moduleFirmwareVersion = liveFwVer,
+                                        installedReleaseTag = installedFwReleaseTag
+                                    )
+                                    val fwDisplayValue = GitHubReleaseChecker.formatFirmwareDisplayVersion(
+                                        moduleFirmwareVersion = liveFwVer,
+                                        installedReleaseTag = installedFwReleaseTag
+                                    ) ?: if (uiState?.isModuleConnected == true) "Terhubung" else "Terputus"
                                     val fwSubLabel = when {
                                         connectedVariant != null -> connectedVariant.chipName
                                         uiState?.isModuleConnected == true -> "Perangkat aktif"
@@ -757,8 +759,8 @@ fun GuideAndAboutScreen(
                                             null
                                         }
                                         val isFwUpToDate = latestRelease != null &&
-                                            !installedFwReleaseTag.isNullOrBlank() &&
-                                            !GitHubReleaseChecker.isNewerVersion(latestRelease.normalizedVersion, installedFwReleaseTag)
+                                            !effectiveFwVer.isNullOrBlank() &&
+                                            !GitHubReleaseChecker.isNewerVersion(latestRelease.normalizedVersion, effectiveFwVer)
                                         val display = when (result) {
                                             is ReleaseCheckResult.UpdateAvailable -> {
                                                 ReleaseCheckDisplay(
