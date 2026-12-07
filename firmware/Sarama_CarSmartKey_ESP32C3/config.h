@@ -7,7 +7,7 @@
 #define REQUIRE_SERIAL_LOCK         true
 #define COMMERCIAL_LOCKED_SETUP_AP  true
 #define RF_STATIC_ALLOW_UNLOCK_START false  // Anti-replay: RF 433MHz statis hanya boleh LOCK/AMAN kecuali BLE terautentikasi dekat
-#define FIRMWARE_VERSION            "2.5.7"
+#define FIRMWARE_VERSION            "2.5.8"
 #define OTA_MAGIC_MARKER            "SARAMA_CAR_SMARTKEY_ESP32C3_V4"
 #define VEHICLE_TYPE                "car"
 
@@ -78,8 +78,9 @@ static const unsigned long RESET_HOLD_MS       = 5000UL;
 static const unsigned long RF_HOLD_START_MS    = 2000UL;
 static const unsigned long RF_PACKET_GAP_MS    = 450UL;
 static const unsigned long RF_LEARN_TIMEOUT_MS = 15000UL;
-static const unsigned long AUTH_LOCKOUT_MS     = 20000UL;
-static const uint8_t       AUTH_MAX_FAILS      = 6;
+static const unsigned long AUTH_LOCKOUT_MS      = 20000UL;
+static const uint8_t       AUTH_MAX_FAILS       = 6;
+static const unsigned long SIRINE_MANUAL_MAX_MS = 20000UL; // Pengaman auto-off sirine manual 20 dtk agar aki aman
 
 static const int8_t BLE_PROXIMITY_UNLOCK_RSSI  = -68;
 static const int8_t BLE_PROXIMITY_LOCK_RSSI    = -82;

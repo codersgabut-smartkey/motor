@@ -278,12 +278,12 @@ fun CarCockpitPanel(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.Filled.PowerSettingsNew,
-                            contentDescription = "Start/Stop Engine",
+                            contentDescription = "Hidup atau Mati Mesin",
                             tint = Color.White,
                             modifier = Modifier.size(26.dp)
                         )
                         Text(
-                            text = if (engineOn || kontakOn) "STOP" else "START",
+                            text = if (engineOn || kontakOn) "MATI" else "HIDUP",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
@@ -293,14 +293,14 @@ fun CarCockpitPanel(
             }
         }
 
-        // 3. Central Lock (Kunci & Buka Pintu)
+        // 3. Kunci Sentral (Kunci & Buka Pintu)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CarActionTile(
                 title = "KUNCI PINTU",
-                subtitle = "Central Lock",
+                subtitle = "Kunci Sentral",
                 icon = Icons.Filled.Lock,
                 highlighted = doorsLocked,
                 highlightColor = MaterialTheme.colorScheme.primary,
@@ -309,7 +309,7 @@ fun CarCockpitPanel(
             )
             CarActionTile(
                 title = "BUKA PINTU",
-                subtitle = "Central Unlock",
+                subtitle = "Buka Sentral",
                 icon = Icons.Filled.LockOpen,
                 highlighted = !doorsLocked,
                 highlightColor = StatusOnline,

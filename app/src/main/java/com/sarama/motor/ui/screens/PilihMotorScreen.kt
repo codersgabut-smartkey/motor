@@ -777,11 +777,11 @@ private fun MotorProfileCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Edit,
-                        contentDescription = "Edit motor ${motor.name}",
+                        contentDescription = "Ubah profil ${motor.name}",
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Edit & Oli", style = MaterialTheme.typography.labelMedium)
+                    Text("Ubah & Oli", style = MaterialTheme.typography.labelMedium)
                 }
 
                 if (canDelete) {

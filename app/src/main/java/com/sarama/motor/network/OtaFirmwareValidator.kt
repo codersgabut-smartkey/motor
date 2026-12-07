@@ -5,22 +5,26 @@ import java.security.MessageDigest
 enum class FirmwareHardwareVariant(
     val displayLabel: String,
     val chipName: String,
-    val isCar: Boolean
+    val isCar: Boolean,
+    val productSeries: String
 ) {
     ESP8266_MOTOR(
-        displayLabel = "WeMos D1 Mini • Motor",
+        displayLabel = "Bikora SmartKey • Motor",
         chipName = "ESP8266",
-        isCar = false
+        isCar = false,
+        productSeries = "Bikora SmartKey"
     ),
     ESP32C3_MOTOR(
-        displayLabel = "ESP32-C3 • Motor (BIKORA PRO)",
+        displayLabel = "Bikora Pro • Motor",
         chipName = "ESP32-C3",
-        isCar = false
+        isCar = false,
+        productSeries = "Bikora Pro"
     ),
     ESP32C3_CAR(
-        displayLabel = "ESP32-C3 • Mobil (AUTORA PRO)",
+        displayLabel = "Autora Pro • Mobil",
         chipName = "ESP32-C3",
-        isCar = true
+        isCar = true,
+        productSeries = "Autora Pro"
     );
 
     fun expectedAssetName(tagName: String): String = when (this) {

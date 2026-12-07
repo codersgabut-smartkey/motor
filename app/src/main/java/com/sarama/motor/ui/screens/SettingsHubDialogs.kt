@@ -656,7 +656,7 @@ internal fun OtaFirmwareDialog(
                         )
                         if (connectedVariant == null) {
                             Text(
-                                text = "Sambungkan perangkat terlebih dahulu agar aplikasi dapat mengenali jenis modul (WeMos / ESP32-C3 Motor / ESP32-C3 Mobil) secara otomatis.",
+                                text = "Sambungkan perangkat terlebih dahulu agar aplikasi dapat mengenali seri modul (Bikora SmartKey / Bikora Pro / Autora Pro) secara otomatis.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -686,7 +686,7 @@ internal fun OtaFirmwareDialog(
                                                     onlineStatusIsError = false
                                                 } else {
                                                     onlineRelease = null
-                                                    onlineStatusNote = "Rilis ${res.release.tagName} belum menyertakan berkas .bin untuk ${connectedVariant.displayLabel}."
+                                                    onlineStatusNote = "Rilis ${res.release.tagName} belum menyertakan berkas pembaruan untuk ${connectedVariant.displayLabel}."
                                                     onlineStatusIsError = true
                                                 }
                                             }
@@ -711,7 +711,7 @@ internal fun OtaFirmwareDialog(
                                     .minimumInteractiveComponentSize()
                                     .testTag("btn_check_online_ota_bin")
                             ) {
-                                Text(if (isCheckingOnline) "Memeriksa rilis resmi..." else "Periksa Pembaruan (${connectedVariant.chipName})")
+                                Text(if (isCheckingOnline) "Memeriksa rilis resmi..." else "Periksa Pembaruan (${connectedVariant.productSeries})")
                             }
 
                             val matchedAsset = onlineRelease?.firmwareFor(connectedVariant)

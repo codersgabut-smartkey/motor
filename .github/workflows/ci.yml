@@ -27,7 +27,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate Tag Matches App versionName
+      - name: Validate Tag Matches App versionName & All Firmware Versions
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: |
           APP_VERSION=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
@@ -39,6 +39,17 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} (parsed: ${TAG_VERSION}) tidak cocok dengan versionName (${APP_VERSION}) di app/build.gradle.kts"
             exit 1
           fi
+          for FW_CFG in \
+            firmware/Sarama_SmartKey/config.h \
+            firmware/Sarama_SmartKey_ESP32C3/config.h \
+            firmware/Sarama_CarSmartKey_ESP32C3/config.h; do
+            FW_VER=$(sed -n 's/.*FIRMWARE_VERSION[^"]*"\([^"]*\)".*/\1/p' "$FW_CFG" | head -n 1)
+            echo "${FW_CFG} FIRMWARE_VERSION: ${FW_VER}"
+            if [ -z "$FW_VER" ] || [ "$FW_VER" != "$TAG_VERSION" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} (parsed: ${TAG_VERSION}) tidak cocok dengan FIRMWARE_VERSION (${FW_VER}) di ${FW_CFG}"
+              exit 1
+            fi
+          done
 
       - name: Prepare Release Keystore
         env:

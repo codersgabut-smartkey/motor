@@ -105,6 +105,7 @@ unsigned long buzTimer               = 0;
 Ticker        buzCutoffTicker;
 volatile bool buzHardwareCutoffFired = false;
 bool          sirineManualAktif      = false;
+unsigned long sirineManualStartMs    = 0;
 
 int           seinSisaKedip   = 0;
 bool          seinSedangNyala = false;

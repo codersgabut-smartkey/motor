@@ -63,13 +63,21 @@ void updateBuzzer() {
     return;
   }
   if (buzSisaBip <= 0) {
+    if (sirineManualAktif) {
+      if (buzHardwareCutoffFired || elapsedSince(now, sirineManualStartMs) >= SIRINE_MANUAL_MAX_MS) {
+        disarmCarBuzCutoff();
+        sirineManualAktif = false;
+        buzSedangNyala = false;
+        digitalWrite(PIN_BUZZER, LOW);
+        broadcastStatusAll();
+      }
+      return;
+    }
     if (buzSedangNyala || buzHardwareCutoffFired) {
       disarmCarBuzCutoff();
       buzSedangNyala = false;
     }
-    if (!sirineManualAktif) {
-      digitalWrite(PIN_BUZZER, LOW);
-    }
+    digitalWrite(PIN_BUZZER, LOW);
     return;
   }
   if (buzSedangNyala && (buzHardwareCutoffFired || elapsedSince(now, buzTimer) >= (unsigned long)buzOnMs)) {
@@ -407,7 +415,7 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("lampu/hazard"))            { hazardAktif = !hazardAktif; seinTimer = millis(); digitalWrite(PIN_SEIN, hazardAktif ? HIGH : LOW); seinSedangNyala = hazardAktif; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("keamanan/aman"))           { setModeAman(true); aksiKunciPintu(); }
   else if (cmd.equalsIgnoreCase("keamanan/normal"))         { setModeAman(false); aksiBukaPintu(); }
-  else if (cmd.equalsIgnoreCase("pencarian/sirine/on"))     { disarmCarBuzCutoff(); buzSisaBip = 0; buzSedangNyala = false; sirineManualAktif = true; digitalWrite(PIN_BUZZER, HIGH); kedipSein(3); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("pencarian/sirine/on"))     { disarmCarBuzCutoff(); buzSisaBip = 0; buzSedangNyala = false; sirineManualAktif = true; sirineManualStartMs = millis(); digitalWrite(PIN_BUZZER, HIGH); buzCutoffTicker.once_ms(SIRINE_MANUAL_MAX_MS, onCarBuzCutoffTimer); kedipSein(3); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("pencarian/sirine/off"))    { disarmCarBuzCutoff(); sirineManualAktif = false; digitalWrite(PIN_BUZZER, LOW); buzSisaBip = 0; buzSedangNyala = false; alarmPintuAktif = false; alarmRemAktif = false; alarmRemBunyi = false; if (!hazardAktif) digitalWrite(PIN_SEIN, LOW); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/alarm_rem/on"))      { alarmRemAktif = true; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/alarm_rem/off"))     { alarmRemAktif = false; alarmRemBunyi = false; siapAlarmRem = true; buzSisaBip = 0; broadcastStatusAll(); }

@@ -166,7 +166,7 @@ private val usageGuideSteps = listOf(
             "Kontak, Starter, Mode Aman & Mode Normal tersedia di layar utama; setiap tombol ditekan memberi getar lembut di HP dan bunyi penanda langsung dari motor.",
             "Pengaman Anti-Salah Tekan aktif di semua mode: bila kontak sudah menyala atau mesin sudah hidup, perintah berulang otomatis dicegah agar kelistrikan dan starter motor tetap awet.",
             "Goyang HP: goyangkan ponsel 2x cepat (anti-jalan berlubang) untuk menyalakan motor saat mati atau mematikan saat hidup. Otomatis nonaktif saat Mode Stang aktif dan dapat diatur di Setelan → Koneksi.",
-            "Auto Start: saat Mode Normal & HP terhubung, cukup mendekat ke motor agar kontak menyala lalu mesin distarter otomatis; saat menjauh mesin mati otomatis.",
+            "Otomatis Dekat: saat Mode Normal & HP terhubung, cukup mendekat ke motor agar kontak menyala lalu mesin distarter otomatis; saat menjauh mesin mati otomatis.",
             "Starter Fisik 3x Klik (Khusus Mode Aman): saat parkir di Mode Aman, tekan tombol starter stang 3x cepat untuk menyalakan kontak (HP pemilik wajib dekat motor; jika tidak ada HP ditolak dengan 3x bunyi pendek). Tekan lagi 1x untuk menyalakan mesin. Saat mesin hidup, tekan tombol starter 3x cepat untuk mematikan mesin dan mengunci kembali Mode Aman. Di Mode Normal, tombol starter bekerja penuh seperti standar pabrik.",
             "Remote Fisik 4 Tombol: Tombol 1 = Kunci Mode Aman (1x tekan) atau Mode Hemat Daya (tahan 2–3 detik saat kontak mati), Tombol 2 = Buka Kunci Mode Normal (1x tekan) atau Bangunkan Koneksi HP dari Mode Hemat (tahan 2–3 detik), Tombol 3 = Cari Motor (1x tekan untuk bunyi penanda), dan Tombol 4 = Nyalakan/Matikan Mesin (tahan 2–3 detik) atau Atur Ulang Koneksi Ganti HP (3x cepat tanpa bunyi + tahan tombol ke-4 ±2,5 detik).",
             "Arti Bunyi Penanda Motor: 1x Pendek = Mode Aman / Kontak / Starter / Jok, 2x Pendek = Mode Normal / Kontak Nyala dari 3x Klik / HP Terhubung / Remote Tersimpan, 3x Pendek = 3x Klik Ditolak (HP tidak dekat) / Pembaruan Selesai / Masuk Mode Hemat, 1x Panjang = Mesin Dimatikan dari 3x Klik / Koneksi Terputus / Bangun dari Mode Hemat, 3x3 Pendek = Cari Motor, 4x Pendek = Siap Ganti HP / Hotspot.",
@@ -193,7 +193,7 @@ private val carUsageGuideSteps = listOf(
         id = "hotspot",
         number = "01",
         title = "Pasangkan Unit AUTORA PRO & Hotspot HP",
-        summary = "Hubungkan modul ESP32-C3 mobil ke Hotspot HP atau BLE 5.0 dengan cepat",
+        summary = "Hubungkan unit AUTORA PRO ke Hotspot HP atau BLE 5.0 dengan cepat",
         icon = Icons.Filled.WifiTethering,
         points = listOf(
             "Untuk unit baru atau ganti HP: sambungkan WiFi HP ke \"SmartKey_Setup_XXXX\" menggunakan sandi pada stiker modul. Mode Pengaturan Awal otomatis menutup setelah 10 menit demi keamanan.",
@@ -219,7 +219,7 @@ private val carUsageGuideSteps = listOf(
         summary = "Setiap modul mobil dilindungi kode unik dan penguncian akses otomatis",
         icon = Icons.Filled.Key,
         points = listOf(
-            "Setiap unit AUTORA PRO memiliki Kode Perangkat unik yang wajib cocok antara aplikasi dan modul ESP32-C3.",
+            "Setiap unit AUTORA PRO memiliki Kode Perangkat unik yang wajib cocok antara aplikasi dan perangkat kendaraan.",
             "Begitu tersambung, kode disembunyikan secara otomatis. Percobaan akses salah berulang akan mengunci akses sementara demi keamanan kendaraan."
         )
     ),
@@ -227,12 +227,12 @@ private val carUsageGuideSteps = listOf(
         id = "control",
         number = "04",
         title = "Kendali Harian Mobil (AUTORA PRO)",
-        summary = "Central Lock, Kontak, AC & Audio, Start/Stop Mesin, Hazard & Sirine",
+        summary = "Kunci Sentral, Kontak, AC & Audio, Hidup/Mati Mesin, Hazard & Sirine",
         icon = Icons.Filled.PowerSettingsNew,
         points = listOf(
-            "Central Lock: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci/membuka seluruh pintu mobil dengan indikator sein.",
+            "Kunci Sentral: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci/membuka seluruh pintu mobil dengan indikator sein.",
             "AC & Audio (ACC) dan Kontak: nyalakan kelistrikan kabin (ACC) atau kontak utama secara terpisah langsung dari kokpit.",
-            "Start / Stop Mesin & Interlock Rem: pastikan kondisi parkir aman; perintah darurat/matikan (Kontak OFF, Mesin Stop, Mode Aman, Sirine OFF) menembus antrean instan 0 ms tanpa jeda.",
+            "Hidup/Mati Mesin & Interlock Rem: pastikan kondisi parkir aman; perintah darurat/matikan (Kontak Mati, Mesin Mati, Mode Aman, Sirine Mati) menembus antrean instan 0 ms tanpa jeda.",
             "Lampu Hazard & Sirine Mobil: bantu pencarian mobil di area parkir luas atau tanda bahaya darurat."
         )
     ),
@@ -355,7 +355,7 @@ fun GuideAndAboutScreen(
             }
 
             item(key = "guide_tabs") {
-                    val tabs = listOf("Panduan", "Pembuat")
+                    val tabs = listOf("Panduan", "Tentang")
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -439,7 +439,7 @@ fun GuideAndAboutScreen(
                                     )
                                     Text(
                                         text = if (isCar) {
-                                            "Ikuti 5 langkah ringkas berikut dari pemasangan awal modul mobil hingga kendali Central Lock, AC, dan Start/Stop harian."
+                                            "Ikuti 5 langkah ringkas berikut dari pemasangan awal unit AUTORA PRO hingga kendali Kunci Sentral, AC, dan Hidup/Mati Mesin harian."
                                         } else {
                                             "Ikuti 5 langkah ringkas berikut dari pemasangan pertama unit baru hingga kendali harian lewat Hotspot HP."
                                         },
@@ -602,9 +602,9 @@ fun GuideAndAboutScreen(
                                         installedReleaseTag = installedFwReleaseTag
                                     ) ?: if (uiState?.isModuleConnected == true) "Terhubung" else "Terputus"
                                     val fwSubLabel = when {
-                                        connectedVariant != null -> connectedVariant.chipName
+                                        connectedVariant != null -> connectedVariant.productSeries
                                         uiState?.isModuleConnected == true -> "Perangkat aktif"
-                                        else -> "Hubungkan modul"
+                                        else -> "Belum terhubung"
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -680,65 +680,47 @@ fun GuideAndAboutScreen(
                                             }
                                         }
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        FilledTonalButton(
-                                            onClick = {
-                                                if (!isCheckingUpdate && !isDownloadingApk) {
-                                                    isCheckingUpdate = true
-                                                    releaseCheckResult = null
-                                                    downloadedApkFile = null
-                                                    needsInstallPermission = false
-                                                    apkDownloadError = null
-                                                    apkDownloadProgress = 0
-                                                    coroutineScope.launch {
-                                                        releaseCheckResult = GitHubReleaseChecker.checkLatestRelease(
-                                                            BuildConfig.VERSION_NAME
-                                                        )
-                                                        isCheckingUpdate = false
-                                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (!isCheckingUpdate && !isDownloadingApk) {
+                                                isCheckingUpdate = true
+                                                releaseCheckResult = null
+                                                downloadedApkFile = null
+                                                needsInstallPermission = false
+                                                apkDownloadError = null
+                                                apkDownloadProgress = 0
+                                                coroutineScope.launch {
+                                                    releaseCheckResult = GitHubReleaseChecker.checkLatestRelease(
+                                                        BuildConfig.VERSION_NAME
+                                                    )
+                                                    isCheckingUpdate = false
                                                 }
-                                            },
-                                            enabled = !isCheckingUpdate && !isDownloadingApk,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .weight(1.15f)
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("btn_check_github_update")
-                                        ) {
-                                            if (isCheckingUpdate) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(16.dp),
-                                                    strokeWidth = 2.dp
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Refresh,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
                                             }
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = if (isCheckingUpdate) "Memeriksa..." else "Cek Pembaruan",
-                                                style = MaterialTheme.typography.labelMedium
+                                        },
+                                        enabled = !isCheckingUpdate && !isDownloadingApk,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("btn_check_github_update")
+                                    ) {
+                                        if (isCheckingUpdate) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                        OutlinedButton(
-                                            onClick = { requestOpenOtaDialog() },
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .weight(0.85f)
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("btn_open_ota_from_about")
-                                        ) {
-                                            Text(
-                                                text = "Perbarui Modul",
-                                                style = MaterialTheme.typography.labelMedium
-                                            )
-                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isCheckingUpdate) "Memeriksa Pembaruan..." else "Periksa Pembaruan",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
                                     }
                                     releaseCheckResult?.let { result ->
                                         val okAccent = if (isDark) StatusOnline else StatusOnlineLight
@@ -928,10 +910,10 @@ fun GuideAndAboutScreen(
                                             if (latestRelease != null) {
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                                 val fwStatusTitle = when {
-                                                    connectedVariant == null -> "Firmware Perangkat (Belum Terhubung)"
-                                                    isFwUpToDate -> "Firmware Sudah Versi Terbaru (${latestRelease.tagName})"
-                                                    fwAssetForConnected != null -> "Pembaruan Firmware Tersedia (${latestRelease.tagName})"
-                                                    else -> "Firmware Belum Tersedia untuk ${connectedVariant.chipName}"
+                                                    connectedVariant == null -> "Modul Perangkat (Belum Terhubung)"
+                                                    isFwUpToDate -> "Modul Sudah Versi Terbaru (${latestRelease.tagName})"
+                                                    fwAssetForConnected != null -> "Pembaruan Modul Tersedia (${latestRelease.tagName})"
+                                                    else -> "Pembaruan Belum Tersedia untuk ${connectedVariant.productSeries}"
                                                 }
                                                 val fwStatusColor = when {
                                                     connectedVariant == null -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -947,10 +929,10 @@ fun GuideAndAboutScreen(
                                                 )
                                                 Text(
                                                     text = when {
-                                                        connectedVariant == null -> "Hubungkan perangkat agar aplikasi mencocokkan file .bin khusus modul Anda secara otomatis."
-                                                        isFwUpToDate -> "Modul ${connectedVariant.displayLabel} sudah memakai rilis terbaru (${latestRelease.tagName})."
-                                                        fwAssetForConnected != null -> "Target: ${connectedVariant.displayLabel} • File: ${fwAssetForConnected.first}."
-                                                        else -> "Rilis ${latestRelease.tagName} belum menyertakan file .bin untuk modul ini."
+                                                        connectedVariant == null -> "Hubungkan perangkat agar aplikasi mencocokkan pembaruan khusus seri modul Anda secara otomatis."
+                                                        isFwUpToDate -> "Modul ${connectedVariant.displayLabel} sudah menggunakan versi terbaru (${latestRelease.tagName})."
+                                                        fwAssetForConnected != null -> "Siap diperbarui untuk ${connectedVariant.displayLabel}."
+                                                        else -> "Rilis ${latestRelease.tagName} belum menyertakan pembaruan untuk seri modul ini."
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurface
@@ -965,34 +947,10 @@ fun GuideAndAboutScreen(
                                                             .testTag("btn_update_firmware_unified")
                                                     ) {
                                                         Text(
-                                                            text = "Perbarui Firmware (${latestRelease.tagName})",
+                                                            text = "Perbarui Modul (${latestRelease.tagName})",
                                                             style = MaterialTheme.typography.labelMedium
                                                         )
                                                     }
-                                                }
-                                            }
-                                            if (display.openUrl != null) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        openExternalSupportUrl(
-                                                            context = context,
-                                                            url = display.openUrl,
-                                                            channelName = "Halaman Unduhan"
-                                                        )
-                                                    },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("btn_open_github_release")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("Buka Halaman Unduhan", style = MaterialTheme.typography.labelMedium)
                                                 }
                                             }
                                         }
