@@ -46,8 +46,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,9 +61,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,6 +81,7 @@ import com.sarama.motor.ui.theme.StatusOnline
 import com.sarama.motor.ui.theme.StatusOnlineLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
 import com.sarama.motor.viewmodel.ConnectionStatusToast
+import kotlinx.coroutines.launch
 
 private const val CONNECTED_TOAST_DURATION_MS = 3200
 private const val DISCONNECTED_TOAST_DURATION_MS = 4600
@@ -90,21 +95,30 @@ internal fun ConnectionStatusToastOverlay(
     modifier: Modifier = Modifier
 ) {
     val progress = remember(toast?.nonce) { Animatable(1f) }
-    var dragOffsetY by remember(toast?.nonce) { mutableFloatStateOf(0f) }
+    val dragOffsetY = remember(toast?.nonce) { Animatable(0f) }
+    var isDragging by remember(toast?.nonce) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 44.dp.toPx() }
+    val maxUpDragPx = with(density) { 120.dp.toPx() }
+    val maxDownDragPx = with(density) { 18.dp.toPx() }
+    val alphaFadeRangePx = with(density) { 140.dp.toPx() }
 
-    LaunchedEffect(toast?.nonce) {
-        if (toast != null) {
-            progress.snapTo(1f)
+    LaunchedEffect(toast?.nonce, isDragging) {
+        if (toast != null && !isDragging) {
             val durationMs = if (toast.isConnected) {
                 CONNECTED_TOAST_DURATION_MS
             } else {
                 DISCONNECTED_TOAST_DURATION_MS
             }
+            val remainingMs = (durationMs * progress.value).toInt().coerceAtLeast(1)
             progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing)
+                animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing)
             )
-            onDismiss()
+            if (progress.value <= 0f) {
+                onDismiss()
+            }
         }
     }
 
@@ -159,11 +173,24 @@ internal fun ConnectionStatusToastOverlay(
         } else {
             stringResource(R.string.toast_wifi_disconnected_title)
         }
+        val cleanName = current.motorName.trim()
         val subtitle = buildConnectionToastSubtitle(
             isConnected = current.isConnected,
             motorName = current.motorName,
             ipAddress = current.ipAddress,
+            connectedWithMotor = if (cleanName.isNotEmpty()) {
+                stringResource(R.string.toast_wifi_connected_motor_subtitle, cleanName)
+            } else {
+                ""
+            },
+            connectedWithDevice = stringResource(R.string.toast_wifi_connected_device_subtitle),
             connectedFallback = stringResource(R.string.toast_wifi_connected_fallback_subtitle),
+            disconnectedWithMotor = if (cleanName.isNotEmpty()) {
+                stringResource(R.string.toast_wifi_disconnected_motor_subtitle, cleanName)
+            } else {
+                ""
+            },
+            disconnectedWithDevice = stringResource(R.string.toast_wifi_disconnected_device_subtitle),
             disconnectedFallback = stringResource(R.string.toast_wifi_disconnected_fallback_subtitle)
         )
 
@@ -175,23 +202,56 @@ internal fun ConnectionStatusToastOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .semantics {
+                    liveRegion = if (current.isConnected) {
+                        LiveRegionMode.Polite
+                    } else {
+                        LiveRegionMode.Assertive
+                    }
+                }
                 .graphicsLayer {
-                    translationY = dragOffsetY.coerceAtMost(14f)
-                    alpha = (1f + (dragOffsetY / 160f)).coerceIn(0.45f, 1f)
+                    val currentOffset = dragOffsetY.value
+                    translationY = currentOffset.coerceAtMost(maxDownDragPx)
+                    alpha = (1f + (currentOffset / alphaFadeRangePx)).coerceIn(0.45f, 1f)
                 }
                 .clip(ConnectionToastShape)
                 .pointerInput(current.nonce) {
                     detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
                         onDragEnd = {
-                            if (dragOffsetY < -44f) {
+                            isDragging = false
+                            if (dragOffsetY.value < -dismissThresholdPx) {
                                 onDismiss()
                             } else {
-                                dragOffsetY = 0f
+                                scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+                                }
                             }
                         },
-                        onDragCancel = { dragOffsetY = 0f },
+                        onDragCancel = {
+                            isDragging = false
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                            }
+                        },
                         onVerticalDrag = { _, dragAmount ->
-                            dragOffsetY = (dragOffsetY + dragAmount).coerceIn(-120f, 18f)
+                            scope.launch {
+                                val next = (dragOffsetY.value + dragAmount)
+                                    .coerceIn(-maxUpDragPx, maxDownDragPx)
+                                dragOffsetY.snapTo(next)
+                            }
                         }
                     )
                 }
@@ -217,7 +277,7 @@ internal fun ConnectionStatusToastOverlay(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        horizontalAlignment = Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
@@ -225,7 +285,7 @@ internal fun ConnectionStatusToastOverlay(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
+                            textAlign = TextAlign.Start,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth()
@@ -234,7 +294,7 @@ internal fun ConnectionStatusToastOverlay(
                             text = subtitle,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
+                            textAlign = TextAlign.Start,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.fillMaxWidth()
@@ -402,21 +462,25 @@ internal fun buildConnectionToastSubtitle(
     isConnected: Boolean,
     motorName: String,
     ipAddress: String,
+    connectedWithMotor: String,
+    connectedWithDevice: String,
     connectedFallback: String,
+    disconnectedWithMotor: String,
+    disconnectedWithDevice: String,
     disconnectedFallback: String
 ): String {
     val cleanName = motorName.trim()
     val cleanIp = ipAddress.trim()
     return if (isConnected) {
         when {
-            cleanName.isNotEmpty() -> "$cleanName siap dikendalikan"
-            cleanIp.isNotEmpty() -> "Perangkat motor siap dikendalikan"
+            cleanName.isNotEmpty() -> connectedWithMotor
+            cleanIp.isNotEmpty() -> connectedWithDevice
             else -> connectedFallback
         }
     } else {
         when {
-            cleanName.isNotEmpty() -> "Sinyal ke $cleanName terputus"
-            cleanIp.isNotEmpty() -> "Koneksi ke perangkat motor terputus"
+            cleanName.isNotEmpty() -> disconnectedWithMotor
+            cleanIp.isNotEmpty() -> disconnectedWithDevice
             else -> disconnectedFallback
         }
     }

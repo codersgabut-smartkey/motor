@@ -25,7 +25,6 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -407,11 +406,10 @@ internal fun WifiMotorAppRoot(
         } catch (_: ActivityNotFoundException) {
             isManualVoiceDialogOpen = false
             suppressNextBackgroundLock = false
-            Toast.makeText(
-                context,
-                "Layanan pengenalan suara belum tersedia di perangkat ini.",
-                Toast.LENGTH_SHORT
-            ).show()
+            viewModel.emitCommandFeedback(
+                message = "Layanan pengenalan suara belum tersedia di perangkat ini.",
+                isError = true
+            )
         }
     }
 
@@ -577,11 +575,9 @@ internal fun WifiMotorAppRoot(
             return
         }
         if (!uiState.settings.hasValidSerial) {
-            Toast.makeText(
-                context,
-                "Pencarian latar belakang akan aktif otomatis setelah Kode Perangkat diisi.",
-                Toast.LENGTH_SHORT
-            ).show()
+            viewModel.emitCommandFeedback(
+                message = "Pencarian latar belakang akan aktif otomatis setelah Kode Perangkat diisi."
+            )
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -753,11 +749,9 @@ internal fun WifiMotorAppRoot(
             (context as? Activity)?.finish()
         } else {
             lastBackPressAtMs = nowMs
-            Toast.makeText(
-                context,
-                "Tekan kembali sekali lagi untuk keluar",
-                Toast.LENGTH_SHORT
-            ).show()
+            viewModel.emitCommandFeedback(
+                message = "Tekan kembali sekali lagi untuk keluar"
+            )
         }
     }
     val openNetworkRoute = remember(navigateTopLevel) { { navigateTopLevel(WifiMotorRoutes.ROUTE_NETWORK) } }

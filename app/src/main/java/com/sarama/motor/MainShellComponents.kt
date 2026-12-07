@@ -2,7 +2,9 @@ package com.sarama.motor
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -20,6 +22,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,12 +42,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -58,15 +63,24 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +101,7 @@ import com.sarama.motor.ui.theme.StatusWarningLight
 import com.sarama.motor.ui.theme.StatusWarningOnLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
 import com.sarama.motor.viewmodel.CommandFeedbackToast
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun OverlayPermissionDialog(
@@ -901,10 +915,27 @@ internal fun CommandFeedbackToastOverlay(
     onScanIp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LaunchedEffect(feedback?.nonce) {
-        if (feedback != null) {
-            delay(if (feedback.isError) 3800L else 2200L)
-            onDismiss()
+    val progress = remember(feedback?.nonce) { Animatable(1f) }
+    val dragOffsetY = remember(feedback?.nonce) { Animatable(0f) }
+    var isDragging by remember(feedback?.nonce) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 44.dp.toPx() }
+    val maxUpDragPx = with(density) { 120.dp.toPx() }
+    val maxDownDragPx = with(density) { 18.dp.toPx() }
+    val alphaFadeRangePx = with(density) { 140.dp.toPx() }
+
+    LaunchedEffect(feedback?.nonce, isDragging) {
+        if (feedback != null && !isDragging) {
+            val durationMs = if (feedback.isError) 3800 else 2400
+            val remainingMs = (durationMs * progress.value).toInt().coerceAtLeast(1)
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing)
+            )
+            if (progress.value <= 0f) {
+                onDismiss()
+            }
         }
     }
 
@@ -937,7 +968,7 @@ internal fun CommandFeedbackToastOverlay(
         } else {
             MaterialTheme.colorScheme.onSurface
         }
-        val shape = RoundedCornerShape(20.dp)
+        val shape = RoundedCornerShape(24.dp)
         Surface(
             shape = shape,
             color = containerColor,
@@ -950,68 +981,149 @@ internal fun CommandFeedbackToastOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .semantics {
+                    liveRegion = if (current.isError) {
+                        LiveRegionMode.Assertive
+                    } else {
+                        LiveRegionMode.Polite
+                    }
+                }
+                .graphicsLayer {
+                    val currentOffset = dragOffsetY.value
+                    translationY = currentOffset.coerceAtMost(maxDownDragPx)
+                    alpha = (1f + (currentOffset / alphaFadeRangePx)).coerceIn(0.45f, 1f)
+                }
                 .clip(shape)
+                .pointerInput(current.nonce) {
+                    detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            if (dragOffsetY.value < -dismissThresholdPx) {
+                                onDismiss()
+                            } else {
+                                scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            scope.launch {
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                            }
+                        },
+                        onVerticalDrag = { _, dragAmount ->
+                            scope.launch {
+                                val next = (dragOffsetY.value + dragAmount)
+                                    .coerceIn(-maxUpDragPx, maxDownDragPx)
+                                dragOffsetY.snapTo(next)
+                            }
+                        }
+                    )
+                }
                 .clickable(onClick = onDismiss)
                 .testTag("toast_command_feedback")
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = if (current.isError) Icons.Filled.Info else Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Text(
-                    text = current.message,
-                    style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (current.showScanAction) {
-                    Surface(
-                        color = accent.copy(alpha = 0.16f),
-                        shape = CircleShape,
+                    Box(
                         modifier = Modifier
+                            .size(30.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onScanIp)
-                            .testTag("btn_toast_scan_ip")
+                            .background(accent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Icon(
+                            imageVector = if (current.isError) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text(
+                        text = current.message,
+                        style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (current.showScanAction) {
+                        Surface(
+                            onClick = onScanIp,
+                            color = accent.copy(alpha = if (isDark) 0.24f else 0.14f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_toast_scan_ip")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Radar,
-                                contentDescription = "Sambungkan Perangkat",
-                                tint = accent,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "Sambung",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Radar,
+                                    contentDescription = stringResource(R.string.toast_command_action_connect_desc),
+                                    tint = accent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.toast_command_action_connect),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent
+                                )
+                            }
                         }
                     }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .testTag("btn_command_toast_dismiss")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.toast_command_dismiss_desc),
+                            tint = contentColor.copy(alpha = 0.78f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(accent.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .background(accent)
+                    )
                 }
             }
         }

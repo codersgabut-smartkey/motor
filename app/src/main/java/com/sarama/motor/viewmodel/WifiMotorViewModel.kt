@@ -980,6 +980,7 @@ class WifiMotorViewModel(
         val nextNonce = ++feedbackNonce
         transientState.update {
             it.copy(
+                connectionToast = null,
                 commandFeedback = CommandFeedbackToast(
                     message = message,
                     isError = isError,
