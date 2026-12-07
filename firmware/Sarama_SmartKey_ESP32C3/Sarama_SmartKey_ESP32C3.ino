@@ -96,6 +96,7 @@ void setup() {
 
   calibrateStarterA0Baseline();
   cachedBatteryVolts = readBatteryVoltageV();
+  cachedTempC = readInternalTempC();
   bool starterAtBoot = (analogRead(PIN_STARTER_FISIK) < starterA0PressThreshold);
   physicalStarterLastRaw = starterAtBoot;
   physicalStarterStable = starterAtBoot;
@@ -169,6 +170,7 @@ void loop() {
   if (elapsedSince(now, lastBattReadMs) >= 2000UL) {
     lastBattReadMs = now;
     cachedBatteryVolts = readBatteryVoltageV();
+    cachedTempC = readInternalTempC();
 
     if (!kontakOn) {
       engineRunningDetectedByVolt = false;

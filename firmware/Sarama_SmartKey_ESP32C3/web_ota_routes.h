@@ -131,11 +131,11 @@ void handleDiag() {
   const int d2Raw = digitalRead(PIN_KONTAK_FISIK);
   const int a0Raw = analogRead(PIN_STARTER_FISIK);
 
-  char respBuf[540];
+  char respBuf[570];
   snprintf(
     respBuf,
     sizeof(respBuf),
-    "{\"ok\":true,\"board\":\"ESP32-C3 SuperMini\",\"firmware\":\"" FIRMWARE_VERSION "\",\"uptimeMs\":%lu,\"status\":\"%s\",\"d0Raw\":%d,\"d2Raw\":%d,\"a0Raw\":%d,\"a0Base\":%d,\"battV\":%.2f,\"ble\":%s,\"modeAman\":%s,\"kontakOn\":%s,\"alarm\":%s,\"silent\":%s,\"vibOn\":%s,\"vibCanMonitor\":%s,\"vibArmed\":%s,\"vibInGrace\":%s,\"vibInQuiet\":%s,\"vibInCool\":%s,\"vibAudioBusy\":%s,\"vibRawActive\":%s,\"vibPulseCount\":%u,\"vibHighDurMs\":%lu}",
+    "{\"ok\":true,\"board\":\"ESP32-C3 SuperMini\",\"firmware\":\"" FIRMWARE_VERSION "\",\"uptimeMs\":%lu,\"status\":\"%s\",\"d0Raw\":%d,\"d2Raw\":%d,\"a0Raw\":%d,\"a0Base\":%d,\"battV\":%.2f,\"tempC\":%.1f,\"ble\":%s,\"modeAman\":%s,\"kontakOn\":%s,\"alarm\":%s,\"silent\":%s,\"vibOn\":%s,\"vibCanMonitor\":%s,\"vibArmed\":%s,\"vibInGrace\":%s,\"vibInQuiet\":%s,\"vibInCool\":%s,\"vibAudioBusy\":%s,\"vibRawActive\":%s,\"vibPulseCount\":%u,\"vibHighDurMs\":%lu}",
     millis(),
     codeBuf,
     d0Raw,
@@ -143,6 +143,7 @@ void handleDiag() {
     a0Raw,
     starterA0Baseline,
     cachedBatteryVolts,
+    cachedTempC,
     bleClientConnected ? "true" : "false",
     cfg.modeAman ? "true" : "false",
     kontakOn ? "true" : "false",

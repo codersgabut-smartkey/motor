@@ -436,6 +436,7 @@ private fun ObsidianRadarCockpit(
             // 3-Column Digital Speedometer Telemetry Strip
             TelemetryStripRow(
                 batteryVolts = uiState.moduleBatteryVolts,
+                moduleTempC = uiState.moduleTempC,
                 isBle = uiState.isBleActive,
                 isConnected = uiState.isModuleConnected,
                 statusText = when {
@@ -628,7 +629,8 @@ private fun SportRacingHudCockpit(
 ) {
     val isCar = uiState.isCarMode
     val isRunning = uiState.ignitionOn || uiState.engineStartedInCycle
-    val battText = uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "--.-V"
+    val tempSuffix = uiState.moduleTempC?.let { " • %.0f°C".format(it) }.orEmpty()
+    val battText = (uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "--.-V") + tempSuffix
     val hudBgColors = if (isDarkTheme) listOf(RacingBgTop, RacingBgBottom) else listOf(Color(0xFFF8FAFC), Color(0xFFE2E8F0))
     val hudSurface = if (isDarkTheme) RacingBgTop else Color(0xFFF8FAFC)
     val hudInk = if (isDarkTheme) Color.White else PearlInk
@@ -946,7 +948,8 @@ private fun DaylightPearlCockpit(
 ) {
     val isCar = uiState.isCarMode
     val isRunning = uiState.ignitionOn || uiState.engineStartedInCycle
-    val battLabel = uiState.moduleBatteryVolts?.let { "%.1fV Aki".format(it) } ?: "12V Siaga"
+    val tempSuffix = uiState.moduleTempC?.let { " • %.0f°C".format(it) }.orEmpty()
+    val battLabel = (uiState.moduleBatteryVolts?.let { "%.1fV Aki".format(it) } ?: "12V Siaga") + tempSuffix
 
     Surface(
         modifier = Modifier
@@ -1650,6 +1653,7 @@ private fun RacingHudArcCanvas(
 @Composable
 private fun TelemetryStripRow(
     batteryVolts: Float?,
+    moduleTempC: Float? = null,
     isBle: Boolean,
     isConnected: Boolean,
     statusText: String,
@@ -1664,6 +1668,12 @@ private fun TelemetryStripRow(
         batteryVolts == null -> PearlMuted
         batteryVolts < 11.6f -> AlertCrimson
         batteryVolts > 14.8f -> HazardAmber
+        else -> MotorEmerald
+    }
+    val tempColor = when {
+        moduleTempC == null -> PearlMuted
+        moduleTempC >= 75f -> AlertCrimson
+        moduleTempC >= 60f -> HazardAmber
         else -> MotorEmerald
     }
 
@@ -1703,6 +1713,39 @@ private fun TelemetryStripRow(
                         .height(3.dp)
                         .background(battColor)
                 )
+            }
+        }
+
+        if (moduleTempC != null) {
+            Column(
+                modifier = Modifier.weight(0.85f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "%.0f°C".format(moduleTempC),
+                        color = if (moduleTempC >= 60f) tempColor else ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(text = "SUHU", color = PearlMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(((moduleTempC - 20f) / 65f).coerceIn(0.15f, 1f))
+                            .height(3.dp)
+                            .background(tempColor)
+                    )
+                }
             }
         }
 
@@ -2196,7 +2239,8 @@ private fun HyperGlassFloatingCockpit(
     val borderCol = if (isDarkTheme) Color(0x18FFFFFF) else PearlBorder
     val ink = if (isDarkTheme) Color.White else PearlInk
     val muted = if (isDarkTheme) Color(0xFF94A3B8) else PearlMuted
-    val battText = uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "12V"
+    val tempSuffix = uiState.moduleTempC?.let { " • %.0f°C".format(it) }.orEmpty()
+    val battText = (uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "12V") + tempSuffix
 
     Surface(
         modifier = Modifier
@@ -2615,7 +2659,8 @@ private fun OneHandThumbCockpit(
     val borderCol = if (isDarkTheme) Color(0x1EFFFFFF) else PearlBorder
     val ink = if (isDarkTheme) Color.White else PearlInk
     val muted = if (isDarkTheme) Color(0xFF94A3B8) else PearlMuted
-    val battText = uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "12V"
+    val tempSuffix = uiState.moduleTempC?.let { " • %.0f°C".format(it) }.orEmpty()
+    val battText = (uiState.moduleBatteryVolts?.let { "%.1fV".format(it) } ?: "12V") + tempSuffix
 
     Surface(
         modifier = Modifier

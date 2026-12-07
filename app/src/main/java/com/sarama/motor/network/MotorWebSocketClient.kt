@@ -51,6 +51,7 @@ sealed interface WsModuleEvent {
         val fuelPumpDelayMs: Int? = null,
         val vibrationSensorOn: Boolean? = null,
         val batteryVolts: Float? = null,
+        val moduleTempC: Float? = null,
         val batteryLow: Boolean? = null,
         val batteryOvercharge: Boolean? = null,
         val bleConnected: Boolean? = null
@@ -848,6 +849,7 @@ class MotorWebSocketClient(
                 val starterCrankMs = (jsonObj["starterCrankMs"] as? Number)?.toInt()
                 val fuelPumpDelayMs = (jsonObj["fuelPumpDelayMs"] as? Number)?.toInt()
                 val batteryVolts = (jsonObj["battV"] as? Number)?.toFloat()?.takeIf { it > 5.0f && it < 25.0f }
+                val moduleTempC = (jsonObj["tempC"] as? Number)?.toFloat()?.takeIf { it > -30.0f && it < 140.0f && it != 0.0f }
                 val batteryLow = jsonObj["battLow"] as? Boolean
                 val batteryOvercharge = jsonObj["battHigh"] as? Boolean
                 val bleConnected = jsonObj["ble"] as? Boolean
@@ -878,6 +880,7 @@ class MotorWebSocketClient(
                         fuelPumpDelayMs = fuelPumpDelayMs,
                         vibrationSensorOn = vibrationSensor,
                         batteryVolts = batteryVolts,
+                        moduleTempC = moduleTempC,
                         batteryLow = batteryLow,
                         batteryOvercharge = batteryOvercharge,
                         bleConnected = bleConnected

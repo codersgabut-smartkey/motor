@@ -172,20 +172,50 @@ fun CarCockpitPanel(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (battV != null && battV > 0f) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (battV < 11.6f) MaterialTheme.colorScheme.errorContainer
-                            else MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = String.format("%.2f V", battV),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (battV < 11.6f) MaterialTheme.colorScheme.onErrorContainer
-                                else MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val tempC = uiState.moduleTempC
+                        if (tempC != null) {
+                            val isHot = tempC >= 75f
+                            val isWarm = tempC >= 60f
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = when {
+                                    isHot -> MaterialTheme.colorScheme.errorContainer
+                                    isWarm -> Color(0x33F59E0B)
+                                    else -> MaterialTheme.colorScheme.secondaryContainer
+                                }
+                            ) {
+                                Text(
+                                    text = String.format(java.util.Locale.US, "%.0f°C", tempC),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        isHot -> MaterialTheme.colorScheme.onErrorContainer
+                                        isWarm -> Color(0xFFD97706)
+                                        else -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (battV != null && battV > 0f) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (battV < 11.6f) MaterialTheme.colorScheme.errorContainer
+                                else MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = String.format("%.2f V", battV),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (battV < 11.6f) MaterialTheme.colorScheme.onErrorContainer
+                                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }

@@ -408,6 +408,12 @@ float readBatteryVoltageV() {
   return (adcV * BATTERY_DIVIDER_RATIO) + BATTERY_DIODE_DROP_V;
 }
 
+float readInternalTempC() {
+  float t = temperatureRead();
+  if (!isfinite(t) || t < -40.0f || t > 150.0f) return 0.0f;
+  return t;
+}
+
 void calibrateStarterA0Baseline() {
   long sum = 0;
   for (uint8_t i = 0; i < 8; i++) {

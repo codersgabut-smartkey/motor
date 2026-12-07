@@ -45,6 +45,7 @@ void setup() {
 
   loadConfig();
   cachedBatteryVolts = readBatteryVoltageV();
+  cachedTempC = readInternalTempC();
 
   Serial.println();
   size_t snLen = strlen(cfg.deviceSerial);
@@ -136,6 +137,7 @@ void loop() {
   if (elapsedSince(now, lastBattMs) >= 2000UL) {
     lastBattMs = now;
     cachedBatteryVolts = readBatteryVoltageV();
+    cachedTempC = readInternalTempC();
 
     if (!kontakHidup) {
       engineDetectedByVolt = false;

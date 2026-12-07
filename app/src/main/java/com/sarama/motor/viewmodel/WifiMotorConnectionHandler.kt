@@ -240,6 +240,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     lastCommandLatencyMs = stableLatency,
                     moduleRssi = stableRssi,
                     moduleBatteryVolts = event.batteryVolts,
+                    moduleTempC = event.moduleTempC ?: current.moduleTempC,
                     isBleActive = event.bleConnected == true || repository.isBleConnectedAndAuthed(),
                     lowBatteryAlertMessage = when {
                         event.batteryOvercharge == true -> {

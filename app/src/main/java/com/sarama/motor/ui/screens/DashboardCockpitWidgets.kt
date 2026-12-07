@@ -129,6 +129,7 @@ internal fun SmartCockpitConsoleSurface(
     showIgnition: Boolean,
     showModeAman: Boolean,
     moduleBatteryVolts: Float? = null,
+    moduleTempC: Float? = null,
     isBleActive: Boolean = false,
     smartClickCount: Int = 0,
     isSmartProcessing: Boolean = false,
@@ -350,6 +351,27 @@ internal fun SmartCockpitConsoleSurface(
                                     modifier = Modifier
                                         .padding(horizontal = 6.dp, vertical = 1.dp)
                                         .testTag("badge_esp32_battery_voltage")
+                                )
+                            }
+                        }
+                        if (isModuleConnected && moduleTempC != null) {
+                            val tempColor = when {
+                                moduleTempC >= 75f -> Color(0xFFEF4444)
+                                moduleTempC >= 60f -> Color(0xFFF59E0B)
+                                else -> Color(0xFF10B981)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = tempColor.copy(alpha = 0.20f)
+                            ) {
+                                Text(
+                                    text = String.format(java.util.Locale.US, "%.0f°C", moduleTempC),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tempColor,
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        .testTag("badge_esp32_temperature")
                                 )
                             }
                         }

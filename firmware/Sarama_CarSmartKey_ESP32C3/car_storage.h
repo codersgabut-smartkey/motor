@@ -97,3 +97,9 @@ float readBatteryVoltageV() {
   if (adcV < 0.05f) return 0.0f;
   return (adcV * BATTERY_DIVIDER_RATIO) + BATTERY_DIODE_DROP_V;
 }
+
+float readInternalTempC() {
+  float t = temperatureRead();
+  if (!isfinite(t) || t < -40.0f || t > 150.0f) return 0.0f;
+  return t;
+}

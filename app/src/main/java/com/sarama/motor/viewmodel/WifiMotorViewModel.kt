@@ -227,6 +227,7 @@ class WifiMotorViewModel(
             moduleBatteryVolts = if (local.isModuleConnected) {
                 local.moduleBatteryVolts ?: repository.liveSnapshot.value.batteryVolts.takeIf { it > 0f }
             } else null,
+            moduleTempC = if (local.isModuleConnected) local.moduleTempC else null,
             isBleActive = local.isModuleConnected && local.isBleActive,
             isSyncingHandshake = local.isSyncingHandshake,
             handshakeStatusNote = local.handshakeStatusNote,
@@ -1077,6 +1078,8 @@ class WifiMotorViewModel(
                 isWebSocketReconnecting = false,
                 wsReconnectAttempt = 0,
                 moduleRssi = null,
+                moduleBatteryVolts = null,
+                moduleTempC = null,
                 lastCommandLatencyMs = null,
                 ignitionOn = false,
                 lockModeAman = false,
