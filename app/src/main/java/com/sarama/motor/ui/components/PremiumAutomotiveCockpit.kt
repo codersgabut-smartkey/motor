@@ -1025,56 +1025,95 @@ private fun CockpitPrimaryUtilityGrid(
                         )
                     }
 
+                    // Pemilih Mode Pengkabelan 2-AUX Fisik (Anti-Dobel & Anti-Salah Picu!)
+                    var auxWindowPairMode by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        CockpitCompactUtilityCard(
-                            title = "Naik Kaca",
-                            subtitle = "AUX1 • Trigger UP (-)",
-                            iconRes = R.drawable.ic_car_lock,
-                            accent = palette.neonCyan,
-                            isActive = false,
-                            palette = palette,
-                            onClick = { onExecuteAction(MotorAction.CAR_WINDOW_UP) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        CockpitCompactUtilityCard(
-                            title = "Turun Kaca",
-                            subtitle = "AUX2 • Trigger DOWN (-)",
-                            iconRes = R.drawable.ic_car_unlock,
-                            accent = palette.neonCyan,
-                            isActive = false,
-                            palette = palette,
-                            onClick = { onExecuteAction(MotorAction.CAR_WINDOW_DOWN) },
-                            modifier = Modifier.weight(1f)
-                        )
+                        val pillShape = RoundedCornerShape(10.dp)
+                        listOf(
+                            false to "AUX: Bagasi & Welcome",
+                            true to "AUX: Naik & Turun Kaca"
+                        ).forEach { (isWinMode, modeLabel) ->
+                            val selected = auxWindowPairMode == isWinMode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(pillShape)
+                                    .background(
+                                        if (selected) palette.themeAccent.copy(alpha = if (palette.isDark) 0.22f else 0.16f)
+                                        else if (palette.isDark) Color(0xFF0E151E) else Color(0xFFF1F5F9)
+                                    )
+                                    .border(
+                                        width = if (selected) 1.2.dp else 0.8.dp,
+                                        color = if (selected) palette.themeAccent else palette.cardBorder,
+                                        shape = pillShape
+                                    )
+                                    .clickable { auxWindowPairMode = isWinMode }
+                                    .padding(vertical = 6.dp, horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = modeLabel,
+                                    fontFamily = ChakraPetchFamily,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) palette.themeAccent else palette.inkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        CockpitCompactUtilityCard(
-                            title = "Buka Bagasi",
-                            subtitle = "AUX1 • Pulsa Bagasi (-)",
-                            iconRes = R.drawable.ic_car_trunk,
-                            accent = palette.neonAmber,
-                            isActive = false,
-                            palette = palette,
-                            onClick = { onExecuteAction(MotorAction.CAR_TRUNK_OPEN) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        CockpitCompactUtilityCard(
-                            title = "Welcome Light",
-                            subtitle = "AUX2 • Nyala 15 dtk (-)",
-                            iconRes = R.drawable.ic_car_climate,
-                            accent = palette.neonGold,
-                            isActive = false,
-                            palette = palette,
-                            onClick = { onExecuteAction(MotorAction.CAR_AUX_WELCOME) },
-                            modifier = Modifier.weight(1f)
-                        )
+                        if (auxWindowPairMode) {
+                            CockpitCompactUtilityCard(
+                                title = "Naik Kaca",
+                                subtitle = "AUX1 • Trigger UP (-)",
+                                iconRes = R.drawable.ic_car_lock,
+                                accent = palette.neonCyan,
+                                isActive = false,
+                                palette = palette,
+                                onClick = { onExecuteAction(MotorAction.CAR_WINDOW_UP) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            CockpitCompactUtilityCard(
+                                title = "Turun Kaca",
+                                subtitle = "AUX2 • Trigger DOWN (-)",
+                                iconRes = R.drawable.ic_car_unlock,
+                                accent = palette.neonCyan,
+                                isActive = false,
+                                palette = palette,
+                                onClick = { onExecuteAction(MotorAction.CAR_WINDOW_DOWN) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            CockpitCompactUtilityCard(
+                                title = "Buka Bagasi",
+                                subtitle = "AUX1 • Pulsa 0,8 dtk (-)",
+                                iconRes = R.drawable.ic_car_trunk,
+                                accent = palette.neonAmber,
+                                isActive = false,
+                                palette = palette,
+                                onClick = { onExecuteAction(MotorAction.CAR_TRUNK_OPEN) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            CockpitCompactUtilityCard(
+                                title = "Welcome Light",
+                                subtitle = "AUX2 • Nyala 15 dtk (-)",
+                                iconRes = R.drawable.ic_car_climate,
+                                accent = palette.neonGold,
+                                isActive = false,
+                                palette = palette,
+                                onClick = { onExecuteAction(MotorAction.CAR_AUX_WELCOME) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
 
                     if (includeCarModeAmanCard) {
