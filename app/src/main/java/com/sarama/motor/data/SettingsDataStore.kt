@@ -246,8 +246,6 @@ data class AppSettings(
     val accentTheme: AccentTheme = AccentTheme.DYNAMIC,
     val motorTheme: com.sarama.motor.ui.theme.MotorCockpitTheme = com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN,
     val carTheme: com.sarama.motor.ui.theme.CarCockpitTheme = com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
-    val carAuxWindowMode: Boolean = false,
-    val carAutoWindowOnLock: Boolean = true,
     val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
     val aux2Config: AuxChannelConfig = AuxChannelConfig.defaultAux2(),
     val valetModeEnabled: Boolean = false,
@@ -346,8 +344,6 @@ class SettingsDataStore(private val context: Context) {
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
         val MOTOR_THEME = stringPreferencesKey("motor_cockpit_theme")
         val CAR_THEME = stringPreferencesKey("car_cockpit_theme")
-        val CAR_AUX_WINDOW_MODE = booleanPreferencesKey("car_aux_window_mode")
-        val CAR_AUTO_WINDOW_ON_LOCK = booleanPreferencesKey("car_auto_window_on_lock")
         val AUX1_CONFIG_CSV = stringPreferencesKey("aux1_config_csv")
         val AUX2_CONFIG_CSV = stringPreferencesKey("aux2_config_csv")
         val VALET_MODE_ENABLED = booleanPreferencesKey("valet_mode_enabled")
@@ -447,8 +443,6 @@ class SettingsDataStore(private val context: Context) {
                 ?: com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN,
             carTheme = prefs[Keys.CAR_THEME]?.let { com.sarama.motor.ui.theme.CarCockpitTheme.fromStored(it) }
                 ?: com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
-            carAuxWindowMode = prefs[Keys.CAR_AUX_WINDOW_MODE] ?: false,
-            carAutoWindowOnLock = prefs[Keys.CAR_AUTO_WINDOW_ON_LOCK] ?: true,
             aux1Config = AuxChannelConfig.fromStored(prefs[Keys.AUX1_CONFIG_CSV], AuxChannelConfig.defaultAux1()),
             aux2Config = AuxChannelConfig.fromStored(prefs[Keys.AUX2_CONFIG_CSV], AuxChannelConfig.defaultAux2()),
             valetModeEnabled = prefs[Keys.VALET_MODE_ENABLED] ?: false,
@@ -716,18 +710,6 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateCarTheme(theme: com.sarama.motor.ui.theme.CarCockpitTheme) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.CAR_THEME] = theme.name
-        }
-    }
-
-    suspend fun updateCarAuxWindowMode(windowPairMode: Boolean) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.CAR_AUX_WINDOW_MODE] = windowPairMode
-        }
-    }
-
-    suspend fun updateCarAutoWindowOnLock(enabled: Boolean) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.CAR_AUTO_WINDOW_ON_LOCK] = enabled
         }
     }
 

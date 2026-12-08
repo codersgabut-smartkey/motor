@@ -1008,8 +1008,6 @@ internal fun WifiMotorAppRoot(
                                 onConfirmVoiceShutdown = viewModel::confirmPendingVoiceShutdown,
                                 onDismissVoiceShutdown = viewModel::dismissPendingVoiceShutdown,
                                 onDismissLowBatteryAlert = viewModel::dismissLowBatteryAlert,
-                                onSelectCarAuxWindowMode = viewModel::setCarAuxWindowMode,
-                                onToggleCarAutoWindowOnLock = viewModel::setCarAutoWindowOnLock,
                                 onSaveCarAuxConfig = viewModel::saveCarAuxConfig,
                                 onToggleValetMode = viewModel::toggleValetMode,
                                 onSaveServiceReminder = viewModel::saveServiceReminder,

@@ -355,6 +355,16 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
                 }
             }
         }
+        (decision.warmUpMinutes != null ||
+            immediateActions.any {
+                it == MotorAction.DIRECT_START ||
+                    it == MotorAction.ENGINE_START ||
+                    it == MotorAction.CAR_ENGINE_START
+            }) && uiState.value.selectedMotor?.isManualTransmission == true -> {
+            val manualMsg = "Kendaraan transmisi Manual. Pastikan gigi Netral lalu hidupkan starter dari layar kokpit."
+            transientState.update { it.copy(pendingTtsAnnouncement = manualMsg) }
+            emitCommandFeedback(message = manualMsg, isError = true)
+        }
         decision.warmUpMinutes != null -> {
             emitCommandFeedback(
                 message = "Kontak menyala — tunggu pompa bensin lalu pemanasan ${decision.warmUpMinutes} menit",

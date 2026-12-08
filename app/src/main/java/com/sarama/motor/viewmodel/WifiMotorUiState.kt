@@ -222,6 +222,8 @@ data class WifiMotorUiState(
     val carAlarmBrake: Boolean = false,
     val carHandbrakeOn: Boolean = false,
     val carAutoLockRemOn: Boolean = false,
+    val carAux1On: Boolean = false,
+    val carAux2On: Boolean = false,
     val detectedVehicleType: String = ""
 ) {
     val pendingVoiceAppAction: VoiceAppAction?

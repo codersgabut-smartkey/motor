@@ -243,6 +243,8 @@ class WifiMotorViewModel(
             carAlarmBrake = repository.liveSnapshot.value.alarmBrake,
             carHandbrakeOn = repository.liveSnapshot.value.handbrakeOn,
             carAutoLockRemOn = repository.liveSnapshot.value.autoLockRemOn,
+            carAux1On = repository.liveSnapshot.value.aux1On,
+            carAux2On = repository.liveSnapshot.value.aux2On,
             detectedVehicleType = repository.liveSnapshot.value.detectedVehicleType
         )
     }.distinctUntilChanged()
@@ -820,6 +822,11 @@ class WifiMotorViewModel(
             emitCommandFeedback(
                 message = "Gunakan tombol Sidik Jari untuk menyalakan kendaraan.",
                 isError = false
+            )
+        } else if (state.selectedMotor?.isManualTransmission == true) {
+            emitCommandFeedback(
+                message = "Transmisi Manual: pastikan gigi Netral & hidupkan starter lewat layar kokpit.",
+                isError = true
             )
         } else {
             emitCommandFeedback(
@@ -1621,11 +1628,6 @@ class WifiMotorViewModel(
         viewModelScope.launch { repository.updateCarTheme(theme) }
     }
 
-    fun setCarAuxWindowMode(windowPairMode: Boolean) {
-        if (uiState.value.settings.carAuxWindowMode == windowPairMode) return
-        viewModelScope.launch { repository.updateCarAuxWindowMode(windowPairMode) }
-    }
-
     fun saveCarAuxConfig(
         aux1: com.sarama.motor.data.AuxChannelConfig,
         aux2: com.sarama.motor.data.AuxChannelConfig
@@ -1652,11 +1654,6 @@ class WifiMotorViewModel(
                 )
             }
         }
-    }
-
-    fun setCarAutoWindowOnLock(enabled: Boolean) {
-        if (uiState.value.settings.carAutoWindowOnLock == enabled) return
-        viewModelScope.launch { repository.updateCarAutoWindowOnLock(enabled) }
     }
 
     fun toggleValetMode() {

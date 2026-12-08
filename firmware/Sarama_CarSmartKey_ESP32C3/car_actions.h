@@ -142,6 +142,8 @@ String buildStatusJson() {
   json += "\"alarm_pintu\":"   + String(alarmPintuAktif ? "true" : "false") + ",";
   json += "\"alarm_rem\":"     + String(alarmRemAktif ? "true" : "false") + ",";
   json += "\"handbrake\":"     + String(handbrakeStable ? "true" : "false") + ",";
+  json += "\"aux1On\":"        + String((aux1Latched || aux1OffAtMs != 0) ? "true" : "false") + ",";
+  json += "\"aux2On\":"        + String((aux2Latched || aux2OffAtMs != 0) ? "true" : "false") + ",";
   json += "\"battV\":"         + String(cachedBatteryVolts, 2) + ",";
   json += "\"crankMinV\":"     + String(lastCrankMinVolts, 2) + ",";
   json += "\"tempC\":"         + String(cachedTempC, 1) + ",";
@@ -281,14 +283,18 @@ void triggerAuxByEvent(uint8_t triggerEvent) {
 void updateAuxOutputs() {
 #if PCB_V43_X3
   unsigned long now = millis();
+  bool changed = false;
   if (!aux1Latched && aux1OffAtMs != 0 && (long)(now - aux1OffAtMs) >= 0) {
     digitalWrite(PIN_AUX1, LOW);
     aux1OffAtMs = 0;
+    changed = true;
   }
   if (!aux2Latched && aux2OffAtMs != 0 && (long)(now - aux2OffAtMs) >= 0) {
     digitalWrite(PIN_AUX2, LOW);
     aux2OffAtMs = 0;
+    changed = true;
   }
+  if (changed) broadcastStatusAll();
 #endif
 }
 

@@ -110,8 +110,6 @@ fun PremiumAutomotiveCockpit(
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
     onToggleGloveMode: () -> Unit = {},
-    onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
-    onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
     onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
     onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -171,8 +169,7 @@ fun PremiumAutomotiveCockpit(
                         onToggleAutoStart = onToggleAutoStart,
                         onToggleSilence = onToggleSilence,
                         onToggleVibrationSensor = onToggleVibrationSensor,
-                        onSelectCarAuxWindowMode = { showAuxConfigDialog = true },
-                        onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
+                        onOpenAuxConfigDialog = { showAuxConfigDialog = true }
                     )
                 } else {
                     val primaryControls = buildPrimaryControls(
@@ -203,8 +200,7 @@ fun PremiumAutomotiveCockpit(
                                 onToggleSilence = onToggleSilence,
                                 onToggleVibrationSensor = onToggleVibrationSensor,
                                 onExecuteAction = onExecuteAction,
-                                onSelectCarAuxWindowMode = { showAuxConfigDialog = true },
-                                onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
+                                onOpenAuxConfigDialog = { showAuxConfigDialog = true }
                             )
                         }
 
@@ -277,8 +273,7 @@ fun PremiumAutomotiveCockpit(
                                 onToggleSilence = onToggleSilence,
                                 onToggleVibrationSensor = onToggleVibrationSensor,
                                 onExecuteAction = onExecuteAction,
-                                onSelectCarAuxWindowMode = { showAuxConfigDialog = true },
-                                onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
+                                onOpenAuxConfigDialog = { showAuxConfigDialog = true }
                             )
                         }
                     }
@@ -739,8 +734,7 @@ private fun CarRadialOrbitalSection(
     onToggleAutoStart: () -> Unit,
     onToggleSilence: () -> Unit,
     onToggleVibrationSensor: () -> Unit,
-    onSelectCarAuxWindowMode: (Boolean) -> Unit,
-    onToggleCarAutoWindowOnLock: (Boolean) -> Unit
+    onOpenAuxConfigDialog: () -> Unit = {}
 ) {
     val engineOn = uiState.ignitionOn || uiState.engineStartedInCycle
     val battLabel = uiState.moduleBatteryVolts?.let {
@@ -827,8 +821,7 @@ private fun CarRadialOrbitalSection(
             onToggleSilence = onToggleSilence,
             onToggleVibrationSensor = onToggleVibrationSensor,
             onExecuteAction = onExecuteAction,
-            onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
-            onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock,
+            onOpenAuxConfigDialog = onOpenAuxConfigDialog,
             includeCarModeAmanCard = false
         )
     }
@@ -844,8 +837,7 @@ private fun CockpitPrimaryUtilityGrid(
     onToggleSilence: () -> Unit,
     onToggleVibrationSensor: () -> Unit,
     onExecuteAction: (MotorAction) -> Unit,
-    onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
-    onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
+    onOpenAuxConfigDialog: () -> Unit = {},
     includeCarModeAmanCard: Boolean = true
 ) {
     Column(
@@ -968,12 +960,11 @@ private fun CockpitPrimaryUtilityGrid(
         // Fitur Jarang Dipakai Khusus Mobil V4.3 Box X3 (Tersembunyi Default -> Muncul Saat Diklik!)
         if (isCar) {
             var showCarExtras by remember { mutableStateOf(false) }
-            val auxWindowPairMode = uiState.settings.carAuxWindowMode
-            val autoWindowOnLock = uiState.settings.carAutoWindowOnLock
             val activeExtrasCount = listOf(
                 uiState.carAutoLockRemOn,
                 uiState.carAlarmBrake,
-                auxWindowPairMode && autoWindowOnLock,
+                uiState.carAux1On,
+                uiState.carAux2On,
                 includeCarModeAmanCard && uiState.settings.autoStartEnabled
             ).count { it }
             val drawerShape = RoundedCornerShape(12.dp)
@@ -1071,10 +1062,10 @@ private fun CockpitPrimaryUtilityGrid(
                             if (aux1.isEnabled) {
                                 CockpitCompactUtilityCard(
                                     title = aux1.label.ifBlank { "AUX 1" },
-                                    subtitle = aux1.summarySubtitle("AUX1"),
+                                    subtitle = if (uiState.carAux1On) "AUX1 • AKTIF / NYALA" else aux1.summarySubtitle("AUX1"),
                                     iconRes = R.drawable.ic_car_trunk,
-                                    accent = palette.neonAmber,
-                                    isActive = false,
+                                    accent = if (uiState.carAux1On) palette.neonGreen else palette.neonAmber,
+                                    isActive = uiState.carAux1On,
                                     palette = palette,
                                     onClick = { onExecuteAction(MotorAction.CAR_AUX1_TRIGGER) },
                                     modifier = Modifier.weight(1f)
@@ -1083,10 +1074,10 @@ private fun CockpitPrimaryUtilityGrid(
                             if (aux2.isEnabled) {
                                 CockpitCompactUtilityCard(
                                     title = aux2.label.ifBlank { "AUX 2" },
-                                    subtitle = aux2.summarySubtitle("AUX2"),
+                                    subtitle = if (uiState.carAux2On) "AUX2 • AKTIF / NYALA" else aux2.summarySubtitle("AUX2"),
                                     iconRes = R.drawable.ic_car_climate,
-                                    accent = palette.neonGold,
-                                    isActive = false,
+                                    accent = if (uiState.carAux2On) palette.neonGreen else palette.neonGold,
+                                    isActive = uiState.carAux2On,
                                     palette = palette,
                                     onClick = { onExecuteAction(MotorAction.CAR_AUX2_TRIGGER) },
                                     modifier = Modifier.weight(1f)
@@ -1107,7 +1098,7 @@ private fun CockpitPrimaryUtilityGrid(
                                 color = palette.themeAccent.copy(alpha = 0.45f),
                                 shape = cfgPillShape
                             )
-                            .clickable { onSelectCarAuxWindowMode(true) }
+                            .clickable { onOpenAuxConfigDialog() }
                             .padding(vertical = 7.dp, horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {

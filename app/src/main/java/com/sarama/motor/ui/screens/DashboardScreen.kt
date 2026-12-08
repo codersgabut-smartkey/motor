@@ -133,8 +133,6 @@ fun DashboardScreen(
     onDismissLowBatteryAlert: () -> Unit = {},
     onUpdateVehicleMode: (com.sarama.motor.data.VehicleMode) -> Unit = {},
     onCycleThemeStyle: () -> Unit = {},
-    onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
-    onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
     onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
     onToggleValetMode: () -> Unit = {},
     onSaveServiceReminder: (Int, String) -> Unit = { _, _ -> },
@@ -348,8 +346,6 @@ fun DashboardScreen(
                             onQuickReconnect()
                         }
                     },
-                    onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
-                    onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock,
                     onSaveCarAuxConfig = onSaveCarAuxConfig,
                     onOpenBatteryHistory = { showBatteryHistoryDialog = true },
                     modifier = Modifier.padding(horizontal = 12.dp)
