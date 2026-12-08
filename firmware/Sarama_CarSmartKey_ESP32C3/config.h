@@ -7,7 +7,7 @@
 #define REQUIRE_SERIAL_LOCK         true
 #define COMMERCIAL_LOCKED_SETUP_AP  true
 #define RF_STATIC_ALLOW_UNLOCK_START false  // Anti-replay: RF 433MHz statis hanya boleh LOCK/AMAN kecuali BLE terautentikasi dekat
-#define FIRMWARE_VERSION            "2.6.18"
+#define FIRMWARE_VERSION            "2.6.19"
 #define OTA_MAGIC_MARKER            "SARAMA_CAR_SMARTKEY_ESP32C3_V4"
 #define VEHICLE_TYPE                "car"
 
