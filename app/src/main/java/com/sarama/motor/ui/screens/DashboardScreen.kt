@@ -285,6 +285,7 @@ fun DashboardScreen(
                     onToggleAutoStart = onToggleAutoStart,
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
+                    onToggleGloveMode = onToggleGloveMode,
                     onOpenWarmUpSheet = { showWarmUpSheet = true },
                     onOpenVehiclePicker = { showMotorPickerSheet = true },
                     onRefreshConnection = {

@@ -241,6 +241,8 @@ class WifiMotorViewModel(
             carHazardOn = repository.liveSnapshot.value.hazardOn,
             carAlarmDoor = repository.liveSnapshot.value.alarmDoor,
             carAlarmBrake = repository.liveSnapshot.value.alarmBrake,
+            carHandbrakeOn = repository.liveSnapshot.value.handbrakeOn,
+            carAutoLockRemOn = repository.liveSnapshot.value.autoLockRemOn,
             detectedVehicleType = repository.liveSnapshot.value.detectedVehicleType
         )
     }.distinctUntilChanged()

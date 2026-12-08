@@ -189,6 +189,7 @@ void aksiKontakOn();
 void aksiAcOn();
 void aksiAcOff();
 void aksiCrankSaja();
+void aksiPulseAux1(unsigned long durasiMs = AUX2_WINDOW_PULSE_MS);
 void aksiBukaBagasi();
 void aksiPulseAux2(unsigned long durasiMs = AUX2_WINDOW_PULSE_MS);
 void updateAuxOutputs();

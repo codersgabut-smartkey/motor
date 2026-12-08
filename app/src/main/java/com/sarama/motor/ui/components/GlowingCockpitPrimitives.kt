@@ -441,6 +441,7 @@ internal fun CockpitHeroStageCard(
     onCycleThemeStyle: () -> Unit,
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
+    onToggleGloveMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalCockpitDesignTokens.current
@@ -520,6 +521,27 @@ internal fun CockpitHeroStageCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                // Motor-only 1-tap Mode Stang (Glove Cockpit) pill
+                if (!isCar) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
+                            .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                            .clickable(onClick = onToggleGloveMode)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .testTag("btn_cockpit_glove_mode")
+                    ) {
+                        Text(
+                            text = "STANG",
+                            fontFamily = ChakraPetchFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.neonCyan
+                        )
+                    }
+                }
+
                 // Quick Motor / Mobil switcher pill
                 val nextMode = if (isCar) VehicleMode.MOTOR else VehicleMode.CAR
                 Box(
@@ -571,17 +593,17 @@ internal fun CockpitHeroStageCard(
             }
         }
 
-        // 2. Telemetry Pill Strip (WIFI/BLE + AKI + Refresh)
+        // 2. Telemetry Pill Strip (WIFI/BLE + REM TANGAN + DROP + AKI + SUHU)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val connColor = if (isOnline) palette.neonGreen else palette.neonRed
             val connLabel = when {
-                isOnline && uiState.isBleActive -> "WIFI & BLE TERHUBUNG"
-                isOnline -> "MODUL TERHUBUNG"
-                else -> "TERPUTUS • KETUK SAMBUNG"
+                isOnline && uiState.isBleActive -> "WIFI & BLE"
+                isOnline -> "TERHUBUNG"
+                else -> "TERPUTUS • SAMBUNG"
             }
             Box(
                 modifier = Modifier
@@ -590,7 +612,7 @@ internal fun CockpitHeroStageCard(
                     .background(connColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                     .border(1.dp, connColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
                     .clickable(onClick = onRefreshConnection)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -605,7 +627,7 @@ internal fun CockpitHeroStageCard(
                     Text(
                         text = connLabel,
                         fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = connColor,
                         maxLines = 1,
@@ -621,20 +643,40 @@ internal fun CockpitHeroStageCard(
                 }
             }
 
+            if (isCar && isOnline) {
+                val hbColor = if (uiState.carHandbrakeOn) palette.neonGreen else palette.neonAmber
+                val hbLabel = if (uiState.carHandbrakeOn) "P • REM ON" else "P • LEPAS"
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(hbColor.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+                        .border(1.dp, hbColor.copy(alpha = 0.60f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = hbLabel,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = hbColor
+                    )
+                }
+            }
+
             val crankMin = uiState.moduleCrankMinVolts
             if (crankMin != null && crankMin in 4.0f..10.19f) {
                 val crankColor = if (crankMin < 9.4f) palette.neonRed else palette.neonAmber
                 val crankLabel = if (crankMin < 9.4f) {
-                    String.format(Locale.US, "DROP %.1fV • AKI LEMAH", crankMin)
+                    String.format(Locale.US, "DROP %.1fV", crankMin)
                 } else {
-                    String.format(Locale.US, "DROP %.1fV • CEK AKI", crankMin)
+                    String.format(Locale.US, "DROP %.1fV", crankMin)
                 }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(crankColor.copy(alpha = if (palette.isDark) 0.18f else 0.12f))
                         .border(1.dp, crankColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = crankLabel,
@@ -642,6 +684,30 @@ internal fun CockpitHeroStageCard(
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = crankColor
+                    )
+                }
+            }
+
+            val tempC = uiState.moduleTempC
+            if (isOnline && tempC != null) {
+                val tempColor = when {
+                    tempC >= 75f -> palette.neonRed
+                    tempC >= 60f -> palette.neonAmber
+                    else -> palette.neonCyan
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(tempColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
+                        .border(1.dp, tempColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "%.0f°C", tempC),
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tempColor
                     )
                 }
             }
@@ -657,12 +723,12 @@ internal fun CockpitHeroStageCard(
                         .clip(RoundedCornerShape(999.dp))
                         .background(battColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                         .border(1.dp, battColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = String.format(Locale.US, "AKI %.1fV", battVolts),
                         fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = battColor
                     )

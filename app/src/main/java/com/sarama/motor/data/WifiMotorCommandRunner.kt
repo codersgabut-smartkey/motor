@@ -31,6 +31,8 @@ data class LiveMotorButtonSnapshot(
     val hazardOn: Boolean = false,
     val alarmDoor: Boolean = false,
     val alarmBrake: Boolean = false,
+    val handbrakeOn: Boolean = false,
+    val autoLockRemOn: Boolean = false,
     val detectedVehicleType: String = "",
     val batteryVolts: Float = 0f,
     val lastAction: MotorAction? = null,
@@ -63,9 +65,14 @@ enum class MotorAction(
     JARAK_PLUS("Jarak Proximity Jauh", "fitur/proximity/jauh"),
     JARAK_MIN("Jarak Proximity Dekat", "fitur/proximity/dekat"),
     FIND_MOTOR("Cari Motor", "pencarian/bunyi"),
-    // Aksi Khusus Modul Mobil (AUTORA PRO V1.0)
+    // Aksi Khusus Modul Mobil (AUTORA PRO V1.0 / PCB V4.3 Box X3)
     CAR_LOCK("Kunci Pintu", "pintu/kunci"),
     CAR_UNLOCK("Buka Pintu", "pintu/buka"),
+    CAR_TRUNK_OPEN("Buka Bagasi (AUX1)", "bagasi/buka"),
+    CAR_WINDOW_UP("Naik Kaca (AUX1)", "aux/window_up"),
+    CAR_WINDOW_DOWN("Turun Kaca (AUX2)", "aux/window_down"),
+    CAR_AUX_WINDOW("Tutup Kaca (AUX2)", "aux/window"),
+    CAR_AUX_WELCOME("Welcome Light (AUX2)", "aux/welcome"),
     CAR_ENGINE_START("Nyalakan Mesin Mobil", "mesin/start"),
     CAR_ENGINE_STOP("Matikan Mesin Mobil", "mesin/stop"),
     CAR_KONTAK_ON("Kontak Mobil ON", "kontak/on"),
@@ -174,6 +181,18 @@ internal fun computeUpdatedLiveSnapshot(
         action == MotorAction.CAR_HAZARD_TOGGLE -> !prev.hazardOn
         else -> prev.hazardOn
     }
+    val nextAlarmBrake = when {
+        parsed != null -> parsed.alarmBrake
+        action == MotorAction.CAR_ALARM_REM_ON -> true
+        action == MotorAction.CAR_ALARM_REM_OFF || action == MotorAction.CAR_SIRINE_OFF -> false
+        else -> prev.alarmBrake
+    }
+    val nextAutoLockRem = when {
+        parsed != null -> parsed.autoLockRemOn
+        action == MotorAction.CAR_AUTOLOCK_ON -> true
+        action == MotorAction.CAR_AUTOLOCK_OFF -> false
+        else -> prev.autoLockRemOn
+    }
     return LiveMotorButtonSnapshot(
         ignitionOn = nextIgnition,
         lockModeAman = nextLock,
@@ -183,7 +202,9 @@ internal fun computeUpdatedLiveSnapshot(
         doorsLocked = nextDoorsLocked,
         hazardOn = nextHazard,
         alarmDoor = parsed?.alarmDoor ?: prev.alarmDoor,
-        alarmBrake = parsed?.alarmBrake ?: prev.alarmBrake,
+        alarmBrake = nextAlarmBrake,
+        handbrakeOn = parsed?.handbrakeOn ?: prev.handbrakeOn,
+        autoLockRemOn = nextAutoLockRem,
         detectedVehicleType = parsed?.vehicleType?.takeIf { it.isNotBlank() } ?: prev.detectedVehicleType,
         batteryVolts = parsed?.batteryVolts?.takeIf { it > 0f } ?: prev.batteryVolts,
         lastAction = if (action == MotorAction.STATUS) prev.lastAction else action,

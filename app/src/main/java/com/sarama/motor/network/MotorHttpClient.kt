@@ -33,6 +33,8 @@ data class ModuleStatusBits(
     val engineRunning: Boolean = false,
     val alarmDoor: Boolean = false,
     val alarmBrake: Boolean = false,
+    val handbrakeOn: Boolean = false,
+    val autoLockRemOn: Boolean = false,
     val batteryVolts: Float = 0f
 )
 
@@ -918,6 +920,8 @@ class MotorHttpClient(
                             engineRunning = obj.optBoolean("mesin", false),
                             alarmDoor = alarmDoor,
                             alarmBrake = alarmBrake,
+                            handbrakeOn = obj.optBoolean("handbrake", false),
+                            autoLockRemOn = obj.optBoolean("auto_lock_rem", false),
                             batteryVolts = obj.optDouble("battV", 0.0).toFloat()
                         )
                     }

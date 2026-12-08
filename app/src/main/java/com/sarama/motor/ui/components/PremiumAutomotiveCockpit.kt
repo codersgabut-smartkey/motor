@@ -2,9 +2,12 @@ package com.sarama.motor.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,11 +24,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +109,7 @@ fun PremiumAutomotiveCockpit(
     onOpenWarmUpSheet: () -> Unit,
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
+    onToggleGloveMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalCockpitDesignTokens.current
@@ -137,7 +147,8 @@ fun PremiumAutomotiveCockpit(
                 onSelectVehicleMode = onSelectVehicleMode,
                 onCycleThemeStyle = onCycleThemeStyle,
                 onOpenVehiclePicker = onOpenVehiclePicker,
-                onRefreshConnection = onRefreshConnection
+                onRefreshConnection = onRefreshConnection,
+                onToggleGloveMode = onToggleGloveMode
             )
 
             AnimatedContent(
@@ -922,6 +933,165 @@ private fun CockpitPrimaryUtilityGrid(
                 }
             }
         }
+
+        // Fitur Jarang Dipakai Khusus Mobil V4.3 Box X3 (Tersembunyi Default -> Muncul Saat Diklik!)
+        if (isCar) {
+            var showCarExtras by remember { mutableStateOf(false) }
+            val activeExtrasCount = listOf(
+                uiState.carAutoLockRemOn,
+                uiState.carAlarmBrake,
+                includeCarModeAmanCard && uiState.settings.autoStartEnabled
+            ).count { it }
+            val drawerShape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(drawerShape)
+                    .background(
+                        if (palette.isDark) Color(0xFF101822) else Color(0xFFF8FAFC)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (showCarExtras) palette.themeAccent.copy(alpha = 0.65f) else palette.cardBorder,
+                        shape = drawerShape
+                    )
+                    .clickable { showCarExtras = !showCarExtras }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (activeExtrasCount > 0) {
+                        "FITUR TAMBAHAN & AUX • $activeExtrasCount AKTIF"
+                    } else {
+                        "FITUR TAMBAHAN & AUX (Kaca, Bagasi, Rem)"
+                    },
+                    fontFamily = ChakraPetchFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (showCarExtras) palette.themeAccent else palette.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (showCarExtras) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (showCarExtras) "Sembunyikan fitur tambahan" else "Tampilkan fitur tambahan",
+                    tint = if (showCarExtras) palette.themeAccent else palette.inkMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showCarExtras,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CockpitCompactUtilityCard(
+                            title = "Auto-Lock Rem",
+                            subtitle = if (uiState.carAutoLockRemOn) "Aktif • Kunci Rem" else "Nonaktif",
+                            iconRes = R.drawable.ic_car_lock,
+                            accent = palette.neonGreen,
+                            isActive = uiState.carAutoLockRemOn,
+                            palette = palette,
+                            onClick = {
+                                onExecuteAction(
+                                    if (uiState.carAutoLockRemOn) MotorAction.CAR_AUTOLOCK_OFF else MotorAction.CAR_AUTOLOCK_ON
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CockpitCompactUtilityCard(
+                            title = "Alarm Pedal Rem",
+                            subtitle = if (uiState.carAlarmBrake) "Aktif • Siaga" else "Nonaktif",
+                            iconRes = R.drawable.ic_car_hazard,
+                            accent = palette.neonRed,
+                            isActive = uiState.carAlarmBrake,
+                            palette = palette,
+                            onClick = {
+                                onExecuteAction(
+                                    if (uiState.carAlarmBrake) MotorAction.CAR_ALARM_REM_OFF else MotorAction.CAR_ALARM_REM_ON
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CockpitCompactUtilityCard(
+                            title = "Naik Kaca",
+                            subtitle = "AUX1 • Trigger UP (-)",
+                            iconRes = R.drawable.ic_car_lock,
+                            accent = palette.neonCyan,
+                            isActive = false,
+                            palette = palette,
+                            onClick = { onExecuteAction(MotorAction.CAR_WINDOW_UP) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CockpitCompactUtilityCard(
+                            title = "Turun Kaca",
+                            subtitle = "AUX2 • Trigger DOWN (-)",
+                            iconRes = R.drawable.ic_car_unlock,
+                            accent = palette.neonCyan,
+                            isActive = false,
+                            palette = palette,
+                            onClick = { onExecuteAction(MotorAction.CAR_WINDOW_DOWN) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CockpitCompactUtilityCard(
+                            title = "Buka Bagasi",
+                            subtitle = "AUX1 • Pulsa Bagasi (-)",
+                            iconRes = R.drawable.ic_car_trunk,
+                            accent = palette.neonAmber,
+                            isActive = false,
+                            palette = palette,
+                            onClick = { onExecuteAction(MotorAction.CAR_TRUNK_OPEN) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CockpitCompactUtilityCard(
+                            title = "Welcome Light",
+                            subtitle = "AUX2 • Nyala 15 dtk (-)",
+                            iconRes = R.drawable.ic_car_climate,
+                            accent = palette.neonGold,
+                            isActive = false,
+                            palette = palette,
+                            onClick = { onExecuteAction(MotorAction.CAR_AUX_WELCOME) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (includeCarModeAmanCard) {
+                        CockpitCompactUtilityCard(
+                            title = "Auto Proximity",
+                            subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
+                            iconRes = R.drawable.ic_motor_radar,
+                            accent = palette.neonCyan,
+                            isActive = uiState.settings.autoStartEnabled,
+                            palette = palette,
+                            onClick = onToggleAutoStart,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -963,68 +1133,118 @@ fun ThemedCockpitUtilityDock(
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            var showMoreUtilities by remember { mutableStateOf(false) }
+            val dockDrawerShape = RoundedCornerShape(12.dp)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(dockDrawerShape)
+                    .background(if (palette.isDark) Color(0xFF101822) else Color(0xFFF8FAFC))
+                    .border(
+                        width = 1.dp,
+                        color = if (showMoreUtilities) palette.themeAccent.copy(alpha = 0.65f) else palette.cardBorder,
+                        shape = dockDrawerShape
+                    )
+                    .clickable { showMoreUtilities = !showMoreUtilities }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                CockpitCompactUtilityCard(
-                    title = "Lokasi Parkir",
-                    subtitle = if (hasSavedParking) "Tersimpan" else "Catat GPS",
-                    iconRes = R.drawable.ic_btn_parking_pin,
-                    accent = palette.neonCyan,
-                    isActive = hasSavedParking,
-                    palette = palette,
-                    onClick = onOpenParkingSheet,
+                Text(
+                    text = if (uiState.isCarMode) {
+                        "UTILITAS & REMOTE (Parkir, Widget, RF, Sirine)"
+                    } else {
+                        "UTILITAS & REMOTE (Parkir, Widget, RF, Hemat Aki)"
+                    },
+                    fontFamily = ChakraPetchFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (showMoreUtilities) palette.themeAccent else palette.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                CockpitCompactUtilityCard(
-                    title = "Widget Melayang",
-                    subtitle = if (floatingRunning) "Aktif" else "Nonaktif",
-                    iconRes = R.drawable.ic_btn_floating_widget,
-                    accent = palette.neonGreen,
-                    isActive = floatingRunning,
-                    palette = palette,
-                    onClick = onToggleFloating,
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    imageVector = if (showMoreUtilities) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (showMoreUtilities) "Sembunyikan utilitas" else "Tampilkan utilitas",
+                    tint = if (showMoreUtilities) palette.themeAccent else palette.inkMuted,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            AnimatedVisibility(
+                visible = showMoreUtilities,
+                enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
             ) {
-                CockpitCompactUtilityCard(
-                    title = "Remote RF",
-                    subtitle = if (uiState.remoteFisikOn) "Aktif" else "Terkunci",
-                    iconRes = R.drawable.ic_btn_remote_rf,
-                    accent = palette.neonAmber,
-                    isActive = uiState.remoteFisikOn,
-                    palette = palette,
-                    onClick = onToggleRemoteFisik,
-                    modifier = Modifier.weight(1f)
-                )
-                if (uiState.isCarMode) {
-                    CockpitCompactUtilityCard(
-                        title = "Matikan Sirine",
-                        subtitle = "Stop Sirine & Alarm",
-                        iconRes = R.drawable.ic_car_siren,
-                        accent = palette.neonRed,
-                        isActive = uiState.carAlarmDoor || uiState.carAlarmBrake,
-                        palette = palette,
-                        onClick = { onExecuteAction(MotorAction.CAR_SIRINE_OFF) },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    CockpitCompactUtilityCard(
-                        title = "Mode Hemat Aki",
-                        subtitle = "Tidurkan WiFi Modul",
-                        iconRes = R.drawable.ic_btn_battery_saver,
-                        accent = palette.neonRed,
-                        isActive = false,
-                        palette = palette,
-                        onClick = onRequestSleepMode,
-                        modifier = Modifier.weight(1f)
-                    )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CockpitCompactUtilityCard(
+                            title = "Lokasi Parkir",
+                            subtitle = if (hasSavedParking) "Tersimpan" else "Catat GPS",
+                            iconRes = R.drawable.ic_btn_parking_pin,
+                            accent = palette.neonCyan,
+                            isActive = hasSavedParking,
+                            palette = palette,
+                            onClick = onOpenParkingSheet,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CockpitCompactUtilityCard(
+                            title = "Widget Melayang",
+                            subtitle = if (floatingRunning) "Aktif" else "Nonaktif",
+                            iconRes = R.drawable.ic_btn_floating_widget,
+                            accent = palette.neonGreen,
+                            isActive = floatingRunning,
+                            palette = palette,
+                            onClick = onToggleFloating,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CockpitCompactUtilityCard(
+                            title = "Remote RF",
+                            subtitle = if (uiState.remoteFisikOn) "Aktif" else "Terkunci",
+                            iconRes = R.drawable.ic_btn_remote_rf,
+                            accent = palette.neonAmber,
+                            isActive = uiState.remoteFisikOn,
+                            palette = palette,
+                            onClick = onToggleRemoteFisik,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (uiState.isCarMode) {
+                            CockpitCompactUtilityCard(
+                                title = "Matikan Sirine",
+                                subtitle = "Stop Sirine & Alarm",
+                                iconRes = R.drawable.ic_car_siren,
+                                accent = palette.neonRed,
+                                isActive = uiState.carAlarmDoor || uiState.carAlarmBrake,
+                                palette = palette,
+                                onClick = { onExecuteAction(MotorAction.CAR_SIRINE_OFF) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            CockpitCompactUtilityCard(
+                                title = "Mode Hemat Aki",
+                                subtitle = "Tidurkan WiFi Modul",
+                                iconRes = R.drawable.ic_btn_battery_saver,
+                                accent = palette.neonRed,
+                                isActive = false,
+                                palette = palette,
+                                onClick = onRequestSleepMode,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
 

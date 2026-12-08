@@ -174,10 +174,18 @@ void setModeAman(bool aktif) {
   saveConfig();
 }
 
+void aksiPulseAux1(unsigned long durasiMs) {
+#if PCB_V43_X3
+  digitalWrite(PIN_AUX2, LOW);
+  aux2OffAtMs = 0;
+  digitalWrite(PIN_AUX1, HIGH);
+  aux1OffAtMs = millis() + durasiMs;
+#endif
+}
+
 void aksiBukaBagasi() {
 #if PCB_V43_X3
-  digitalWrite(PIN_AUX1, HIGH);
-  aux1OffAtMs = millis() + AUX1_TRUNK_PULSE_MS;
+  aksiPulseAux1(AUX1_TRUNK_PULSE_MS);
   bip(2, 90, 90);
   kedipSein(2);
   broadcastStatusAll();
@@ -186,6 +194,8 @@ void aksiBukaBagasi() {
 
 void aksiPulseAux2(unsigned long durasiMs) {
 #if PCB_V43_X3
+  digitalWrite(PIN_AUX1, LOW);
+  aux1OffAtMs = 0;
   digitalWrite(PIN_AUX2, HIGH);
   aux2OffAtMs = millis() + durasiMs;
 #endif
@@ -470,6 +480,8 @@ void eksekusiPerintah(String cmd) {
   if      (cmd.equalsIgnoreCase("pintu/kunci"))             { aksiKunciPintu(); }
   else if (cmd.equalsIgnoreCase("pintu/buka"))              { aksiBukaPintu(); }
   else if (cmd.equalsIgnoreCase("bagasi/buka"))             { aksiBukaBagasi(); }
+  else if (cmd.equalsIgnoreCase("aux/window_up"))           { aksiPulseAux1(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("aux/window_down"))         { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/window"))              { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/welcome"))             { aksiPulseAux2(15000UL); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("mesin/start"))             { aksiStartMesin(); }
