@@ -355,12 +355,23 @@ fun SaramaVehicleThemeSelectorStrip(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = if (isCarMode) "6 Tema Kabin Mobil (Auto Terang/Gelap)" else "6 Tema Kokpit Motor (Auto Terang/Gelap)",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Gaya Tampilan Menu",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (isCarMode) {
+                    "6 Tema Kabin Mobil • Auto Terang & Gelap"
+                } else {
+                    "6 Tema Kokpit Motor • Auto Terang & Gelap"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (!isCarMode) {
             com.sarama.motor.ui.theme.MotorCockpitTheme.entries.chunked(2).forEach { rowItems ->
                 Row(

@@ -133,7 +133,7 @@ fun PremiumAutomotiveCockpit(
             CockpitHeroStageCard(
                 uiState = uiState,
                 palette = palette,
-                showRadarRing = layout == GlowingCockpitLayout.RADAR_HUD_RING,
+                showRadarRing = false,
                 onSelectVehicleMode = onSelectVehicleMode,
                 onCycleThemeStyle = onCycleThemeStyle,
                 onOpenVehiclePicker = onOpenVehiclePicker,

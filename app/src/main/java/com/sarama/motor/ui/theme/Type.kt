@@ -10,17 +10,13 @@ import com.sarama.motor.R
 
 val ChakraPetchFamily: FontFamily = FontFamily(
     Font(R.font.chakra_petch, FontWeight.Normal),
-    Font(R.font.chakra_petch, FontWeight.Medium),
-    Font(R.font.chakra_petch, FontWeight.SemiBold),
-    Font(R.font.chakra_petch, FontWeight.Bold)
+    Font(R.font.chakra_petch_semibold, FontWeight.Medium),
+    Font(R.font.chakra_petch_semibold, FontWeight.SemiBold),
+    Font(R.font.chakra_petch_bold, FontWeight.Bold),
+    Font(R.font.chakra_petch_bold, FontWeight.ExtraBold)
 )
 
-val PlusJakartaSansFamily: FontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
-)
+val PlusJakartaSansFamily: FontFamily = FontFamily.Default
 
 val JetBrainsMonoFamily: FontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
@@ -31,15 +27,15 @@ val JetBrainsMonoFamily: FontFamily = FontFamily(
 
 /**
  * Adaptive automotive typography:
- * - Motor Cockpit: crisp geometric `Chakra Petch` headlines + `JetBrains Mono` telemetry
- *   (extra scale for Retro Street Volt & Glove Tactile High-Vis).
- * - Car Cabin: refined `Plus Jakarta Sans` cabin headings + balanced `JetBrains Mono` readouts.
+ * - Cockpit Headlines & Rings: genuine local `Chakra Petch` (SemiBold/Bold) automotive HUD font.
+ * - UI Body, Settings & Labels: crisp Android System Default (`FontFamily.Default`) for maximum legibility.
+ * - Telemetry Readouts: `JetBrains Mono` for aligned voltage/timer numbers.
  */
 fun buildCockpitTypography(
     isCarMode: Boolean,
     highVisBoost: Boolean = false
 ): Typography {
-    val displayFamily = if (isCarMode) PlusJakartaSansFamily else ChakraPetchFamily
+    val displayFamily = if (isCarMode) FontFamily.Default else ChakraPetchFamily
     val boost = if (highVisBoost) 1.08f else 1.0f
     return Typography(
         displaySmall = TextStyle(
@@ -47,7 +43,7 @@ fun buildCockpitTypography(
             fontWeight = FontWeight.Bold,
             fontSize = (30f * boost).sp,
             lineHeight = (36f * boost).sp,
-            letterSpacing = if (isCarMode) (-0.4).sp else 0.sp
+            letterSpacing = if (isCarMode) (-0.3).sp else 0.sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
@@ -70,56 +66,56 @@ fun buildCockpitTypography(
             letterSpacing = 0.15.sp
         ),
         titleMedium = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.SemiBold,
             fontSize = (15f * boost).sp,
             lineHeight = (22f * boost).sp,
             letterSpacing = 0.1.sp
         ),
         titleSmall = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.Medium,
             fontSize = (13f * boost).sp,
             lineHeight = (18f * boost).sp
         ),
         bodyLarge = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.Normal,
             fontSize = (15f * boost).sp,
             lineHeight = (22f * boost).sp
         ),
         bodyMedium = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.Normal,
             fontSize = (13f * boost).sp,
             lineHeight = (19f * boost).sp
         ),
         bodySmall = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.Normal,
             fontSize = 12.sp,
             lineHeight = 16.sp
         ),
         labelLarge = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.SemiBold,
             fontSize = (13f * boost).sp,
             lineHeight = (18f * boost).sp,
             letterSpacing = 0.2.sp
         ),
         labelMedium = TextStyle(
-            fontFamily = PlusJakartaSansFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.Medium,
             fontSize = 11.sp,
             lineHeight = 16.sp,
-            letterSpacing = 0.4.sp
+            letterSpacing = 0.3.sp
         ),
         labelSmall = TextStyle(
-            fontFamily = JetBrainsMonoFamily,
+            fontFamily = FontFamily.Default,
             fontWeight = FontWeight.Medium,
             fontSize = 11.sp,
             lineHeight = 14.sp,
-            letterSpacing = 0.3.sp
+            letterSpacing = 0.2.sp
         )
     )
 }

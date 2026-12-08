@@ -1199,11 +1199,6 @@ fun SettingsHubScreen(
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            com.sarama.motor.ui.components.MenuLayoutStyleSelectorBlock(
-                                selectedStyle = settings.menuLayoutStyle,
-                                onSelectStyle = onSelectMenuLayoutStyle
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
