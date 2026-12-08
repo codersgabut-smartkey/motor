@@ -709,6 +709,24 @@ internal fun CockpitHeroStageCard(
                 }
             }
 
+            if (uiState.selectedMotor?.isManualTransmission == true) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.neonAmber.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
+                        .border(1.dp, palette.neonAmber.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "MANUAL",
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.neonAmber
+                    )
+                }
+            }
+
             if (battVolts != null && battVolts > 0f) {
                 val battColor = when {
                     battVolts >= 12.2f -> palette.neonGreen

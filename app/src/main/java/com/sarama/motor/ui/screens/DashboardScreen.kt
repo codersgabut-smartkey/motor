@@ -219,6 +219,8 @@ fun DashboardScreen(
     var showParkingSheet by remember { mutableStateOf(false) }
     var showServiceDialog by remember { mutableStateOf(false) }
     var showBatteryHistoryDialog by remember { mutableStateOf(false) }
+    var pendingManualStartLabel by remember { mutableStateOf<String?>(null) }
+    var pendingManualStartAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var lastDockUiTapAtMs by remember { mutableStateOf(0L) }
     fun acceptDockUiTap(): Boolean {
         val nowMs = System.currentTimeMillis()
@@ -230,6 +232,19 @@ fun DashboardScreen(
     val fingerprintStartRequired = uiState.settings.fingerprintMotorControlEnabled
     val isLiveConnected = uiState.isModuleConnected || uiState.isWebSocketConnected
     val vehicleWord = if (uiState.isCarMode) "Mobil" else "Motor"
+    val isManualVehicle = activeMotor?.isManualTransmission == true
+
+    fun runWithManualSafetyIfNeeded(
+        actionLabel: String,
+        onConfirmed: () -> Unit
+    ) {
+        if (isManualVehicle) {
+            pendingManualStartLabel = actionLabel
+            pendingManualStartAction = onConfirmed
+        } else {
+            onConfirmed()
+        }
+    }
 
     fun runWithFingerprintIfNeeded(
         actionLabel: String,
@@ -265,17 +280,31 @@ fun DashboardScreen(
             MotorAction.CAR_ENGINE_START -> true
             else -> false
         }
-        if (requiresFingerprintStart) {
-            runWithFingerprintIfNeeded(action.label) { onExecuteAction(action) }
-        } else {
-            onExecuteAction(action)
-            if (action == MotorAction.CAR_LOCK &&
-                uiState.isCarMode &&
-                uiState.settings.carAuxWindowMode &&
-                uiState.settings.carAutoWindowOnLock
-            ) {
-                onExecuteAction(MotorAction.CAR_WINDOW_UP)
+        val requiresManualNeutralCheck = when (action) {
+            MotorAction.DIRECT_START,
+            MotorAction.ENGINE_START,
+            MotorAction.STARTER_PRESS,
+            MotorAction.CAR_ENGINE_START -> true
+            else -> false
+        }
+        val executeFinal = {
+            if (requiresFingerprintStart) {
+                runWithFingerprintIfNeeded(action.label) { onExecuteAction(action) }
+            } else {
+                onExecuteAction(action)
+                if (action == MotorAction.CAR_LOCK &&
+                    uiState.isCarMode &&
+                    uiState.settings.carAuxWindowMode &&
+                    uiState.settings.carAutoWindowOnLock
+                ) {
+                    onExecuteAction(MotorAction.CAR_WINDOW_UP)
+                }
             }
+        }
+        if (requiresManualNeutralCheck) {
+            runWithManualSafetyIfNeeded(action.label, executeFinal)
+        } else {
+            executeFinal()
         }
     }
 
@@ -310,7 +339,11 @@ fun DashboardScreen(
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
                     onToggleGloveMode = onToggleGloveMode,
-                    onOpenWarmUpSheet = { showWarmUpSheet = true },
+                    onOpenWarmUpSheet = {
+                        runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
+                            showWarmUpSheet = true
+                        }
+                    },
                     onOpenVehiclePicker = { showMotorPickerSheet = true },
                     onRefreshConnection = {
                         if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
@@ -337,7 +370,7 @@ fun DashboardScreen(
                             message = uiState.lowBatteryAlertMessage,
                             onOpenSeat = { onExecuteAction(MotorAction.SEAT) },
                             onDismiss = onDismissLowBatteryAlert,
-                            hasSeat = activeMotor?.hasSeatActuator ?: true
+                            hasSeat = activeMotor?.hasSeatActuator ?: false
                         )
                     }
                 }
@@ -527,6 +560,68 @@ fun DashboardScreen(
             crankMinVolts = uiState.moduleCrankMinVolts,
             historyCsv = uiState.settings.batteryHistoryCsv,
             onDismiss = { showBatteryHistoryDialog = false }
+        )
+    }
+
+    val manualAction = pendingManualStartAction
+    if (manualAction != null) {
+        val warningTint = if (isCockpitDarkTheme()) StatusWarning else StatusWarningLight
+        AlertDialog(
+            onDismissRequest = {
+                pendingManualStartAction = null
+                pendingManualStartLabel = null
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.WarningAmber,
+                    contentDescription = "Pengaman Transmisi Manual",
+                    tint = warningTint
+                )
+            },
+            title = {
+                Text(
+                    text = "Pengaman Transmisi Manual",
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            text = {
+                Text(
+                    text = if (uiState.isCarMode) {
+                        "Anda akan menjalankan \"${pendingManualStartLabel ?: "Starter Mesin"}\" pada mobil transmisi Manual.\n\nPastikan posisi tuas gigi NETRAL (N) dan rem tangan aktif sebelum menghidupkan mesin!"
+                    } else {
+                        "Anda akan menjalankan \"${pendingManualStartLabel ?: "Starter Mesin"}\" pada motor transmisi Manual.\n\nPastikan posisi gigi NETRAL (N) sebelum menghidupkan mesin dari jarak jauh!"
+                    },
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val actionToRun = manualAction
+                        pendingManualStartAction = null
+                        pendingManualStartLabel = null
+                        actionToRun()
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_confirm_manual_neutral")
+                ) {
+                    Text("Ya, Gigi Netral")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingManualStartAction = null
+                        pendingManualStartLabel = null
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Text("Batal")
+                }
+            }
         )
     }
     }

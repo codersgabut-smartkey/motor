@@ -141,7 +141,8 @@ internal fun MotorEditorDialog(
     var showAdvancedConnection by remember(motorKey) { mutableStateOf(false) }
     var serialNumber by remember(motorKey) { mutableStateOf("") }
     var showSerial by remember(motorKey) { mutableStateOf(false) }
-    var hasSeatActuator by remember(motorKey) { mutableStateOf(initialMotor?.hasSeatActuator ?: true) }
+    var hasSeatActuator by remember(motorKey) { mutableStateOf(initialMotor?.hasSeatActuator ?: false) }
+    var isManualTransmission by remember(motorKey) { mutableStateOf(initialMotor?.isManualTransmission ?: false) }
     var lastOilChangeDate by remember(motorKey) { mutableStateOf(initialMotor?.lastOilChangeDate ?: "") }
     var showOilDatePicker by remember { mutableStateOf(false) }
     var lastOilChangeKmText by remember(motorKey) {
@@ -520,6 +521,43 @@ internal fun MotorEditorDialog(
                     }
                 }
 
+                // Pilihan Transmisi Universal (Matic / Manual)
+                Text(
+                    text = "Transmisi Kendaraan",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !isManualTransmission,
+                        onClick = { isManualTransmission = false },
+                        leadingIcon = if (!isManualTransmission) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text("Matic / Otomatis", style = MaterialTheme.typography.labelMedium) },
+                        modifier = Modifier.weight(1f).testTag("chip_trans_matic")
+                    )
+                    FilterChip(
+                        selected = isManualTransmission,
+                        onClick = { isManualTransmission = true },
+                        leadingIcon = if (isManualTransmission) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text("Manual (Gigi)", style = MaterialTheme.typography.labelMedium) },
+                        modifier = Modifier.weight(1f).testTag("chip_trans_manual")
+                    )
+                }
+                if (isManualTransmission) {
+                    Text(
+                        text = "Pengaman aktif: konfirmasi gigi Netral sebelum Starter Jarak Jauh / Panasin Mesin.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 // Lightweight Oil Change & Service Log
                 Text(
                     text = "Catatan Servis & Ganti Oli (Opsional)",
@@ -660,6 +698,7 @@ internal fun MotorEditorDialog(
                         },
                         photoPath = photoPath,
                         hasSeatActuator = hasSeatActuator,
+                        isManualTransmission = isManualTransmission,
                         hasAlarmModule = false,
                         hasAutoStartModule = true,
                         lastOilChangeDate = lastOilChangeDate.trim(),

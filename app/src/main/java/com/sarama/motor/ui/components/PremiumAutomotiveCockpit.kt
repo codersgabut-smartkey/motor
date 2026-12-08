@@ -380,7 +380,7 @@ private fun buildSecondaryPills(
     palette: GlowingCockpitPalette,
     onExecuteAction: (MotorAction) -> Unit
 ): List<SecondaryPillSpec> = if (!isCar) {
-    val hasSeat = uiState.selectedMotor?.hasSeatActuator ?: true
+    val hasSeat = uiState.selectedMotor?.hasSeatActuator ?: false
     val engineOn = uiState.ignitionOn || uiState.engineStartedInCycle
     buildList {
         if (hasSeat) {
