@@ -458,17 +458,15 @@ class WifiMotorRepository(
     suspend fun updateBiometricUnlock(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(
             biometricUnlockEnabled = enabled,
-            fingerprintUnlockEnabled = enabled,
-            faceUnlockEnabled = enabled
+            fingerprintUnlockEnabled = enabled
         )
         settingsStore.updateBiometricUnlock(enabled)
     }
 
     suspend fun updateFingerprintUnlock(enabled: Boolean) {
-        val face = (cachedSettings?.faceUnlockEnabled == true) && (cachedSettings?.hasEnrolledFace == true)
         cachedSettings = cachedSettings?.copy(
             fingerprintUnlockEnabled = enabled,
-            biometricUnlockEnabled = enabled || face
+            biometricUnlockEnabled = enabled
         )
         settingsStore.updateFingerprintUnlock(enabled)
     }
@@ -476,38 +474,6 @@ class WifiMotorRepository(
     suspend fun updateFingerprintMotorControlEnabled(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(fingerprintMotorControlEnabled = enabled)
         settingsStore.updateFingerprintMotorControlEnabled(enabled)
-    }
-
-    suspend fun updateFaceUnlock(enabled: Boolean) {
-        val fp = cachedSettings?.fingerprintUnlockEnabled ?: false
-        val effectiveFace = enabled && (cachedSettings?.hasEnrolledFace == true)
-        cachedSettings = cachedSettings?.copy(
-            faceUnlockEnabled = effectiveFace,
-            biometricUnlockEnabled = fp || effectiveFace
-        )
-        settingsStore.updateFaceUnlock(enabled)
-    }
-
-    suspend fun updateFaceTemplate(templateData: String, enableFaceUnlock: Boolean) {
-        val clean = templateData.trim()
-        val effectiveFace = enableFaceUnlock && clean.isNotBlank()
-        val fp = cachedSettings?.fingerprintUnlockEnabled ?: false
-        cachedSettings = cachedSettings?.copy(
-            faceTemplateData = clean,
-            faceUnlockEnabled = effectiveFace,
-            biometricUnlockEnabled = fp || effectiveFace
-        )
-        settingsStore.updateFaceTemplate(clean, enableFaceUnlock)
-    }
-
-    suspend fun updateHideFaceCameraPreview(hidden: Boolean) {
-        cachedSettings = cachedSettings?.copy(hideFaceCameraPreview = hidden)
-        settingsStore.updateHideFaceCameraPreview(hidden)
-    }
-
-    suspend fun updateFaceRequireEyesOpen(required: Boolean) {
-        cachedSettings = cachedSettings?.copy(faceRequireEyesOpen = required)
-        settingsStore.updateFaceRequireEyesOpen(required)
     }
 
     suspend fun updateAutoLockDelay(delay: AutoLockDelay) {
@@ -557,11 +523,6 @@ class WifiMotorRepository(
     suspend fun updateSmartOfflineVoiceEnabled(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(smartOfflineVoiceEnabled = enabled)
         settingsStore.updateSmartOfflineVoiceEnabled(enabled)
-    }
-
-    suspend fun updateVolumeVoiceShortcutEnabled(enabled: Boolean) {
-        cachedSettings = cachedSettings?.copy(volumeVoiceShortcutEnabled = enabled)
-        settingsStore.updateVolumeVoiceShortcutEnabled(enabled)
     }
 
     suspend fun updateVoiceShutdownConfirmEnabled(enabled: Boolean) {

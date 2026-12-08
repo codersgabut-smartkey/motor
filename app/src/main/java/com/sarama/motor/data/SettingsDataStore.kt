@@ -224,10 +224,6 @@ data class AppSettings(
     val biometricUnlockEnabled: Boolean = false,
     val fingerprintUnlockEnabled: Boolean = false,
     val fingerprintMotorControlEnabled: Boolean = false,
-    val faceUnlockEnabled: Boolean = false,
-    val faceTemplateData: String = "",
-    val hideFaceCameraPreview: Boolean = false,
-    val faceRequireEyesOpen: Boolean = true,
     val autoLockDelay: AutoLockDelay = AutoLockDelay.SECONDS_30,
     val safeHoldButtonsEnabled: Boolean = true,
     val alarmNotificationEnabled: Boolean = true,
@@ -238,7 +234,6 @@ data class AppSettings(
     val voiceStartReply: String = "ok, motor akan dihidupkan",
     val voiceStopReply: String = "motor dimatikan",
     val smartOfflineVoiceEnabled: Boolean = true,
-    val volumeVoiceShortcutEnabled: Boolean = true,
     val voiceShutdownConfirmEnabled: Boolean = true,
     val autoStartEnabled: Boolean = false,
     val silenceMode: Boolean = false,
@@ -288,7 +283,7 @@ data class AppSettings(
         get() = LocalCryptoHelper.isValidStoredPattern(appPattern)
 
     val hasAnyAppLockCredential: Boolean
-        get() = hasAppPin || hasAppPattern
+        get() = hasAppPin || hasAppPattern || fingerprintUnlockEnabled
 
     val effectivePrimaryLockMethod: AppLockMethod
         get() = when {
@@ -298,11 +293,8 @@ data class AppSettings(
             else -> AppLockMethod.PIN
         }
 
-    val hasEnrolledFace: Boolean
-        get() = faceTemplateData.isNotBlank()
-
     val anyBiometricEnabled: Boolean
-        get() = fingerprintUnlockEnabled || (faceUnlockEnabled && hasEnrolledFace)
+        get() = fingerprintUnlockEnabled
 
     companion object {
         const val DEFAULT_STARTER_CRANK_MS = 1000
@@ -328,10 +320,6 @@ class SettingsDataStore(private val context: Context) {
         val REQUIRE_APP_PIN = booleanPreferencesKey("require_app_pin")
         val BIOMETRIC_UNLOCK = booleanPreferencesKey("biometric_unlock")
         val FINGERPRINT_UNLOCK = booleanPreferencesKey("fingerprint_unlock")
-        val FACE_UNLOCK = booleanPreferencesKey("face_unlock")
-        val FACE_TEMPLATE_DATA = stringPreferencesKey("face_template_data")
-        val HIDE_FACE_CAMERA_PREVIEW = booleanPreferencesKey("hide_face_camera_preview")
-        val FACE_REQUIRE_EYES_OPEN = booleanPreferencesKey("face_require_eyes_open")
         val AUTO_LOCK_DELAY = stringPreferencesKey("auto_lock_delay")
         val SAFE_HOLD_BUTTONS = booleanPreferencesKey("safe_hold_buttons")
         val FINGERPRINT_MOTOR_CONTROL_ENABLED = booleanPreferencesKey("fingerprint_motor_control_enabled")
@@ -343,7 +331,6 @@ class SettingsDataStore(private val context: Context) {
         val VOICE_START_REPLY = stringPreferencesKey("voice_start_reply")
         val VOICE_STOP_REPLY = stringPreferencesKey("voice_stop_reply")
         val SMART_OFFLINE_VOICE_ENABLED = booleanPreferencesKey("smart_offline_voice_enabled")
-        val VOLUME_VOICE_SHORTCUT_ENABLED = booleanPreferencesKey("volume_voice_shortcut_enabled")
         val VOICE_SHUTDOWN_CONFIRM = booleanPreferencesKey("voice_shutdown_confirm")
         val AUTO_START_ENABLED = booleanPreferencesKey("auto_start_enabled")
         val SILENCE_MODE = booleanPreferencesKey("silence_mode")
@@ -407,11 +394,8 @@ class SettingsDataStore(private val context: Context) {
         val storedSerial = serialDecrypt.value
         val storedPin = prefs[Keys.APP_PIN] ?: ""
         val storedPattern = prefs[Keys.APP_PATTERN] ?: ""
-        val faceDecrypt = LocalCryptoHelper.decryptAtRestDetailed(prefs[Keys.FACE_TEMPLATE_DATA] ?: "")
-        val storedFaceTemplate = faceDecrypt.value
-        val keystoreRecoveryNeeded = serialDecrypt.failed || faceDecrypt.failed
+        val keystoreRecoveryNeeded = serialDecrypt.failed
         val fingerprintEnabled = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
-        val faceEnabled = (prefs[Keys.FACE_UNLOCK] ?: false) && storedFaceTemplate.isNotBlank()
         val hasPinCredential = LocalCryptoHelper.isValidStoredPin(storedPin)
         val hasPatternCredential = LocalCryptoHelper.isValidStoredPattern(storedPattern)
         AppSettings(
@@ -425,25 +409,20 @@ class SettingsDataStore(private val context: Context) {
             appPattern = storedPattern,
             preferredLockMethod = AppLockMethod.fromStored(prefs[Keys.PREFERRED_LOCK_METHOD]),
             requireAppPin = prefs[Keys.REQUIRE_APP_PIN] ?: false,
-            biometricUnlockEnabled = fingerprintEnabled || faceEnabled,
+            biometricUnlockEnabled = fingerprintEnabled,
             fingerprintUnlockEnabled = fingerprintEnabled,
             fingerprintMotorControlEnabled = prefs[Keys.FINGERPRINT_MOTOR_CONTROL_ENABLED] ?: false,
-            faceUnlockEnabled = faceEnabled,
-            faceTemplateData = storedFaceTemplate,
-            hideFaceCameraPreview = prefs[Keys.HIDE_FACE_CAMERA_PREVIEW] ?: false,
-            faceRequireEyesOpen = prefs[Keys.FACE_REQUIRE_EYES_OPEN] ?: true,
             autoLockDelay = AutoLockDelay.fromStored(prefs[Keys.AUTO_LOCK_DELAY]),
             safeHoldButtonsEnabled = prefs[Keys.SAFE_HOLD_BUTTONS] ?: true,
             alarmNotificationEnabled = prefs[Keys.ALARM_NOTIFICATION] ?: true,
             walkAwayAlertEnabled = prefs[Keys.WALK_AWAY_ALERT] ?: true,
             firstRunSetupCompleted = prefs[Keys.FIRST_RUN_SETUP_COMPLETED]
-                ?: (storedSerial.length >= 6 || hasPinCredential || hasPatternCredential),
+                ?: (storedSerial.length >= 6 || hasPinCredential || hasPatternCredential || fingerprintEnabled),
             voiceStartCommand = prefs[Keys.VOICE_START_CMD] ?: "hidupkan motor",
             voiceStopCommand = prefs[Keys.VOICE_STOP_CMD] ?: "matikan motor",
             voiceStartReply = prefs[Keys.VOICE_START_REPLY] ?: "ok, motor akan dihidupkan",
             voiceStopReply = prefs[Keys.VOICE_STOP_REPLY] ?: "motor dimatikan",
             smartOfflineVoiceEnabled = prefs[Keys.SMART_OFFLINE_VOICE_ENABLED] ?: true,
-            volumeVoiceShortcutEnabled = prefs[Keys.VOLUME_VOICE_SHORTCUT_ENABLED] ?: true,
             voiceShutdownConfirmEnabled = prefs[Keys.VOICE_SHUTDOWN_CONFIRM] ?: true,
             autoStartEnabled = prefs[Keys.AUTO_START_ENABLED] ?: false,
             silenceMode = prefs[Keys.SILENCE_MODE] ?: false,
@@ -590,49 +569,13 @@ class SettingsDataStore(private val context: Context) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.BIOMETRIC_UNLOCK] = enabled
             prefs[Keys.FINGERPRINT_UNLOCK] = enabled
-            prefs[Keys.FACE_UNLOCK] = enabled
         }
     }
 
     suspend fun updateFingerprintUnlock(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.FINGERPRINT_UNLOCK] = enabled
-            val hasFace = LocalCryptoHelper.decryptAtRest(prefs[Keys.FACE_TEMPLATE_DATA] ?: "").isNotBlank()
-            val face = (prefs[Keys.FACE_UNLOCK] ?: false) && hasFace
-            prefs[Keys.BIOMETRIC_UNLOCK] = enabled || face
-        }
-    }
-
-    suspend fun updateFaceUnlock(enabled: Boolean) {
-        context.wifiMotorDataStore.edit { prefs ->
-            val hasFace = LocalCryptoHelper.decryptAtRest(prefs[Keys.FACE_TEMPLATE_DATA] ?: "").isNotBlank()
-            val effectiveFace = enabled && hasFace
-            prefs[Keys.FACE_UNLOCK] = effectiveFace
-            val fp = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
-            prefs[Keys.BIOMETRIC_UNLOCK] = fp || effectiveFace
-        }
-    }
-
-    suspend fun updateFaceTemplate(templateData: String, enableFaceUnlock: Boolean) {
-        val clean = templateData.trim()
-        val effectiveFace = enableFaceUnlock && clean.isNotBlank()
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.FACE_TEMPLATE_DATA] = LocalCryptoHelper.encryptAtRest(clean)
-            prefs[Keys.FACE_UNLOCK] = effectiveFace
-            val fp = prefs[Keys.FINGERPRINT_UNLOCK] ?: false
-            prefs[Keys.BIOMETRIC_UNLOCK] = fp || effectiveFace
-        }
-    }
-
-    suspend fun updateHideFaceCameraPreview(hidden: Boolean) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.HIDE_FACE_CAMERA_PREVIEW] = hidden
-        }
-    }
-
-    suspend fun updateFaceRequireEyesOpen(required: Boolean) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.FACE_REQUIRE_EYES_OPEN] = required
+            prefs[Keys.BIOMETRIC_UNLOCK] = enabled
         }
     }
 
@@ -683,12 +626,6 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateSmartOfflineVoiceEnabled(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.SMART_OFFLINE_VOICE_ENABLED] = enabled
-        }
-    }
-
-    suspend fun updateVolumeVoiceShortcutEnabled(enabled: Boolean) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.VOLUME_VOICE_SHORTCUT_ENABLED] = enabled
         }
     }
 

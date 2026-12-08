@@ -104,7 +104,6 @@ import com.sarama.motor.network.BiometricPromptMode
 import com.sarama.motor.network.HapticHelper
 import com.sarama.motor.network.NetworkValidator
 import com.sarama.motor.service.DiscoveryPhase
-import com.sarama.motor.ui.components.FaceEnrollmentDialog
 import com.sarama.motor.ui.components.PatternGridIcon
 import com.sarama.motor.ui.components.SaramaPageHeader
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
@@ -143,18 +142,8 @@ private enum class ProtectedSettingsAction(
         actionButtonLabel = "Lanjutkan"
     ),
     DISABLE_APP_PIN_LOCK(
-        featureName = "Kunci PIN Aplikasi",
-        promptSubtitle = "Konfirmasi pemilik sebelum menonaktifkan kunci PIN saat aplikasi dibuka",
-        actionButtonLabel = "Verifikasi & Nonaktifkan"
-    ),
-    MANAGE_FACE_DATA(
-        featureName = "Data Wajah (Face ID)",
-        promptSubtitle = "Konfirmasi pemilik sebelum mendaftarkan ulang atau menghapus data wajah",
-        actionButtonLabel = "Lanjutkan"
-    ),
-    DISABLE_FACE_EYES_OPEN(
-        featureName = "Proteksi Mata Terbuka",
-        promptSubtitle = "Konfirmasi pemilik sebelum menonaktifkan proteksi mata terbuka Face ID",
+        featureName = "Kunci Aplikasi",
+        promptSubtitle = "Konfirmasi pemilik sebelum menonaktifkan kunci saat aplikasi dibuka",
         actionButtonLabel = "Verifikasi & Nonaktifkan"
     )
 }
@@ -171,11 +160,6 @@ fun SettingsHubScreen(
     onToggleBiometricUnlock: (Boolean) -> Unit,
     onToggleFingerprintUnlock: (Boolean) -> Unit = {},
     onToggleFingerprintMotorControl: (Boolean) -> Unit = {},
-    onToggleFaceUnlock: (Boolean) -> Unit = {},
-    onSaveEnrolledFace: (String) -> Unit = {},
-    onClearEnrolledFace: () -> Unit = {},
-    onToggleHideFaceCameraPreview: (Boolean) -> Unit = {},
-    onToggleFaceRequireEyesOpen: (Boolean) -> Unit = {},
     onSelectAutoLockDelay: (AutoLockDelay) -> Unit = {},
     onSelectPreferredLockMethod: (AppLockMethod) -> Unit = {},
     onLockAppNow: () -> Unit = {},
@@ -185,7 +169,6 @@ fun SettingsHubScreen(
     onToggleVibrationSensor: (Boolean) -> Unit = {},
 
     onToggleSmartOfflineVoice: (Boolean) -> Unit = {},
-    onToggleVolumeVoiceShortcut: (Boolean) -> Unit = {},
     onToggleVoiceShutdownConfirm: (Boolean) -> Unit = {},
     onSaveVoiceSettings: (String, String, String, String) -> Unit,
     onToggleHaptic: (Boolean) -> Unit,
@@ -227,7 +210,6 @@ fun SettingsHubScreen(
     val biometricAvailability = bioCaps.availability
     var showVoiceDialog by remember { mutableStateOf(false) }
     var showOtaDialog by remember { mutableStateOf(false) }
-    var showFaceEnrollDialog by remember { mutableStateOf(false) }
     var pendingAuthAction by remember { mutableStateOf<ProtectedSettingsAction?>(null) }
     var showRfPairingDialog by remember { mutableStateOf(false) }
     var showStarterCalDialog by remember { mutableStateOf(false) }
@@ -275,12 +257,6 @@ fun SettingsHubScreen(
             }
             ProtectedSettingsAction.DISABLE_APP_PIN_LOCK -> {
                 onToggleRequirePin(false)
-            }
-            ProtectedSettingsAction.MANAGE_FACE_DATA -> {
-                showFaceEnrollDialog = true
-            }
-            ProtectedSettingsAction.DISABLE_FACE_EYES_OPEN -> {
-                onToggleFaceRequireEyesOpen(false)
             }
         }
     }
@@ -535,8 +511,7 @@ fun SettingsHubScreen(
                         val activeMethodsSummary = buildList {
                             if (settings.hasAppPin) add("PIN")
                             if (settings.hasAppPattern) add("Pola")
-                            if (settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential) add("Sidik Jari")
-                            if (settings.faceUnlockEnabled && settings.hasEnrolledFace && settings.hasAnyAppLockCredential) add("Wajah")
+                            if (settings.fingerprintUnlockEnabled) add("Keamanan HP")
                         }.joinToString(" • ")
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -624,80 +599,32 @@ fun SettingsHubScreen(
                                             )
                                         }
 
-                                        val fingerprintActive = settings.fingerprintUnlockEnabled && settings.hasAnyAppLockCredential
-                                        val faceActive = settings.faceUnlockEnabled && settings.hasEnrolledFace && settings.hasAnyAppLockCredential
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            CompactLockMethodTile(
-                                                title = "SIDIK JARI",
-                                                status = when {
-                                                    fingerprintActive -> "Aktif"
-                                                    !settings.hasAnyAppLockCredential -> "Atur PIN/Pola"
-                                                    biometricAvailability == BiometricAvailability.NOT_ENROLLED -> "Atur di HP"
-                                                    else -> "Nonaktif"
-                                                },
-                                                icon = Icons.Filled.Fingerprint,
-                                                active = fingerprintActive,
-                                                accent = securityTint,
-                                                activeTint = onlineTint,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("switch_fingerprint_unlock"),
-                                                onClick = {
-                                                    bioCaps = BiometricAuthHelper.getCapabilities(context)
-                                                    val next = !fingerprintActive
-                                                    if (next && !settings.hasAnyAppLockCredential) {
-                                                        Toast.makeText(
-                                                            context,
-                                                            "Atur PIN atau Pola dulu sebagai cadangan.",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                        onOpenPasswordScreen()
-                                                        return@CompactLockMethodTile
-                                                    }
-                                                    if (next && bioCaps.availability == BiometricAvailability.NOT_ENROLLED) {
-                                                        BiometricAuthHelper.openBiometricEnrollSettings(context)
-                                                        return@CompactLockMethodTile
-                                                    }
-                                                    onToggleFingerprintUnlock(next)
+                                        val deviceAuthActive = settings.fingerprintUnlockEnabled
+                                        CompactLockMethodTile(
+                                            title = "KEAMANAN BAWAAN HP",
+                                            status = when {
+                                                deviceAuthActive -> "Aktif (Sidik Jari / Wajah / Kunci HP)"
+                                                biometricAvailability == BiometricAvailability.NOT_ENROLLED -> "Atur di Pengaturan HP"
+                                                biometricAvailability == BiometricAvailability.UNAVAILABLE -> "Tidak Tersedia"
+                                                else -> "Nonaktif"
+                                            },
+                                            icon = Icons.Filled.Fingerprint,
+                                            active = deviceAuthActive,
+                                            accent = securityTint,
+                                            activeTint = onlineTint,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("switch_fingerprint_unlock"),
+                                            onClick = {
+                                                bioCaps = BiometricAuthHelper.getCapabilities(context)
+                                                val next = !deviceAuthActive
+                                                if (next && !bioCaps.canUseAnyBiometric) {
+                                                    BiometricAuthHelper.openBiometricEnrollSettings(context)
+                                                    return@CompactLockMethodTile
                                                 }
-                                            )
-                                            CompactLockMethodTile(
-                                                title = "WAJAH",
-                                                status = when {
-                                                    faceActive -> "Aktif"
-                                                    settings.hasEnrolledFace -> "Tersimpan"
-                                                    !settings.hasAnyAppLockCredential -> "Atur PIN/Pola"
-                                                    else -> "Daftarkan"
-                                                },
-                                                icon = Icons.Filled.Face,
-                                                active = faceActive,
-                                                accent = securityTint,
-                                                activeTint = onlineTint,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("switch_face_unlock"),
-                                                onClick = {
-                                                    val next = !faceActive
-                                                    if (next && !settings.hasAnyAppLockCredential) {
-                                                        Toast.makeText(
-                                                            context,
-                                                            "Atur PIN atau Pola dulu sebagai cadangan.",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                        onOpenPasswordScreen()
-                                                        return@CompactLockMethodTile
-                                                    }
-                                                    if (next && !settings.hasEnrolledFace) {
-                                                        requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA)
-                                                        return@CompactLockMethodTile
-                                                    }
-                                                    onToggleFaceUnlock(next)
-                                                }
-                                            )
-                                        }
+                                                onToggleFingerprintUnlock(next)
+                                            }
+                                        )
 
                                         // Jeda Kunci Otomatis (hanya tampil saat kredensial aktif)
                                         if (settings.hasAnyAppLockCredential) {
@@ -749,43 +676,21 @@ fun SettingsHubScreen(
                                                 }
                                             }
 
-                                            // Aksi singkat: Kelola Wajah (jika terdaftar) & Uji Kunci
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            // Aksi singkat: Uji Kunci
+                                            FilledTonalButton(
+                                                onClick = { onLockAppNow() },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("btn_test_lock_screen")
                                             ) {
-                                                FilledTonalButton(
-                                                    onClick = { onLockAppNow() },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("btn_test_lock_screen")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Lock,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text("Uji Kunci", style = MaterialTheme.typography.labelMedium)
-                                                }
-                                                if (settings.hasEnrolledFace) {
-                                                    OutlinedButton(
-                                                        onClick = { requestProtectedAccess(ProtectedSettingsAction.MANAGE_FACE_DATA) },
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .minimumInteractiveComponentSize()
-                                                            .testTag("tile_manage_face_data")
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Face,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text("Kelola Wajah", style = MaterialTheme.typography.labelMedium)
-                                                    }
-                                                }
+                                                Icon(
+                                                    imageVector = Icons.Filled.Lock,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Uji Kunci", style = MaterialTheme.typography.labelMedium)
                                             }
                                         }
                                     }
@@ -1306,20 +1211,6 @@ fun SettingsHubScreen(
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
-                                title = "Pintasan Suara Tombol Volume",
-                                subtitle = if (settings.volumeVoiceShortcutEnabled) {
-                                    "Aktif • Tekan tombol Volume 2x cepat untuk langsung bicara (hemat baterai)"
-                                } else {
-                                    "Tekan tombol Volume 2x cepat saat di kokpit tanpa menyentuh layar"
-                                },
-                                icon = Icons.Filled.RecordVoiceOver,
-                                iconTint = voiceTint,
-                                checked = settings.volumeVoiceShortcutEnabled,
-                                testTag = "switch_volume_voice_shortcut",
-                                onCheckedChange = onToggleVolumeVoiceShortcut
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            SettingsSwitchRow(
                                 title = "Konfirmasi Suara Matikan Mesin",
                                 subtitle = "Minta konfirmasi sebelum mematikan mesin atau mengaktifkan Mode Aman lewat perintah suara saat kontak menyala",
                                 icon = Icons.Filled.Security,
@@ -1419,25 +1310,6 @@ fun SettingsHubScreen(
             onCancelLearn = onCancelRfLearn,
             onClearAllCodes = onClearRfRemoteCodes,
             onDismiss = { showRfPairingDialog = false }
-        )
-    }
-
-    if (showFaceEnrollDialog) {
-        FaceEnrollmentDialog(
-            hasExistingFace = settings.hasEnrolledFace,
-            onEnrolled = { templateData ->
-                onSaveEnrolledFace(templateData)
-                Toast.makeText(
-                    context,
-                    "Pengenalan wajah aktif! Wajah akan otomatis dipindai saat membuka aplikasi.",
-                    Toast.LENGTH_LONG
-                ).show()
-            },
-            onDeleteFace = {
-                onClearEnrolledFace()
-                Toast.makeText(context, "Data wajah dihapus", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showFaceEnrollDialog = false }
         )
     }
 

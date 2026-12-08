@@ -1,8 +1,6 @@
 package com.sarama.motor
 
 import com.sarama.motor.data.LocalCryptoHelper
-import com.sarama.motor.network.FaceLivenessTracker
-import com.sarama.motor.network.FaceRecognitionEngine
 import com.sarama.motor.network.MotorHttpClient
 import com.sarama.motor.network.MotorWebSocketClient
 import com.sarama.motor.network.WsModuleEvent
@@ -65,66 +63,6 @@ class SaramaSecurityAndLivenessTest {
         assertEquals("SRM7A9C4E12", LocalCryptoHelper.decryptAtRest(encrypted))
         assertEquals("", LocalCryptoHelper.encryptAtRest(""))
         assertEquals("", LocalCryptoHelper.decryptAtRest(""))
-    }
-
-    @Test
-    fun `FaceLivenessTracker rejects static printed photos and confirms blink or head turn`() {
-        // 1. Static photo (eyes always open, constant head yaw) -> never confirms liveness
-        val photoTracker = FaceLivenessTracker()
-        repeat(20) {
-            assertFalse(
-                photoTracker.observeFrame(
-                    leftEyeOpenProb = 0.92f,
-                    rightEyeOpenProb = 0.90f,
-                    headEulerAngleY = 1.5f
-                )
-            )
-        }
-        assertFalse(photoTracker.isLivenessConfirmed)
-
-        // 2. Natural blink (open -> closed -> open) -> confirms liveness
-        val blinkTracker = FaceLivenessTracker()
-        assertFalse(blinkTracker.observeFrame(0.90f, 0.88f, 0f))
-        assertFalse(blinkTracker.observeFrame(0.10f, 0.12f, 0f))
-        assertTrue(blinkTracker.observeFrame(0.86f, 0.89f, 0f))
-        assertTrue(blinkTracker.isLivenessConfirmed)
-
-        // Reset clears confirmation cleanly
-        blinkTracker.reset()
-        assertFalse(blinkTracker.isLivenessConfirmed)
-
-        // 3. Natural subtle head yaw movement (>= 10 deg span) while eyes open -> confirms liveness
-        val yawTracker = FaceLivenessTracker()
-        assertFalse(yawTracker.observeFrame(0.85f, 0.85f, -5.0f))
-        assertFalse(yawTracker.observeFrame(0.85f, 0.85f, 0.0f))
-        assertTrue(yawTracker.observeFrame(0.85f, 0.85f, 6.0f))
-        assertTrue(yawTracker.isLivenessConfirmed)
-    }
-
-    @Test
-    fun `FaceRecognitionEngine computes normalized descriptor and round-trips templates`() {
-        val size = 32
-        val grayA = FloatArray(size * size) { idx ->
-            val x = idx % size
-            val y = idx / size
-            ((x * 7 + y * 5) % 255).toFloat()
-        }
-        val grayB = FloatArray(size * size) { idx ->
-            val x = idx % size
-            val y = idx / size
-            (((size - x) * 11 + y * 3) % 255).toFloat()
-        }
-
-        val embA = FaceRecognitionEngine.computeDescriptor(grayA, size)
-        val embB = FaceRecognitionEngine.computeDescriptor(grayB, size)
-        assertEquals(FaceRecognitionEngine.EMBEDDING_DIM, embA.size)
-        assertEquals(1.0f, FaceRecognitionEngine.cosineSimilarity(embA, embA), 0.001f)
-        assertTrue(FaceRecognitionEngine.cosineSimilarity(embA, embB) < 0.95f)
-
-        val serialized = FaceRecognitionEngine.serializeTemplates(listOf(embA, embA))
-        val restored = FaceRecognitionEngine.deserializeTemplates(serialized)
-        assertEquals(3, restored.size) // centroid + 2 samples
-        assertTrue(FaceRecognitionEngine.matchScore(embA, restored) > 0.99f)
     }
 
     @Test

@@ -108,8 +108,7 @@ import java.util.Locale
 
 @Composable
 internal fun WifiMotorAppRoot(
-    viewModel: WifiMotorViewModel,
-    volumeVoiceTriggerEvents: MutableSharedFlow<Unit>
+    viewModel: WifiMotorViewModel
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -410,14 +409,6 @@ internal fun WifiMotorAppRoot(
                 message = "Layanan pengenalan suara belum tersedia di perangkat ini.",
                 isError = true
             )
-        }
-    }
-
-    LaunchedEffect(volumeVoiceTriggerEvents) {
-        volumeVoiceTriggerEvents.collect {
-            if (!isManualVoiceDialogOpen && uiState.settings.volumeVoiceShortcutEnabled) {
-                launchVoiceCommand()
-            }
         }
     }
 
@@ -1077,11 +1068,6 @@ internal fun WifiMotorAppRoot(
                                 onToggleBiometricUnlock = viewModel::toggleBiometricUnlock,
                                 onToggleFingerprintUnlock = viewModel::toggleFingerprintUnlock,
                                 onToggleFingerprintMotorControl = viewModel::toggleFingerprintMotorControl,
-                                onToggleFaceUnlock = viewModel::toggleFaceUnlock,
-                                onSaveEnrolledFace = viewModel::saveEnrolledFaceTemplate,
-                                onClearEnrolledFace = viewModel::clearEnrolledFaceTemplate,
-                                onToggleHideFaceCameraPreview = viewModel::toggleHideFaceCameraPreview,
-                                onToggleFaceRequireEyesOpen = viewModel::toggleFaceRequireEyesOpen,
                                 onSelectAutoLockDelay = viewModel::setAutoLockDelay,
                                 onSelectPreferredLockMethod = viewModel::setPreferredLockMethod,
                                 onLockAppNow = viewModel::lockAppIfProtected,
@@ -1090,7 +1076,6 @@ internal fun WifiMotorAppRoot(
                                 onToggleWalkAwayAlert = onToggleWalkAwayStable,
                                 onToggleVibrationSensor = viewModel::setVibrationSensorEnabled,
                                 onToggleSmartOfflineVoice = viewModel::toggleSmartOfflineVoice,
-                                onToggleVolumeVoiceShortcut = viewModel::toggleVolumeVoiceShortcut,
                                 onToggleVoiceShutdownConfirm = viewModel::toggleVoiceShutdownConfirm,
                                 onSaveVoiceSettings = viewModel::saveVoiceSettings,
                                 onToggleHaptic = viewModel::toggleHaptic,

@@ -944,21 +944,6 @@ class WifiMotorViewModel(
         viewModelScope.launch { repository.updateSmartOfflineVoiceEnabled(enabled) }
     }
 
-    fun toggleVolumeVoiceShortcut(enabled: Boolean) {
-        if (uiState.value.settings.volumeVoiceShortcutEnabled == enabled) return
-        viewModelScope.launch {
-            repository.updateVolumeVoiceShortcutEnabled(enabled)
-            emitCommandFeedback(
-                message = if (enabled) {
-                    "Pintasan suara tombol Volume 2x diaktifkan"
-                } else {
-                    "Pintasan suara tombol Volume dimatikan"
-                },
-                isError = false
-            )
-        }
-    }
-
     fun consumePendingVoiceAppAction() {
         transientState.update { current ->
             if (current.pendingVoiceAppActions.isEmpty()) current
@@ -1341,7 +1326,8 @@ class WifiMotorViewModel(
 
     fun toggleFingerprintUnlock(enabled: Boolean) {
         if (uiState.value.settings.fingerprintUnlockEnabled == enabled) return
-        val shouldActivateLock = enabled && uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
+        val shouldActivateLock = enabled && !uiState.value.settings.requireAppPin
+        val shouldDisableLock = !enabled && !uiState.value.settings.hasAppPin && !uiState.value.settings.hasAppPattern
         if (shouldActivateLock) {
             transientState.update { it.copy(pinUnlockedSession = true) }
         }
@@ -1349,6 +1335,8 @@ class WifiMotorViewModel(
             repository.updateFingerprintUnlock(enabled)
             if (shouldActivateLock) {
                 repository.updateRequireAppPin(true)
+            } else if (shouldDisableLock && uiState.value.settings.requireAppPin) {
+                repository.updateRequireAppPin(false)
             }
         }
     }
@@ -1358,50 +1346,6 @@ class WifiMotorViewModel(
         viewModelScope.launch {
             repository.updateFingerprintMotorControlEnabled(enabled)
         }
-    }
-
-    fun toggleFaceUnlock(enabled: Boolean) {
-        if (uiState.value.settings.faceUnlockEnabled == enabled) return
-        val shouldActivateLock = enabled && uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
-        if (shouldActivateLock) {
-            transientState.update { it.copy(pinUnlockedSession = true) }
-        }
-        viewModelScope.launch {
-            repository.updateFaceUnlock(enabled)
-            if (shouldActivateLock) {
-                repository.updateRequireAppPin(true)
-            }
-        }
-    }
-
-    fun saveEnrolledFaceTemplate(templateData: String) {
-        if (templateData.isBlank()) return
-        val shouldActivateLock = uiState.value.settings.hasAnyAppLockCredential && !uiState.value.settings.requireAppPin
-        if (shouldActivateLock) {
-            transientState.update { it.copy(pinUnlockedSession = true) }
-        }
-        viewModelScope.launch {
-            repository.updateFaceTemplate(templateData = templateData, enableFaceUnlock = true)
-            if (shouldActivateLock) {
-                repository.updateRequireAppPin(true)
-            }
-        }
-    }
-
-    fun clearEnrolledFaceTemplate() {
-        viewModelScope.launch {
-            repository.updateFaceTemplate(templateData = "", enableFaceUnlock = false)
-        }
-    }
-
-    fun toggleHideFaceCameraPreview(hidden: Boolean) {
-        if (uiState.value.settings.hideFaceCameraPreview == hidden) return
-        viewModelScope.launch { repository.updateHideFaceCameraPreview(hidden) }
-    }
-
-    fun toggleFaceRequireEyesOpen(required: Boolean) {
-        if (uiState.value.settings.faceRequireEyesOpen == required) return
-        viewModelScope.launch { repository.updateFaceRequireEyesOpen(required) }
     }
 
     fun setAutoLockDelay(delay: AutoLockDelay) {

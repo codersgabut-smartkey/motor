@@ -41,7 +41,6 @@ import com.sarama.motor.ui.theme.isCockpitDarkTheme
 @Composable
 fun SmartVoiceAssistantBanner(
     smartVoiceEnabled: Boolean,
-    volumeVoiceShortcutEnabled: Boolean = true,
     onLaunchMic: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -109,14 +108,10 @@ fun SmartVoiceAssistantBanner(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = when {
-                            volumeVoiceShortcutEnabled && smartVoiceEnabled ->
-                                "Ketuk ikon mic atau tekan Volume 2x cepat"
-                            volumeVoiceShortcutEnabled ->
-                                "Tekan Volume 2x cepat • mode frasa baku"
-                            smartVoiceEnabled ->
-                                "Tanpa internet • paham kalimat santai"
-                            else -> "Mode frasa baku aktif"
+                        text = if (smartVoiceEnabled) {
+                            "Ketuk ikon mic • paham kalimat santai"
+                        } else {
+                            "Ketuk ikon mic • mode frasa baku"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

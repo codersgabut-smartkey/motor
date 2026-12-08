@@ -1,13 +1,10 @@
 package com.sarama.motor.ui.components
 
-import android.Manifest
 import android.app.Activity
 import android.os.CancellationSignal
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -42,11 +39,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
-import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +50,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,8 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -85,11 +78,8 @@ import com.sarama.motor.data.AppLockMethod
 import com.sarama.motor.network.BiometricAuthHelper
 import com.sarama.motor.network.BiometricAvailability
 import com.sarama.motor.network.BiometricPromptMode
-import com.sarama.motor.network.FaceRecognitionEngine
 import com.sarama.motor.network.HapticHelper
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
-import com.sarama.motor.ui.theme.StatusOnline
-import com.sarama.motor.ui.theme.StatusOnlineLight
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -99,11 +89,7 @@ fun PinLockOverlay(
     hasPin: Boolean,
     hasPattern: Boolean,
     preferredLockMethod: AppLockMethod,
-    fingerprintEnabled: Boolean,
-    faceEnabled: Boolean,
-    faceTemplateData: String = "",
-    hideFaceCameraPreview: Boolean = false,
-    faceRequireEyesOpen: Boolean = true,
+    deviceAuthEnabled: Boolean,
     failedAttempts: Int = 0,
     lockoutUntilElapsedMs: Long = 0L,
     maxAttempts: Int = 5,
@@ -120,23 +106,10 @@ fun PinLockOverlay(
     val lifecycleOwner = LocalLifecycleOwner.current
     val windowInfo = LocalWindowInfo.current
     var availability by remember { mutableStateOf(BiometricAuthHelper.checkAvailability(context)) }
-    var cameraGranted by remember { mutableStateOf(hasCameraPermission(context)) }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        cameraGranted = granted
-    }
-
-    val enrolledFaceTemplates = remember(faceTemplateData) {
-        FaceRecognitionEngine.deserializeTemplates(faceTemplateData)
-    }
-    val hasFaceEnrolled = enrolledFaceTemplates.isNotEmpty()
-    val faceRequested = faceEnabled && hasFaceEnrolled
-
-    // STRICTLY only allow system Fingerprint prompt if user explicitly turned ON Sidik Jari!
-    val fingerprintReady = fingerprintEnabled &&
+    val deviceAuthReady = deviceAuthEnabled &&
         (availability == BiometricAvailability.READY || availability == BiometricAvailability.DEVICE_CREDENTIAL_ONLY)
+    val hasLocalCredential = hasPin || hasPattern
 
     val initialMethod = when {
         preferredLockMethod == AppLockMethod.PATTERN && hasPattern -> AppLockMethod.PATTERN
@@ -149,18 +122,15 @@ fun PinLockOverlay(
     var entered by remember { mutableStateOf("") }
     var isVerifying by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var faceStatusState by remember { mutableStateOf(FaceScanUiState.SCANNING) }
-    var faceStatusMessage by remember { mutableStateOf<String?>(null) }
     var errorShakeNonce by remember { mutableIntStateOf(0) }
     var patternFeedback by remember { mutableStateOf(PatternPadFeedback.NORMAL) }
     var patternResetNonce by remember { mutableIntStateOf(0) }
     var activeSignal by remember { mutableStateOf<CancellationSignal?>(null) }
-    var hasAutoTriggeredFingerprint by remember { mutableStateOf(false) }
+    var hasAutoTriggeredDeviceAuth by remember { mutableStateOf(false) }
     var lastBackPressAtMs by remember { mutableLongStateOf(0L) }
     var lockoutRemainingSec by remember { mutableIntStateOf(0) }
     val isLockedOut = lockoutRemainingSec > 0 ||
         (lockoutUntilElapsedMs > 0L && SystemClock.elapsedRealtime() < lockoutUntilElapsedMs)
-    val faceAutoScanActive = faceRequested && cameraGranted && !isLockedOut
     val shakeOffset = remember { Animatable(0f) }
 
     LaunchedEffect(lockoutUntilElapsedMs) {
@@ -205,7 +175,6 @@ fun PinLockOverlay(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 availability = BiometricAuthHelper.checkAvailability(context)
-                cameraGranted = hasCameraPermission(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -226,36 +195,46 @@ fun PinLockOverlay(
         }
     }
 
-    fun triggerFingerprint() {
-        if (!fingerprintReady || isLockedOut) return
+    fun triggerDeviceAuth() {
+        if (!deviceAuthReady || isLockedOut) return
         activeSignal?.cancel()
         errorText = null
-        val fallbackLabel = if (activeMethod == AppLockMethod.PATTERN) "Pakai Pola" else "Pakai PIN 4 Digit"
-        activeSignal = BiometricAuthHelper.authenticate(
-            context = context,
-            title = "Verifikasi Sidik Jari",
-            mode = BiometricPromptMode.FINGERPRINT,
-            negativeButtonText = fallbackLabel,
-            onSuccess = {
-                errorText = null
-                onBiometricUnlocked()
-            },
-            onAttemptFailed = { msg ->
-                errorText = msg
-            },
-            onError = { msg ->
-                errorText = msg
-            }
-        )
+        activeSignal = if (!hasLocalCredential) {
+            BiometricAuthHelper.authenticateWithDeviceCredential(
+                context = context,
+                title = "Buka Kunci Bikora SmartKey",
+                subtitle = "Gunakan sidik jari, wajah, atau kunci layar bawaan HP",
+                onSuccess = {
+                    errorText = null
+                    onBiometricUnlocked()
+                },
+                onAttemptFailed = { msg -> errorText = msg },
+                onError = { msg -> errorText = msg }
+            )
+        } else {
+            val fallbackLabel = if (activeMethod == AppLockMethod.PATTERN) "Pakai Pola" else "Pakai PIN 4 Digit"
+            BiometricAuthHelper.authenticate(
+                context = context,
+                title = "Buka Kunci Bikora SmartKey",
+                subtitle = "Gunakan keamanan bawaan HP (sidik jari / wajah)",
+                mode = BiometricPromptMode.ANY,
+                negativeButtonText = fallbackLabel,
+                onSuccess = {
+                    errorText = null
+                    onBiometricUnlocked()
+                },
+                onAttemptFailed = { msg -> errorText = msg },
+                onError = { msg -> errorText = msg }
+            )
+        }
     }
 
-    // Auto-trigger Sidik Jari ONLY if Sidik Jari is explicitly ON AND automatic Face Scan isn't occupying the launch
-    LaunchedEffect(fingerprintReady, faceAutoScanActive, windowInfo.isWindowFocused, isLockedOut) {
-        if (fingerprintReady && !faceAutoScanActive && !isLockedOut && windowInfo.isWindowFocused && !hasAutoTriggeredFingerprint) {
+    LaunchedEffect(deviceAuthReady, windowInfo.isWindowFocused, isLockedOut) {
+        if (deviceAuthReady && !isLockedOut && windowInfo.isWindowFocused && !hasAutoTriggeredDeviceAuth) {
             delay(220L)
-            if (windowInfo.isWindowFocused && !hasAutoTriggeredFingerprint && !isLockedOut) {
-                hasAutoTriggeredFingerprint = true
-                triggerFingerprint()
+            if (windowInfo.isWindowFocused && !hasAutoTriggeredDeviceAuth && !isLockedOut) {
+                hasAutoTriggeredDeviceAuth = true
+                triggerDeviceAuth()
             }
         }
     }
@@ -319,42 +298,17 @@ fun PinLockOverlay(
         }
     }
 
-    var faceLowLightFillActive by remember { mutableStateOf(false) }
-    val fillLightAlpha by animateFloatAsState(
-        targetValue = if (faceLowLightFillActive && faceAutoScanActive) 1f else 0f,
-        label = "face_fill_light_alpha"
-    )
-
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         CockpitAdaptiveBackground(
             darkTheme = darkTheme,
             customBackgroundPath = customBackgroundPath,
             backgroundDimLevel = backgroundDimLevel
         )
-        if (fillLightAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color(0xFFFFFBF2).copy(alpha = 0.88f * fillLightAlpha),
-                            0.42f to Color(0xFFFFFBF2).copy(alpha = 0.50f * fillLightAlpha),
-                            0.72f to Color.Transparent
-                        )
-                    )
-            )
-        }
         val viewportHeight = maxHeight
         val compactHeight = viewportHeight < 640.dp
-        val keySize = if (compactHeight) 58.dp else if (faceAutoScanActive) 64.dp else 68.dp
+        val keySize = if (compactHeight) 58.dp else 68.dp
         val rowSpacing = if (compactHeight) 9.dp else 12.dp
         val sectionSpacing = if (compactHeight) 8.dp else 12.dp
-        val faceRingSize = when {
-            compactHeight -> 128.dp
-            activeMethod == AppLockMethod.PATTERN -> 148.dp
-            else -> 160.dp
-        }
-        val onlineTint = if (darkTheme) StatusOnline else StatusOnlineLight
 
         Column(
             modifier = Modifier
@@ -366,7 +320,7 @@ fun PinLockOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top section: Enlarged Face Scanner / Emblem + Title + Status + Lockout Countdown
+            // Top section: Emblem + Title + Status + Lockout Countdown
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(sectionSpacing),
@@ -374,40 +328,29 @@ fun PinLockOverlay(
                     .fillMaxWidth()
                     .padding(top = if (compactHeight) 2.dp else 8.dp)
             ) {
-                if (faceAutoScanActive) {
-                    FaceLiveScannerRing(
-                        enrolledTemplates = enrolledFaceTemplates,
-                        onMatched = onBiometricUnlocked,
-                        onStatusChanged = { st, msg ->
-                            faceStatusState = st
-                            faceStatusMessage = msg
+                Box(
+                    modifier = Modifier
+                        .size(if (compactHeight) 50.dp else 58.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isLockedOut) {
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (!hasLocalCredential && deviceAuthReady && !isLockedOut) {
+                            Icons.Filled.Fingerprint
+                        } else {
+                            Icons.Filled.Lock
                         },
-                        ringSize = faceRingSize,
-                        hideCameraPreview = hideFaceCameraPreview,
-                        requireEyesOpen = faceRequireEyesOpen,
-                        onLowLightChanged = { faceLowLightFillActive = it }
+                        contentDescription = "Kunci Bikora SmartKey",
+                        tint = if (isLockedOut) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(if (compactHeight) 24.dp else 28.dp)
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(if (compactHeight) 50.dp else 58.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isLockedOut) {
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (faceRequested && !isLockedOut) Icons.Filled.Face else Icons.Filled.Lock,
-                            contentDescription = "Kunci Bikora SmartKey",
-                            tint = if (isLockedOut) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(if (compactHeight) 24.dp else 28.dp)
-                        )
-                    }
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -443,52 +386,27 @@ fun PinLockOverlay(
                     val subtitleText = when {
                         isLockedOut -> "Coba lagi dalam $lockoutRemainingSec dtk"
                         errorText != null -> errorText!!
-                        faceAutoScanActive && !faceStatusMessage.isNullOrBlank() -> faceStatusMessage!!
-                        faceAutoScanActive -> "Pindai wajah"
+                        !hasLocalCredential -> "Verifikasi dengan keamanan bawaan HP"
                         activeMethod == AppLockMethod.PATTERN -> "Gambar pola"
                         else -> "Masukkan PIN"
                     }
                     val subtitleColor = when {
                         isLockedOut -> MaterialTheme.colorScheme.error
                         errorText != null -> MaterialTheme.colorScheme.error
-                        faceAutoScanActive && faceStatusState == FaceScanUiState.RECOGNIZED -> onlineTint
-                        faceAutoScanActive && faceStatusState == FaceScanUiState.UNRECOGNIZED -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                     Text(
                         text = subtitleText,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isLockedOut || faceStatusState == FaceScanUiState.RECOGNIZED) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Normal
-                        },
+                        fontWeight = if (isLockedOut) FontWeight.SemiBold else FontWeight.Normal,
                         color = subtitleColor,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.testTag("text_lock_subtitle")
                     )
-
-                    if (faceRequested && !cameraGranted) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        TextButton(
-                            onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("btn_lock_enable_camera_face")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Face,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Izinkan Kamera")
-                        }
-                    }
                 }
             }
 
-            // Bottom ergonomic thumb-zone: Mode Switcher + PIN Keypad / Pattern Pad
+            // Bottom ergonomic thumb-zone: Native Device Security OR Mode Switcher + PIN/Pattern
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
@@ -496,6 +414,32 @@ fun PinLockOverlay(
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = if (compactHeight) 4.dp else 12.dp)
             ) {
+                if (!hasLocalCredential) {
+                    Button(
+                        onClick = {
+                            HapticHelper.vibrateTick(context, strong = false)
+                            triggerDeviceAuth()
+                        },
+                        enabled = !isLockedOut && deviceAuthReady,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("pin_key_biometric")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Fingerprint,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Buka dengan Keamanan HP",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
                 if (hasPin && hasPattern) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -563,11 +507,7 @@ fun PinLockOverlay(
                     label = "lock_method_content"
                 ) { method ->
                     if (method == AppLockMethod.PATTERN && hasPattern) {
-                        val padSize = when {
-                            compactHeight -> 212.dp
-                            faceAutoScanActive -> 228.dp
-                            else -> 260.dp
-                        }
+                        val padSize = if (compactHeight) 212.dp else 260.dp
                         Surface(
                             shape = RoundedCornerShape(28.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.50f),
@@ -592,11 +532,11 @@ fun PinLockOverlay(
                                         .graphicsLayer { alpha = if (isLockedOut) 0.42f else 1f },
                                     testTagName = "lock_pattern_pad"
                                 )
-                                if (fingerprintReady) {
+                                if (deviceAuthReady) {
                                     FilledTonalIconButton(
                                         onClick = {
                                             HapticHelper.vibrateTick(context, strong = false)
-                                            triggerFingerprint()
+                                            triggerDeviceAuth()
                                         },
                                         enabled = !isLockedOut && !isVerifying,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -609,7 +549,7 @@ fun PinLockOverlay(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Fingerprint,
-                                            contentDescription = "Sidik Jari",
+                                            contentDescription = "Keamanan Bawaan HP",
                                             modifier = Modifier.size(26.dp)
                                         )
                                     }
@@ -678,11 +618,11 @@ fun PinLockOverlay(
                                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                         row.forEach { key ->
                                             when (key) {
-                                                "BIO" -> if (fingerprintReady) {
+                                                "BIO" -> if (deviceAuthReady) {
                                                     FilledTonalIconButton(
                                                         onClick = {
                                                             HapticHelper.vibrateTick(context, strong = false)
-                                                            triggerFingerprint()
+                                                            triggerDeviceAuth()
                                                         },
                                                         enabled = !isLockedOut && !isVerifying,
                                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -695,7 +635,7 @@ fun PinLockOverlay(
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Filled.Fingerprint,
-                                                            contentDescription = "Sidik Jari",
+                                                            contentDescription = "Keamanan Bawaan HP",
                                                             modifier = Modifier.size(28.dp)
                                                         )
                                                     }
@@ -748,6 +688,7 @@ fun PinLockOverlay(
                             }
                         }
                     }
+                }
                 }
             }
         }
