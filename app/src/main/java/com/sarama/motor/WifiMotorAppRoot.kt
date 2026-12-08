@@ -971,17 +971,15 @@ internal fun WifiMotorAppRoot(
                                 onSelectMotor = viewModel::selectMotor,
                                 onUpdateVehicleMode = viewModel::setVehicleMode,
                                 onCycleThemeStyle = {
-                                    val nextStyle = when (uiState.settings.menuLayoutStyle) {
-                                        com.sarama.motor.data.MenuLayoutStyle.CLASSIC ->
-                                            com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT
-                                        com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT ->
-                                            com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD
-                                        com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD ->
-                                            com.sarama.motor.data.MenuLayoutStyle.MINIMAL_ZEN
-                                        com.sarama.motor.data.MenuLayoutStyle.MINIMAL_ZEN ->
-                                            com.sarama.motor.data.MenuLayoutStyle.CLASSIC
+                                    if (uiState.isCarMode) {
+                                        val allCar = com.sarama.motor.ui.theme.CarCockpitTheme.entries
+                                        val nextIndex = (allCar.indexOf(uiState.settings.carTheme) + 1) % allCar.size
+                                        viewModel.setCarTheme(allCar[nextIndex])
+                                    } else {
+                                        val allMotor = com.sarama.motor.ui.theme.MotorCockpitTheme.entries
+                                        val nextIndex = (allMotor.indexOf(uiState.settings.motorTheme) + 1) % allMotor.size
+                                        viewModel.setMotorTheme(allMotor[nextIndex])
                                     }
-                                    viewModel.setMenuLayoutStyle(nextStyle)
                                 },
                                 onToggleIgnition = viewModel::toggleIgnition,
                                 onStarterPressDown = viewModel::onStarterPressDown,
@@ -1097,6 +1095,8 @@ internal fun WifiMotorAppRoot(
                                 onSelectMenuLayoutStyle = viewModel::setMenuLayoutStyle,
                                 onOpenGuideScreen = { navigateTopLevel(WifiMotorRoutes.ROUTE_GUIDE_ABOUT) },
                                 onSelectAccentTheme = viewModel::setAccentTheme,
+                                onSelectMotorTheme = viewModel::setMotorTheme,
+                                onSelectCarTheme = viewModel::setCarTheme,
                                 onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
                                 onPickCustomBackground = onPickCustomBackgroundStable,
                                 onResetCustomBackground = viewModel::resetCustomBackground,

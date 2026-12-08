@@ -156,8 +156,9 @@ internal fun SmartCockpitConsoleSurface(
         maxDimension = 1080,
         enabled = customPhotoExists
     )
+    val cockpitTokens = com.sarama.motor.ui.theme.LocalCockpitDesignTokens.current
     val defaultHeroPhoto by rememberBundledDrawableBitmap(
-        resId = R.drawable.img_motor_hero_1795453923005,
+        resId = cockpitTokens.heroDrawableRes,
         maxDimension = 1080,
         enabled = !customPhotoExists
     )

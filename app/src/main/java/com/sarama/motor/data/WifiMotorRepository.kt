@@ -642,6 +642,16 @@ class WifiMotorRepository(
         settingsStore.updateAccentTheme(accent)
     }
 
+    suspend fun updateMotorTheme(theme: com.sarama.motor.ui.theme.MotorCockpitTheme) {
+        cachedSettings = cachedSettings?.copy(motorTheme = theme)
+        settingsStore.updateMotorTheme(theme)
+    }
+
+    suspend fun updateCarTheme(theme: com.sarama.motor.ui.theme.CarCockpitTheme) {
+        cachedSettings = cachedSettings?.copy(carTheme = theme)
+        settingsStore.updateCarTheme(theme)
+    }
+
     suspend fun updateKeepScreenOn(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(keepScreenOn = enabled)
         settingsStore.updateKeepScreenOn(enabled)

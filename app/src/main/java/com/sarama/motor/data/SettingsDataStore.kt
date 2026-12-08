@@ -249,6 +249,8 @@ data class AppSettings(
     val navMenuPosition: NavMenuPosition = NavMenuPosition.BOTTOM,
     val menuLayoutStyle: MenuLayoutStyle = MenuLayoutStyle.CLASSIC,
     val accentTheme: AccentTheme = AccentTheme.DYNAMIC,
+    val motorTheme: com.sarama.motor.ui.theme.MotorCockpitTheme = com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN,
+    val carTheme: com.sarama.motor.ui.theme.CarCockpitTheme = com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
     val keepScreenOn: Boolean = false,
     val autoReconnectEnabled: Boolean = true,
     val backgroundDiscoveryEnabled: Boolean = true,
@@ -346,6 +348,8 @@ class SettingsDataStore(private val context: Context) {
         val MENU_LAYOUT_STYLE = stringPreferencesKey("menu_layout_style")
         val VEHICLE_MODE = stringPreferencesKey("vehicle_mode")
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
+        val MOTOR_THEME = stringPreferencesKey("motor_cockpit_theme")
+        val CAR_THEME = stringPreferencesKey("car_cockpit_theme")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val AUTO_RECONNECT_ENABLED = booleanPreferencesKey("auto_reconnect_enabled")
         val BACKGROUND_DISCOVERY_ENABLED = booleanPreferencesKey("background_discovery_enabled")
@@ -442,6 +446,10 @@ class SettingsDataStore(private val context: Context) {
             menuLayoutStyle = MenuLayoutStyle.fromStored(prefs[Keys.MENU_LAYOUT_STYLE]),
             vehicleMode = VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]),
             accentTheme = AccentTheme.fromStored(prefs[Keys.ACCENT_THEME]),
+            motorTheme = prefs[Keys.MOTOR_THEME]?.let { com.sarama.motor.ui.theme.MotorCockpitTheme.fromStored(it) }
+                ?: com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN,
+            carTheme = prefs[Keys.CAR_THEME]?.let { com.sarama.motor.ui.theme.CarCockpitTheme.fromStored(it) }
+                ?: com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             autoReconnectEnabled = prefs[Keys.AUTO_RECONNECT_ENABLED] ?: true,
             backgroundDiscoveryEnabled = prefs[Keys.BACKGROUND_DISCOVERY_ENABLED] ?: true,
@@ -732,6 +740,18 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateAccentTheme(accent: AccentTheme) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.ACCENT_THEME] = accent.name
+        }
+    }
+
+    suspend fun updateMotorTheme(theme: com.sarama.motor.ui.theme.MotorCockpitTheme) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.MOTOR_THEME] = theme.name
+        }
+    }
+
+    suspend fun updateCarTheme(theme: com.sarama.motor.ui.theme.CarCockpitTheme) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.CAR_THEME] = theme.name
         }
     }
 

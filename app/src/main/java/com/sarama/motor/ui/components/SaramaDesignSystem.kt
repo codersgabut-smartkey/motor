@@ -336,3 +336,213 @@ fun SaramaVehicleContextBadge(
         }
     }
 }
+
+// ============================================================================
+// MULTI-VEHICLE 6-THEME SELECTOR & ADAPTIVE BUTTON GRID (MOTOR vs MOBIL)
+// ============================================================================
+
+@Composable
+fun SaramaVehicleThemeSelectorStrip(
+    isCarMode: Boolean,
+    selectedMotorTheme: com.sarama.motor.ui.theme.MotorCockpitTheme,
+    selectedCarTheme: com.sarama.motor.ui.theme.CarCockpitTheme,
+    onSelectMotorTheme: (com.sarama.motor.ui.theme.MotorCockpitTheme) -> Unit,
+    onSelectCarTheme: (com.sarama.motor.ui.theme.CarCockpitTheme) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = com.sarama.motor.ui.theme.LocalCockpitDesignTokens.current
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = if (isCarMode) "6 Tema Kabin Mobil (Auto Terang/Gelap)" else "6 Tema Kokpit Motor (Auto Terang/Gelap)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (!isCarMode) {
+            com.sarama.motor.ui.theme.MotorCockpitTheme.entries.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { theme ->
+                        val selected = theme == selectedMotorTheme
+                        Surface(
+                            onClick = { onSelectMotorTheme(theme) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                width = if (selected) tokens.borderStrokeDp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(theme.previewHex))
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = theme.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = theme.defaultDensity.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            com.sarama.motor.ui.theme.CarCockpitTheme.entries.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { theme ->
+                        val selected = theme == selectedCarTheme
+                        Surface(
+                            onClick = { onSelectCarTheme(theme) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                width = if (selected) tokens.borderStrokeDp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(theme.previewHex))
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = theme.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = theme.defaultDensity.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SaramaAdaptiveCockpitButtonGrid(
+    onControlClick: (com.sarama.motor.ui.theme.CockpitControlId) -> Unit,
+    densityOverride: com.sarama.motor.ui.theme.CockpitDensity? = null,
+    modifier: Modifier = Modifier
+) {
+    val tokens = com.sarama.motor.ui.theme.LocalCockpitDesignTokens.current
+    val effectiveDensity = densityOverride ?: tokens.density
+    val controls = com.sarama.motor.ui.theme.resolveCockpitControls(
+        isCarMode = tokens.isCarMode,
+        density = effectiveDensity
+    )
+    val columns = if (tokens.minTouchTargetDp >= 64.dp) 2 else 2
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        controls.chunked(columns).forEach { rowControls ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowControls.forEach { spec ->
+                    Surface(
+                        onClick = { onControlClick(spec.id) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (spec.isPrimaryAction) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(
+                            width = tokens.borderStrokeDp,
+                            color = if (spec.isPrimaryAction) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 1.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = if (tokens.minTouchTargetDp >= 64.dp) 18.dp else 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = spec.iconRes),
+                                contentDescription = spec.label,
+                                tint = if (spec.isPrimaryAction) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.size(tokens.iconSizeDp)
+                            )
+                            Text(
+                                text = spec.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (spec.isPrimaryAction) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -78,7 +78,9 @@ class MainActivity : ComponentActivity() {
 
             WifiMotorTheme(
                 darkTheme = effectiveDarkTheme,
-                accentTheme = uiState.settings.accentTheme
+                isCarMode = uiState.isCarMode,
+                motorTheme = uiState.settings.motorTheme,
+                carTheme = uiState.settings.carTheme
             ) {
                 if (!uiState.hasLoadedSettings) {
                     CockpitAdaptiveBackground(

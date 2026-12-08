@@ -1664,6 +1664,16 @@ class WifiMotorViewModel(
         viewModelScope.launch { repository.updateAccentTheme(accent) }
     }
 
+    fun setMotorTheme(theme: com.sarama.motor.ui.theme.MotorCockpitTheme) {
+        if (uiState.value.settings.motorTheme == theme) return
+        viewModelScope.launch { repository.updateMotorTheme(theme) }
+    }
+
+    fun setCarTheme(theme: com.sarama.motor.ui.theme.CarCockpitTheme) {
+        if (uiState.value.settings.carTheme == theme) return
+        viewModelScope.launch { repository.updateCarTheme(theme) }
+    }
+
     fun toggleKeepScreenOn(enabled: Boolean) {
         if (uiState.value.settings.keepScreenOn == enabled) return
         viewModelScope.launch { repository.updateKeepScreenOn(enabled) }
