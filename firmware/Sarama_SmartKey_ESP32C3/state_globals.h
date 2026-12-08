@@ -140,6 +140,7 @@ unsigned long bleLastConnectedMs = 0;
 uint16_t bleConnHandle          = 0xFFFF;
 int8_t bleLastRssi              = -127;
 float cachedBatteryVolts        = 0.0f;
+float lastCrankMinVolts         = 0.0f;
 float cachedTempC               = 0.0f;
 bool batteryLowActive           = false;
 unsigned long batteryLowSinceMs = 0;

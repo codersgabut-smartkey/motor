@@ -328,6 +328,7 @@ class MotorBleClient(private val context: Context) {
             val starterCrankMs = (parsed["starterCrankMs"] as? Number)?.toInt()
             val fuelPumpDelayMs = (parsed["fuelPumpDelayMs"] as? Number)?.toInt()
             val batteryVolts = (parsed["battV"] as? Number)?.toFloat()?.takeIf { it > 5.0f && it < 25.0f }
+            val crankMinVolts = (parsed["crankMinV"] as? Number)?.toFloat()?.takeIf { it > 4.0f && it < 25.0f }
             val moduleTempC = (parsed["tempC"] as? Number)?.toFloat()?.takeIf { it > -30.0f && it < 140.0f && it != 0.0f }
             val batteryLow = parsed["battLow"] as? Boolean
             val batteryOvercharge = parsed["battHigh"] as? Boolean
@@ -372,6 +373,7 @@ class MotorBleClient(private val context: Context) {
                     fuelPumpDelayMs = fuelPumpDelayMs,
                     vibrationSensorOn = vibrationSensor,
                     batteryVolts = batteryVolts,
+                    crankMinVolts = crankMinVolts,
                     moduleTempC = moduleTempC,
                     batteryLow = batteryLow,
                     batteryOvercharge = batteryOvercharge,

@@ -1,11 +1,15 @@
 package com.sarama.motor.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,11 +18,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,8 +41,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -50,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -169,6 +175,16 @@ internal fun GlowingRingControl(
     }
 
     val haloSize = ringSize + 14.dp
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "ring_press_scale"
+    )
     Column(
         modifier = modifier
             .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier),
@@ -177,9 +193,15 @@ internal fun GlowingRingControl(
     ) {
         Box(
             modifier = Modifier
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .size(haloSize)
                 .clip(CircleShape)
                 .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onClick()
@@ -329,8 +351,22 @@ internal fun GlowingNeonPillButton(
         )
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "pill_press_scale"
+    )
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .height(height)
             .clip(shape)
             .background(bgBrush)
@@ -340,6 +376,8 @@ internal fun GlowingNeonPillButton(
                 shape = shape
             )
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
@@ -583,6 +621,31 @@ internal fun CockpitHeroStageCard(
                 }
             }
 
+            val crankMin = uiState.moduleCrankMinVolts
+            if (crankMin != null && crankMin in 4.0f..10.19f) {
+                val crankColor = if (crankMin < 9.4f) palette.neonRed else palette.neonAmber
+                val crankLabel = if (crankMin < 9.4f) {
+                    String.format(Locale.US, "DROP %.1fV • AKI LEMAH", crankMin)
+                } else {
+                    String.format(Locale.US, "DROP %.1fV • CEK AKI", crankMin)
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(crankColor.copy(alpha = if (palette.isDark) 0.18f else 0.12f))
+                        .border(1.dp, crankColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = crankLabel,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = crankColor
+                    )
+                }
+            }
+
             if (battVolts != null && battVolts > 0f) {
                 val battColor = when {
                     battVolts >= 12.2f -> palette.neonGreen
@@ -625,7 +688,12 @@ internal fun CockpitHeroStageCard(
                 )
                 .border(
                     width = 1.dp,
-                    color = palette.themeAccent.copy(alpha = if (palette.isDark) 0.35f else 0.25f),
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (palette.isDark) 0.24f else 0.70f),
+                            palette.themeAccent.copy(alpha = if (palette.isDark) 0.35f else 0.25f)
+                        )
+                    ),
                     shape = heroShape
                 ),
             contentAlignment = Alignment.Center
@@ -655,7 +723,7 @@ internal fun CockpitHeroStageCard(
                     )
             )
 
-            // Optional Radar HUD circular ring overlay (for Radar HUD Ring theme!)
+            // Optional Radar HUD circular ring overlay (disabled by default for clean vehicle photos)
             if (showRadarRing) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
@@ -687,7 +755,13 @@ internal fun CockpitHeroStageCard(
                 }
             }
 
-            // Top-left & Top-right glowing status pills (matching 1796695844727 & 1796695805812)
+            // Top-left & Top-right glowing status pills
+            val safeColor = if (uiState.lockModeAman || (isCar && uiState.carDoorsLocked)) {
+                palette.neonGreen
+            } else {
+                palette.neonCyan
+            }
+            val engineColor = if (isEngineRunning) palette.neonGreen else palette.neonRed
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -696,7 +770,6 @@ internal fun CockpitHeroStageCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val safeColor = if (uiState.lockModeAman) palette.neonGreen else palette.neonCyan
                 val safeText = when {
                     isCar && uiState.carDoorsLocked -> "PINTU TERKUNCI"
                     uiState.lockModeAman -> "MODE AMAN AKTIF"
@@ -704,10 +777,36 @@ internal fun CockpitHeroStageCard(
                 }
                 HeroGlowingBadge(text = safeText, accent = safeColor, isDark = palette.isDark)
 
-                val engineColor = if (isEngineRunning) palette.neonGreen else palette.neonRed
                 val engineText = if (isEngineRunning) "MESIN HIDUP" else "MESIN MATI • AMAN"
                 HeroGlowingBadge(text = engineText, accent = engineColor, isDark = palette.isDark)
             }
+
+            // Flagship Ambient Floor Glow Line at bottom edge of hero frame
+            val ambientFloorColor by animateColorAsState(
+                targetValue = when {
+                    uiState.alarmVibrationAlert != null || uiState.carAlarmDoor || uiState.carAlarmBrake -> palette.neonRed
+                    isEngineRunning -> palette.neonGreen
+                    uiState.lockModeAman || (isCar && uiState.carDoorsLocked) -> palette.neonGreen
+                    else -> palette.neonCyan
+                },
+                animationSpec = tween(260),
+                label = "hero_ambient_floor"
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                ambientFloorColor.copy(alpha = 0.85f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
         }
     }
 }
@@ -739,7 +838,10 @@ private fun HeroGlowingBadge(
 }
 
 /**
- * Compact 2x2 / 2x3 dark-carbon or pearl-light utility card with optional inline glowing Switch.
+ * Flagship Automotive Hardware Utility Tile (NO Switch toggle — 100% full-width text legibility):
+ * - INACTIVE: matte carbon / frosted pearl neutral surface, dimmed left rail, muted slate icon.
+ * - ACTIVE: glowing 3dp left Ambient LED Bar, radial sheen, top-highlight gradient border,
+ *   luminous icon badge, and 6dp LED status dot at top-right.
  */
 @Composable
 internal fun CockpitCompactUtilityCard(
@@ -750,75 +852,176 @@ internal fun CockpitCompactUtilityCard(
     isActive: Boolean,
     palette: GlowingCockpitPalette,
     onClick: () -> Unit,
-    showSwitch: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "utility_card_press"
+    )
+
+    val cardBgColor by animateColorAsState(
+        targetValue = when {
+            isActive && palette.isDark -> accent.copy(alpha = 0.18f)
+            isActive -> accent.copy(alpha = 0.12f)
+            palette.isDark -> Color(0xFF101822)
+            else -> Color(0xFFF8FAFC)
+        },
+        animationSpec = tween(220),
+        label = "utility_card_bg"
+    )
+    val railColor by animateColorAsState(
+        targetValue = when {
+            isActive -> accent
+            palette.isDark -> Color(0xFF253244)
+            else -> Color(0xFFCBD5E1)
+        },
+        animationSpec = tween(220),
+        label = "utility_rail"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            isActive -> accent
+            palette.isDark -> Color(0xFF7B8FA6)
+            else -> Color(0xFF64748B)
+        },
+        animationSpec = tween(220),
+        label = "utility_icon_tint"
+    )
+    val iconBoxBg by animateColorAsState(
+        targetValue = when {
+            isActive && palette.isDark -> accent.copy(alpha = 0.22f)
+            isActive -> accent.copy(alpha = 0.16f)
+            palette.isDark -> Color(0xFF182433)
+            else -> Color(0xFFE2E8F0)
+        },
+        animationSpec = tween(220),
+        label = "utility_icon_bg"
+    )
+
     val shape = RoundedCornerShape(14.dp)
-    Surface(
+    val borderBrush = if (isActive) {
+        Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.92f),
+                accent.copy(alpha = 0.42f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.70f),
+                palette.cardBorder.copy(alpha = if (palette.isDark) 0.65f else 0.90f)
+            )
+        )
+    }
+
+    Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .height(54.dp)
             .clip(shape)
+            .background(
+                if (palette.isDark) Color(0xFF0E151E) else Color.White
+            )
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        cardBgColor,
+                        if (isActive) cardBgColor.copy(alpha = 0.45f) else cardBgColor
+                    )
+                )
+            )
             .border(
-                width = if (isActive) 1.3.dp else 0.9.dp,
-                color = if (isActive) accent.copy(alpha = 0.78f) else palette.cardBorder,
+                width = if (isActive) 1.5.dp else 0.9.dp,
+                brush = borderBrush,
                 shape = shape
             )
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = if (isActive && palette.isDark) {
-            accent.copy(alpha = 0.10f)
-        } else {
-            palette.cardBg
-        }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
     ) {
+        // 3dp Flagship Left Ambient LED Bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(vertical = 8.dp)
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
+                .background(railColor)
+        )
+
+        // Tiny 6dp glowing LED status dot at top-right when Active
+        if (isActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 7.dp, end = 8.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+        }
+
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .fillMaxSize()
+                .padding(start = 11.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(accent.copy(alpha = if (palette.isDark) 0.16f else 0.12f)),
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconBoxBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(id = iconRes),
                     contentDescription = title,
-                    tint = accent,
-                    modifier = Modifier.size(17.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
                     text = title,
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary,
+                    color = if (isActive) {
+                        if (palette.isDark) Color.White else palette.inkPrimary
+                    } else {
+                        if (palette.isDark) Color(0xFFD1DCE8) else Color(0xFF334155)
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     fontSize = 9.5.sp,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (isActive) accent else palette.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (showSwitch) {
-                Switch(
-                    checked = isActive,
-                    onCheckedChange = { onClick() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = accent,
-                        uncheckedThumbColor = palette.inkMuted,
-                        uncheckedTrackColor = palette.cardBorder
-                    ),
-                    modifier = Modifier.height(22.dp)
                 )
             }
         }
@@ -912,6 +1115,36 @@ private fun OrbitalSidePod(
     palette: GlowingCockpitPalette,
     alignEnd: Boolean
 ) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "orbital_pod_press"
+    )
+    val podBg by animateColorAsState(
+        targetValue = when {
+            pod.isActive && palette.isDark -> pod.glowColor.copy(alpha = 0.24f)
+            pod.isActive -> pod.glowColor.copy(alpha = 0.15f)
+            palette.isDark -> Color(0xFF101822)
+            else -> Color(0xFFF8FAFC)
+        },
+        animationSpec = tween(220),
+        label = "orbital_pod_bg"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            pod.isActive -> pod.glowColor
+            palette.isDark -> pod.glowColor.copy(alpha = 0.78f)
+            else -> pod.glowColor
+        },
+        animationSpec = tween(220),
+        label = "orbital_pod_icon"
+    )
     val shape = RoundedCornerShape(
         topStart = if (alignEnd) 18.dp else 12.dp,
         bottomStart = if (alignEnd) 18.dp else 12.dp,
@@ -920,22 +1153,36 @@ private fun OrbitalSidePod(
     )
     Box(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .fillMaxWidth()
             .height(50.dp)
             .clip(shape)
-            .background(
-                if (palette.isDark) {
-                    pod.glowColor.copy(alpha = if (pod.isActive) 0.22f else 0.10f)
-                } else {
-                    if (pod.isActive) pod.glowColor.copy(alpha = 0.16f) else Color.White
-                }
-            )
+            .background(podBg)
             .border(
                 width = if (pod.isActive) 1.6.dp else 1.dp,
-                color = pod.glowColor.copy(alpha = if (pod.isActive) 0.95f else 0.62f),
+                brush = Brush.verticalGradient(
+                    colors = if (pod.isActive) {
+                        listOf(pod.glowColor, pod.glowColor.copy(alpha = 0.45f))
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = if (palette.isDark) 0.16f else 0.70f),
+                            pod.glowColor.copy(alpha = if (palette.isDark) 0.42f else 0.35f)
+                        )
+                    }
+                ),
                 shape = shape
             )
-            .clickable(onClick = pod.onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    pod.onClick()
+                }
+            )
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -946,7 +1193,7 @@ private fun OrbitalSidePod(
             Icon(
                 painter = painterResource(id = pod.iconRes),
                 contentDescription = pod.label,
-                tint = pod.glowColor,
+                tint = iconTint,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.height(2.dp))

@@ -235,6 +235,23 @@ jobs:
             arduino-cli lib install "rc-switch@2.6.4"
           fi
 
+      - name: Auto-Sync ESP32-C3 FIRMWARE_VERSION to Release Tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
+            RAW_TAG="${{ inputs.release_tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF_NAME}"
+          else
+            RAW_TAG=""
+          fi
+          if [ -n "$RAW_TAG" ]; then
+            SYNC_VER="${RAW_TAG#v}"
+            echo "Syncing ESP32-C3 FIRMWARE_VERSION -> $SYNC_VER"
+            sed -i "s/^#define FIRMWARE_VERSION.*/#define FIRMWARE_VERSION            \"${SYNC_VER}\"/" \
+              firmware/Sarama_SmartKey_ESP32C3/config.h \
+              firmware/Sarama_CarSmartKey_ESP32C3/config.h
+          fi
+
       - name: Compile Sarama_SmartKey_ESP32C3 (BIKORA PRO V1.0 - Motor Box X1)
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs --output-dir build_firmware_c3 firmware/Sarama_SmartKey_ESP32C3
 

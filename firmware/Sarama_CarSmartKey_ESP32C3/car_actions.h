@@ -143,6 +143,7 @@ String buildStatusJson() {
   json += "\"alarm_rem\":"     + String(alarmRemAktif ? "true" : "false") + ",";
   json += "\"handbrake\":"     + String(handbrakeStable ? "true" : "false") + ",";
   json += "\"battV\":"         + String(cachedBatteryVolts, 2) + ",";
+  json += "\"crankMinV\":"     + String(lastCrankMinVolts, 2) + ",";
   json += "\"tempC\":"         + String(cachedTempC, 1) + ",";
   json += "\"battLow\":"       + String(batteryLowActive ? "true" : "false") + ",";
   json += "\"battHigh\":"      + String(batteryOverchargeActive ? "true" : "false") + ",";
@@ -359,14 +360,18 @@ void updateStartMesin() {
 #endif
     acHidup = false;
     setRelayPin(PIN_STARTER, true);
+    lastCrankMinVolts = 0.0f;
     startState = START_CRANKING;
     startTimer = now;
     broadcastStatusAll();
   } else if (startState == START_CRANKING) {
     unsigned long crankElapsed = elapsedSince(now, startTimer);
     bool engineFiredEarly = false;
+    float liveV = readBatteryVoltageV();
+    if (liveV > 4.0f && (lastCrankMinVolts < 0.5f || liveV < lastCrankMinVolts)) {
+      lastCrankMinVolts = liveV;
+    }
     if (crankElapsed >= SMART_CRANK_MIN_MS) {
-      float liveV = readBatteryVoltageV();
       if (liveV >= BATTERY_ENGINE_RUNNING_V) {
         cachedBatteryVolts = liveV;
         engineDetectedByVolt = true;
@@ -406,6 +411,7 @@ void aksiCrankSaja() {
   setRelayPin(PIN_IG2, false);
 #endif
   setRelayPin(PIN_STARTER, true);
+  lastCrankMinVolts = 0.0f;
   startState = START_CRANKING;
   startTimer = now;
   broadcastStatusAll();

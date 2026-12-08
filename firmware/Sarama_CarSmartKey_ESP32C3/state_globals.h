@@ -78,6 +78,7 @@ bool     engineDetectedByVolt    = false;
 bool     batteryLowActive        = false;
 bool     batteryOverchargeActive = false;
 float    cachedBatteryVolts      = 0.0f;
+float    lastCrankMinVolts       = 0.0f;
 float    cachedTempC             = 0.0f;
 
 bool     siapBukaProximity       = false;

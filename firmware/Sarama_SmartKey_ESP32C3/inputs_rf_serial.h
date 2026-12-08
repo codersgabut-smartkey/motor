@@ -305,6 +305,7 @@ void updateTimersAndSafety(unsigned long now) {
       engineStartedInCycle = true;
       starterStartMs = now;
       setRelay(PIN_RELAY_STARTER, true);
+      lastCrankMinVolts = 0.0f;
       dsPhase = DS_CRANKING;
       dsTimerMs = now;
       broadcastWsStatus();
@@ -313,8 +314,11 @@ void updateTimersAndSafety(unsigned long now) {
     unsigned long crankElapsed = elapsedSince(now, dsTimerMs);
     unsigned long crankDurMs = constrain((unsigned long)cfg.starterCrankMs, STARTER_CRANK_MIN_MS, STARTER_CRANK_MAX_MS);
     bool engineFiredEarly = false;
+    float liveV = readBatteryVoltageV();
+    if (liveV > 4.0f && (lastCrankMinVolts < 0.5f || liveV < lastCrankMinVolts)) {
+      lastCrankMinVolts = liveV;
+    }
     if (crankElapsed >= SMART_CRANK_MIN_MS) {
-      float liveV = readBatteryVoltageV();
       if (liveV >= BATTERY_ENGINE_RUNNING_V) {
         cachedBatteryVolts = liveV;
         engineRunningDetectedByVolt = true;

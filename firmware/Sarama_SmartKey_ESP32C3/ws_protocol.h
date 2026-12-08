@@ -36,7 +36,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
     written = snprintf_P(
       outBuf,
       outSize,
-      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"battV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":%s,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s,\"ackId\":\"%s\"}"),
+      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"battV\":%.2f,\"crankMinV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":%s,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s,\"ackId\":\"%s\"}"),
       DEVICE_NAME,
       codeBuf,
       alarmTriggered ? "true" : "false",
@@ -52,6 +52,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
       (unsigned int)cfg.starterCrankMs,
       (unsigned int)cfg.fuelPumpDelayMs,
       cachedBatteryVolts,
+      lastCrankMinVolts,
       cachedTempC,
       batteryLowActive ? "true" : "false",
       batteryOverchargeActive ? "true" : "false",
@@ -66,7 +67,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
     written = snprintf_P(
       outBuf,
       outSize,
-      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"battV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":%s,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s}"),
+      PSTR("{\"type\":\"status\",\"wsAck\":true,\"device\":\"%s\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"rssiThreshold\":%d,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u,\"battV\":%.2f,\"crankMinV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":%s,\"autoEvent\":\"%s\",\"autoEventSeq\":%lu,\"smartClicks\":%d,\"smartProcessing\":%s}"),
       DEVICE_NAME,
       codeBuf,
       alarmTriggered ? "true" : "false",
@@ -82,6 +83,7 @@ size_t formatWsStatusJson(char* outBuf, size_t outSize, const char* ackId) {
       (unsigned int)cfg.starterCrankMs,
       (unsigned int)cfg.fuelPumpDelayMs,
       cachedBatteryVolts,
+      lastCrankMinVolts,
       cachedTempC,
       batteryLowActive ? "true" : "false",
       batteryOverchargeActive ? "true" : "false",

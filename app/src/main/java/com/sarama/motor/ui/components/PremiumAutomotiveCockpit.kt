@@ -851,7 +851,6 @@ private fun CockpitPrimaryUtilityGrid(
                     accent = palette.neonCyan,
                     isActive = uiState.settings.autoStartEnabled,
                     palette = palette,
-                    showSwitch = true,
                     onClick = onToggleAutoStart,
                     modifier = Modifier.weight(1f)
                 )
@@ -870,7 +869,6 @@ private fun CockpitPrimaryUtilityGrid(
                     accent = palette.neonGold,
                     isActive = uiState.settings.vibrationSensorEnabled,
                     palette = palette,
-                    showSwitch = true,
                     onClick = onToggleVibrationSensor,
                     modifier = Modifier.weight(1f)
                 )
@@ -881,7 +879,6 @@ private fun CockpitPrimaryUtilityGrid(
                     accent = palette.neonGreen,
                     isActive = uiState.settings.silenceMode,
                     palette = palette,
-                    showSwitch = true,
                     onClick = onToggleSilence,
                     modifier = Modifier.weight(1f)
                 )
@@ -893,7 +890,6 @@ private fun CockpitPrimaryUtilityGrid(
                     accent = palette.neonGold,
                     isActive = uiState.settings.silenceMode,
                     palette = palette,
-                    showSwitch = true,
                     onClick = onToggleSilence,
                     modifier = Modifier.weight(1f)
                 )
@@ -905,7 +901,6 @@ private fun CockpitPrimaryUtilityGrid(
                         accent = palette.neonGreen,
                         isActive = uiState.lockModeAman,
                         palette = palette,
-                        showSwitch = true,
                         onClick = {
                             onExecuteAction(
                                 if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN
@@ -921,7 +916,6 @@ private fun CockpitPrimaryUtilityGrid(
                         accent = palette.neonGreen,
                         isActive = uiState.settings.autoStartEnabled,
                         palette = palette,
-                        showSwitch = true,
                         onClick = onToggleAutoStart,
                         modifier = Modifier.weight(1f)
                     )
