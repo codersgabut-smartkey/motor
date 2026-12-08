@@ -112,9 +112,11 @@ fun PremiumAutomotiveCockpit(
     onToggleGloveMode: () -> Unit = {},
     onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
     onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
+    onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
     onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showAuxConfigDialog by remember { mutableStateOf(false) }
     val tokens = LocalCockpitDesignTokens.current
     val palette = rememberGlowingCockpitPalette()
     val layout = resolveCockpitLayout(
@@ -169,7 +171,7 @@ fun PremiumAutomotiveCockpit(
                         onToggleAutoStart = onToggleAutoStart,
                         onToggleSilence = onToggleSilence,
                         onToggleVibrationSensor = onToggleVibrationSensor,
-                        onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+                        onSelectCarAuxWindowMode = { showAuxConfigDialog = true },
                         onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
                     )
                 } else {
@@ -201,7 +203,7 @@ fun PremiumAutomotiveCockpit(
                                 onToggleSilence = onToggleSilence,
                                 onToggleVibrationSensor = onToggleVibrationSensor,
                                 onExecuteAction = onExecuteAction,
-                                onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+                                onSelectCarAuxWindowMode = { showAuxConfigDialog = true },
                                 onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
                             )
                         }
@@ -275,7 +277,7 @@ fun PremiumAutomotiveCockpit(
                                 onToggleSilence = onToggleSilence,
                                 onToggleVibrationSensor = onToggleVibrationSensor,
                                 onExecuteAction = onExecuteAction,
-                                onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+                                onSelectCarAuxWindowMode = { showAuxConfigDialog = true },
                                 onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
                             )
                         }
@@ -283,6 +285,19 @@ fun PremiumAutomotiveCockpit(
                 }
             }
         }
+    }
+
+    if (showAuxConfigDialog) {
+        ProgrammableAuxConfigDialog(
+            initialAux1 = uiState.settings.aux1Config,
+            initialAux2 = uiState.settings.aux2Config,
+            isModuleConnected = uiState.isModuleConnected,
+            onSave = { a1, a2 ->
+                onSaveCarAuxConfig(a1, a2)
+                showAuxConfigDialog = false
+            },
+            onDismiss = { showAuxConfigDialog = false }
+        )
     }
 }
 
@@ -1044,106 +1059,70 @@ private fun CockpitPrimaryUtilityGrid(
                         )
                     }
 
-                    // Pemilih Mode Pengkabelan 2-AUX Fisik (Tersimpan Permanen & Anti-Dobel!)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val pillShape = RoundedCornerShape(10.dp)
-                        listOf(
-                            false to "AUX: Bagasi & Lampu",
-                            true to "AUX: Naik & Turun Kaca"
-                        ).forEach { (isWinMode, modeLabel) ->
-                            val selected = auxWindowPairMode == isWinMode
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(pillShape)
-                                    .background(
-                                        if (selected) palette.themeAccent.copy(alpha = if (palette.isDark) 0.22f else 0.16f)
-                                        else if (palette.isDark) Color(0xFF0E151E) else Color(0xFFF1F5F9)
-                                    )
-                                    .border(
-                                        width = if (selected) 1.2.dp else 0.8.dp,
-                                        color = if (selected) palette.themeAccent else palette.cardBorder,
-                                        shape = pillShape
-                                    )
-                                    .clickable { onSelectCarAuxWindowMode(isWinMode) }
-                                    .padding(vertical = 6.dp, horizontal = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = modeLabel,
-                                    fontFamily = ChakraPetchFamily,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) palette.themeAccent else palette.inkMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                    val aux1 = uiState.settings.aux1Config
+                    val aux2 = uiState.settings.aux2Config
+
+                    // Kartu Dinamis Programmable AUX1 & AUX2 (hanya tampil jika aktif)
+                    if (aux1.isEnabled || aux2.isEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            if (aux1.isEnabled) {
+                                CockpitCompactUtilityCard(
+                                    title = aux1.label.ifBlank { "AUX 1" },
+                                    subtitle = aux1.summarySubtitle("AUX1"),
+                                    iconRes = R.drawable.ic_car_trunk,
+                                    accent = palette.neonAmber,
+                                    isActive = false,
+                                    palette = palette,
+                                    onClick = { onExecuteAction(MotorAction.CAR_AUX1_TRIGGER) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (aux2.isEnabled) {
+                                CockpitCompactUtilityCard(
+                                    title = aux2.label.ifBlank { "AUX 2" },
+                                    subtitle = aux2.summarySubtitle("AUX2"),
+                                    iconRes = R.drawable.ic_car_climate,
+                                    accent = palette.neonGold,
+                                    isActive = false,
+                                    palette = palette,
+                                    onClick = { onExecuteAction(MotorAction.CAR_AUX2_TRIGGER) },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    // Tombol Atur Programmable AUX1 & AUX2 (Preset 1-Klik + Pemicu Modul)
+                    val cfgPillShape = RoundedCornerShape(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cfgPillShape)
+                            .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
+                            .border(
+                                width = 1.dp,
+                                color = palette.themeAccent.copy(alpha = 0.45f),
+                                shape = cfgPillShape
+                            )
+                            .clickable { onSelectCarAuxWindowMode(true) }
+                            .padding(vertical = 7.dp, horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (auxWindowPairMode) {
-                            CockpitCompactUtilityCard(
-                                title = "Naik Kaca",
-                                subtitle = "AUX1 • Naikkan Kaca",
-                                iconRes = R.drawable.ic_car_lock,
-                                accent = palette.neonCyan,
-                                isActive = false,
-                                palette = palette,
-                                onClick = { onExecuteAction(MotorAction.CAR_WINDOW_UP) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            CockpitCompactUtilityCard(
-                                title = "Turun Kaca",
-                                subtitle = "AUX2 • Turunkan Kaca",
-                                iconRes = R.drawable.ic_car_unlock,
-                                accent = palette.neonCyan,
-                                isActive = false,
-                                palette = palette,
-                                onClick = { onExecuteAction(MotorAction.CAR_WINDOW_DOWN) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else {
-                            CockpitCompactUtilityCard(
-                                title = "Buka Bagasi",
-                                subtitle = "AUX1 • Pulsa 0,8 dtk",
-                                iconRes = R.drawable.ic_car_trunk,
-                                accent = palette.neonAmber,
-                                isActive = false,
-                                palette = palette,
-                                onClick = { onExecuteAction(MotorAction.CAR_TRUNK_OPEN) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            CockpitCompactUtilityCard(
-                                title = "Lampu Sambut",
-                                subtitle = "AUX2 • Nyala 15 dtk",
-                                iconRes = R.drawable.ic_car_climate,
-                                accent = palette.neonGold,
-                                isActive = false,
-                                palette = palette,
-                                onClick = { onExecuteAction(MotorAction.CAR_AUX_WELCOME) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    if (auxWindowPairMode) {
-                        CockpitCompactUtilityCard(
-                            title = "Tutup Kaca Otomatis",
-                            subtitle = if (autoWindowOnLock) "Aktif • Saat Kunci Pintu" else "Nonaktif",
-                            iconRes = R.drawable.ic_car_lock,
-                            accent = palette.neonGreen,
-                            isActive = autoWindowOnLock,
-                            palette = palette,
-                            onClick = { onToggleCarAutoWindowOnLock(!autoWindowOnLock) },
-                            modifier = Modifier.fillMaxWidth()
+                        Text(
+                            text = if (!aux1.isEnabled && !aux2.isEnabled) {
+                                "ATUR AUX1 & AUX2 (Saat ini Nonaktif)"
+                            } else {
+                                "ATUR FUNGSI & PEMICU OTOMATIS AUX1 / AUX2"
+                            },
+                            fontFamily = ChakraPetchFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.themeAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 

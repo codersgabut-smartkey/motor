@@ -135,6 +135,7 @@ fun DashboardScreen(
     onCycleThemeStyle: () -> Unit = {},
     onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
     onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
+    onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
     onToggleValetMode: () -> Unit = {},
     onSaveServiceReminder: (Int, String) -> Unit = { _, _ -> },
     onRecordBatterySample: (Float) -> Unit = {},
@@ -292,13 +293,6 @@ fun DashboardScreen(
                 runWithFingerprintIfNeeded(action.label) { onExecuteAction(action) }
             } else {
                 onExecuteAction(action)
-                if (action == MotorAction.CAR_LOCK &&
-                    uiState.isCarMode &&
-                    uiState.settings.carAuxWindowMode &&
-                    uiState.settings.carAutoWindowOnLock
-                ) {
-                    onExecuteAction(MotorAction.CAR_WINDOW_UP)
-                }
             }
         }
         if (requiresManualNeutralCheck) {
@@ -356,6 +350,7 @@ fun DashboardScreen(
                     },
                     onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
                     onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock,
+                    onSaveCarAuxConfig = onSaveCarAuxConfig,
                     onOpenBatteryHistory = { showBatteryHistoryDialog = true },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )

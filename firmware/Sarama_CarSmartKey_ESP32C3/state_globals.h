@@ -11,7 +11,7 @@
 // ============================================================================
 // STRUKTUR EEPROM + CRC16-CCITT
 // ============================================================================
-static const uint8_t EEPROM_MAGIC = 0xCA;
+static const uint8_t EEPROM_MAGIC = 0xCB;
 
 struct MobilConfig {
   uint8_t  magic;
@@ -32,6 +32,12 @@ struct MobilConfig {
   uint32_t rfBuka;
   uint32_t rfMesin;
   uint32_t rfModeAman;
+  uint8_t  aux1Mode;       // 0=OFF, 1=800ms, 2=1500ms, 3=15s, 4=30s, 5=TOGGLE
+  uint8_t  aux1Trigger;    // 0=MANUAL, 1=ON_LOCK, 2=ON_UNLOCK, 3=ON_ENGINE_OFF
+  bool     aux1BlockIgnOn; // true = blokir saat kontak/mesin ON
+  uint8_t  aux2Mode;
+  uint8_t  aux2Trigger;
+  bool     aux2BlockIgnOn;
   uint16_t crc16;
 };
 
@@ -144,6 +150,8 @@ static volatile uint8_t relayShiftState = 0x00;
 static portMUX_TYPE     srMux           = portMUX_INITIALIZER_UNLOCKED;
 unsigned long           aux1OffAtMs     = 0;
 unsigned long           aux2OffAtMs     = 0;
+bool                    aux1Latched     = false;
+bool                    aux2Latched     = false;
 
 inline void flushRelayShiftRegister() {
 #if PCB_V43_X3

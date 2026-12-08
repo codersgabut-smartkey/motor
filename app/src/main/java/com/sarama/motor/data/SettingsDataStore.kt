@@ -248,6 +248,8 @@ data class AppSettings(
     val carTheme: com.sarama.motor.ui.theme.CarCockpitTheme = com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
     val carAuxWindowMode: Boolean = false,
     val carAutoWindowOnLock: Boolean = true,
+    val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
+    val aux2Config: AuxChannelConfig = AuxChannelConfig.defaultAux2(),
     val valetModeEnabled: Boolean = false,
     val serviceOilDateMs: Long = 0L,
     val serviceIntervalDays: Int = 60,
@@ -346,6 +348,8 @@ class SettingsDataStore(private val context: Context) {
         val CAR_THEME = stringPreferencesKey("car_cockpit_theme")
         val CAR_AUX_WINDOW_MODE = booleanPreferencesKey("car_aux_window_mode")
         val CAR_AUTO_WINDOW_ON_LOCK = booleanPreferencesKey("car_auto_window_on_lock")
+        val AUX1_CONFIG_CSV = stringPreferencesKey("aux1_config_csv")
+        val AUX2_CONFIG_CSV = stringPreferencesKey("aux2_config_csv")
         val VALET_MODE_ENABLED = booleanPreferencesKey("valet_mode_enabled")
         val SERVICE_OIL_DATE_MS = longPreferencesKey("service_oil_date_ms")
         val SERVICE_INTERVAL_DAYS = intPreferencesKey("service_interval_days")
@@ -445,6 +449,8 @@ class SettingsDataStore(private val context: Context) {
                 ?: com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
             carAuxWindowMode = prefs[Keys.CAR_AUX_WINDOW_MODE] ?: false,
             carAutoWindowOnLock = prefs[Keys.CAR_AUTO_WINDOW_ON_LOCK] ?: true,
+            aux1Config = AuxChannelConfig.fromStored(prefs[Keys.AUX1_CONFIG_CSV], AuxChannelConfig.defaultAux1()),
+            aux2Config = AuxChannelConfig.fromStored(prefs[Keys.AUX2_CONFIG_CSV], AuxChannelConfig.defaultAux2()),
             valetModeEnabled = prefs[Keys.VALET_MODE_ENABLED] ?: false,
             serviceOilDateMs = (prefs[Keys.SERVICE_OIL_DATE_MS] ?: 0L).coerceAtLeast(0L),
             serviceIntervalDays = (prefs[Keys.SERVICE_INTERVAL_DAYS] ?: 60).coerceIn(7, 365),
@@ -854,4 +860,96 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.LOCKOUT_UNTIL_WALL_MS] = lockoutUntilWallMs.coerceAtLeast(0L)
         }
     }
+
+    suspend fun updateCarAuxConfig(aux1: AuxChannelConfig, aux2: AuxChannelConfig) {
+        context.wifiMotorDataStore.edit { prefs ->
+            prefs[Keys.AUX1_CONFIG_CSV] = aux1.toStored()
+            prefs[Keys.AUX2_CONFIG_CSV] = aux2.toStored()
+        }
+    }
+}
+
+enum class AuxOutputMode(val code: Int, val label: String, val shortLabel: String) {
+    OFF(0, "Nonaktif (OFF)", "Nonaktif"),
+    PULSE_SHORT(1, "Pulsa 0,8 dtk", "Pulsa 0,8 dtk"),
+    PULSE_MED(2, "Pulsa 1,5 dtk", "Pulsa 1,5 dtk"),
+    TIMER_15S(3, "Timer 15 dtk", "Timer 15 dtk"),
+    TIMER_30S(4, "Timer 30 dtk", "Timer 30 dtk"),
+    TOGGLE(5, "Saklar ON/OFF", "Saklar ON/OFF");
+
+    companion object {
+        fun fromCode(code: Int): AuxOutputMode = entries.firstOrNull { it.code == code } ?: OFF
+    }
+}
+
+enum class AuxAutoTrigger(val code: Int, val label: String, val shortLabel: String) {
+    MANUAL(0, "Manual Saja", "Manual"),
+    ON_LOCK(1, "Otomatis saat Kunci Pintu", "Auto Kunci"),
+    ON_UNLOCK(2, "Otomatis saat Buka Pintu", "Auto Buka"),
+    ON_ENGINE_OFF(3, "Otomatis saat Mesin Mati", "Auto Mati");
+
+    companion object {
+        fun fromCode(code: Int): AuxAutoTrigger = entries.firstOrNull { it.code == code } ?: MANUAL
+    }
+}
+
+@Immutable
+data class AuxChannelConfig(
+    val label: String,
+    val mode: AuxOutputMode,
+    val trigger: AuxAutoTrigger,
+    val blockWhenIgnitionOn: Boolean
+) {
+    val isEnabled: Boolean get() = mode != AuxOutputMode.OFF
+
+    fun summarySubtitle(channelTag: String): String {
+        if (!isEnabled) return "$channelTag • Nonaktif"
+        return "$channelTag • ${mode.shortLabel} • ${trigger.shortLabel}"
+    }
+
+    fun toStored(): String {
+        val safeLabel = label.trim().replace("|", " ").take(24)
+        return "$safeLabel|${mode.code}|${trigger.code}|${if (blockWhenIgnitionOn) 1 else 0}"
+    }
+
+    companion object {
+        fun defaultAux1() = AuxChannelConfig(
+            label = "Buka Bagasi",
+            mode = AuxOutputMode.PULSE_SHORT,
+            trigger = AuxAutoTrigger.MANUAL,
+            blockWhenIgnitionOn = true
+        )
+
+        fun defaultAux2() = AuxChannelConfig(
+            label = "Lampu Sambut",
+            mode = AuxOutputMode.TIMER_15S,
+            trigger = AuxAutoTrigger.ON_UNLOCK,
+            blockWhenIgnitionOn = false
+        )
+
+        fun fromStored(raw: String?, fallback: AuxChannelConfig): AuxChannelConfig {
+            if (raw.isNullOrBlank()) return fallback
+            val parts = raw.split('|')
+            if (parts.size < 4) return fallback
+            val lbl = parts[0].trim().ifBlank { fallback.label }
+            val m = AuxOutputMode.fromCode(parts[1].toIntOrNull() ?: fallback.mode.code)
+            val t = AuxAutoTrigger.fromCode(parts[2].toIntOrNull() ?: fallback.trigger.code)
+            val b = (parts[3].toIntOrNull() ?: 0) != 0
+            return AuxChannelConfig(label = lbl, mode = m, trigger = t, blockWhenIgnitionOn = b)
+        }
+    }
+}
+
+enum class AuxPreset(
+    val title: String,
+    val config: AuxChannelConfig
+) {
+    OFF("Nonaktif", AuxChannelConfig("Nonaktif", AuxOutputMode.OFF, AuxAutoTrigger.MANUAL, false)),
+    TRUNK("Buka Bagasi", AuxChannelConfig("Buka Bagasi", AuxOutputMode.PULSE_SHORT, AuxAutoTrigger.MANUAL, true)),
+    WINDOW_UP("Tutup Kaca Otomatis", AuxChannelConfig("Tutup Kaca", AuxOutputMode.PULSE_MED, AuxAutoTrigger.ON_LOCK, false)),
+    RETRACT_MIRROR("Lipat Spion Otomatis", AuxChannelConfig("Lipat Spion", AuxOutputMode.PULSE_MED, AuxAutoTrigger.ON_LOCK, false)),
+    WELCOME_LIGHT("Lampu Sambut", AuxChannelConfig("Lampu Sambut", AuxOutputMode.TIMER_15S, AuxAutoTrigger.ON_UNLOCK, false)),
+    FOLLOW_ME_HOME("Follow Me Home", AuxChannelConfig("Follow Me Home", AuxOutputMode.TIMER_30S, AuxAutoTrigger.ON_ENGINE_OFF, false)),
+    DOME_LIGHT("Lampu Kabin", AuxChannelConfig("Lampu Kabin", AuxOutputMode.TIMER_15S, AuxAutoTrigger.ON_UNLOCK, false)),
+    ACCESSORY_SWITCH("Lampu / Aksesori", AuxChannelConfig("Aksesori", AuxOutputMode.TOGGLE, AuxAutoTrigger.MANUAL, false))
 }

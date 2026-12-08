@@ -618,6 +618,15 @@ class WifiMotorRepository(
         settingsStore.updateCarAuxWindowMode(windowPairMode)
     }
 
+    suspend fun updateCarAuxConfig(aux1: AuxChannelConfig, aux2: AuxChannelConfig) {
+        cachedSettings = cachedSettings?.copy(aux1Config = aux1, aux2Config = aux2)
+        settingsStore.updateCarAuxConfig(aux1, aux2)
+    }
+
+    suspend fun sendRawCommand(rawCommand: String): MotorCommandResult {
+        return commandRunner.sendRawCommand(rawCommand)
+    }
+
     suspend fun updateCarAutoWindowOnLock(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(carAutoWindowOnLock = enabled)
         settingsStore.updateCarAutoWindowOnLock(enabled)

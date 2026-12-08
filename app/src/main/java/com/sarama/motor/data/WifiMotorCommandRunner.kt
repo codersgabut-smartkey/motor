@@ -73,6 +73,8 @@ enum class MotorAction(
     CAR_WINDOW_DOWN("Turun Kaca (AUX2)", "aux/window_down"),
     CAR_AUX_WINDOW("Tutup Kaca (AUX2)", "aux/window"),
     CAR_AUX_WELCOME("Welcome Light (AUX2)", "aux/welcome"),
+    CAR_AUX1_TRIGGER("Jalankan AUX 1", "aux/1"),
+    CAR_AUX2_TRIGGER("Jalankan AUX 2", "aux/2"),
     CAR_ENGINE_START("Nyalakan Mesin Mobil", "mesin/start"),
     CAR_ENGINE_STOP("Matikan Mesin Mobil", "mesin/stop"),
     CAR_KONTAK_ON("Kontak Mobil ON", "kontak/on"),
@@ -521,6 +523,16 @@ internal class WifiMotorCommandRunner(
                 encodedCommand = cmdPath,
                 queryParam = item.valueParam.ifBlank { "value" } to formattedValue
             )
+        }
+    }
+
+    suspend fun sendRawCommand(rawCommand: String): MotorCommandResult {
+        return moduleCommandMutex.withLock {
+            val target = resolveTarget(null, null)
+            sendWithWsFallback(
+                target = target,
+                encodedCommand = rawCommand.trim().removePrefix("/")
+            ).first
         }
     }
 }

@@ -7,16 +7,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +40,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sarama.motor.data.AuxAutoTrigger
+import com.sarama.motor.data.AuxChannelConfig
+import com.sarama.motor.data.AuxOutputMode
+import com.sarama.motor.data.AuxPreset
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import java.util.Locale
 import kotlin.math.max
@@ -317,6 +326,250 @@ fun BatteryHealthHistoryDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Tutup")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProgrammableAuxConfigDialog(
+    initialAux1: AuxChannelConfig,
+    initialAux2: AuxChannelConfig,
+    isModuleConnected: Boolean,
+    onSave: (AuxChannelConfig, AuxChannelConfig) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var activeChannel by remember { mutableIntStateOf(1) }
+    var aux1 by remember(initialAux1) { mutableStateOf(initialAux1) }
+    var aux2 by remember(initialAux2) { mutableStateOf(initialAux2) }
+
+    val current = if (activeChannel == 1) aux1 else aux2
+    fun updateCurrent(transform: (AuxChannelConfig) -> AuxChannelConfig) {
+        if (activeChannel == 1) aux1 = transform(aux1) else aux2 = transform(aux2)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Setelan AUX1 & AUX2",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Tab Selector: AUX 1 (Pin 5) vs AUX 2 (Pin 6)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(1 to "AUX 1 (Pin 5)", 2 to "AUX 2 (Pin 6)").forEach { (ch, title) ->
+                        val selected = activeChannel == ch
+                        val shape = RoundedCornerShape(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(shape)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = shape
+                                )
+                                .clickable { activeChannel = ch }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Preset 1-Klik
+                Text(
+                    text = "Preset 1-Klik (Rekomendasi)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AuxPreset.entries.forEach { preset ->
+                        val matches = current.mode == preset.config.mode &&
+                            current.trigger == preset.config.trigger &&
+                            current.label.equals(preset.config.label, ignoreCase = true)
+                        val chipShape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(chipShape)
+                                .background(
+                                    if (matches) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (matches) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = chipShape
+                                )
+                                .clickable { updateCurrent { preset.config } }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = preset.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (matches) FontWeight.Bold else FontWeight.Medium,
+                                color = if (matches) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Nama Tombol Custom
+                OutlinedTextField(
+                    value = current.label,
+                    onValueChange = { txt -> updateCurrent { it.copy(label = txt.take(24)) } },
+                    label = { Text("Nama Tombol di Kokpit") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Tipe Output
+                Text(
+                    text = "Tipe Output",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AuxOutputMode.entries.forEach { mode ->
+                        val active = current.mode == mode
+                        val shape = RoundedCornerShape(8.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(shape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = shape
+                                )
+                                .clickable { updateCurrent { it.copy(mode = mode) } }
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = mode.shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                if (current.isEnabled) {
+                    // Pemicu Otomatis di Modul ESP32-C3
+                    Text(
+                        text = "Pemicu Otomatis (Jalan di Modul & Remote Fisik)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AuxAutoTrigger.entries.forEach { trig ->
+                            val active = current.trigger == trig
+                            val shape = RoundedCornerShape(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(shape)
+                                    .background(
+                                        if (active) MaterialTheme.colorScheme.tertiaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (active) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = shape
+                                    )
+                                    .clickable { updateCurrent { it.copy(trigger = trig) } }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = trig.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    // Pengaman Kontak ON
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Blokir saat Kontak/Mesin ON",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Wajib aktif untuk Buka Bagasi agar aman saat berkendara",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = current.blockWhenIgnitionOn,
+                            onCheckedChange = { checked ->
+                                updateCurrent { it.copy(blockWhenIgnitionOn = checked) }
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(aux1, aux2) }) {
+                Text(if (isModuleConnected) "Simpan & Sinkron" else "Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
             }
         }
     )

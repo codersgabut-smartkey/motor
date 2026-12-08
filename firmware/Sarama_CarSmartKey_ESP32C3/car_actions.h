@@ -171,13 +171,22 @@ void broadcastStatusAll() {
 // ============================================================================
 void setModeAman(bool aktif) {
   cfg.modeAman = aktif;
+#if PCB_V43_X3
+  if (aktif) {
+    if (aux1Latched) { digitalWrite(PIN_AUX1, LOW); aux1Latched = false; aux1OffAtMs = 0; }
+    if (aux2Latched) { digitalWrite(PIN_AUX2, LOW); aux2Latched = false; aux2OffAtMs = 0; }
+  }
+#endif
   saveConfig();
 }
 
 void aksiPulseAux1(unsigned long durasiMs) {
 #if PCB_V43_X3
-  digitalWrite(PIN_AUX2, LOW);
-  aux2OffAtMs = 0;
+  if (!aux2Latched) {
+    digitalWrite(PIN_AUX2, LOW);
+    aux2OffAtMs = 0;
+  }
+  aux1Latched = false;
   digitalWrite(PIN_AUX1, HIGH);
   aux1OffAtMs = millis() + durasiMs;
 #endif
@@ -185,6 +194,11 @@ void aksiPulseAux1(unsigned long durasiMs) {
 
 void aksiBukaBagasi() {
 #if PCB_V43_X3
+  if (cfg.aux1BlockIgnOn && kontakHidup) {
+    bip(3, 60, 60);
+    broadcastStatusAll();
+    return;
+  }
   aksiPulseAux1(AUX1_TRUNK_PULSE_MS);
   bip(2, 90, 90);
   kedipSein(2);
@@ -194,21 +208,84 @@ void aksiBukaBagasi() {
 
 void aksiPulseAux2(unsigned long durasiMs) {
 #if PCB_V43_X3
-  digitalWrite(PIN_AUX1, LOW);
-  aux1OffAtMs = 0;
+  if (!aux1Latched) {
+    digitalWrite(PIN_AUX1, LOW);
+    aux1OffAtMs = 0;
+  }
+  aux2Latched = false;
   digitalWrite(PIN_AUX2, HIGH);
   aux2OffAtMs = millis() + durasiMs;
+#endif
+}
+
+static unsigned long auxDurationForMode(uint8_t mode) {
+  switch (mode) {
+    case 1:  return 800UL;
+    case 2:  return 1500UL;
+    case 3:  return 15000UL;
+    case 4:  return 30000UL;
+    default: return 0UL;
+  }
+}
+
+void aksiJalankanAux(uint8_t ch, bool fromAutoTrigger) {
+#if PCB_V43_X3
+  uint8_t mode       = (ch == 1) ? cfg.aux1Mode       : cfg.aux2Mode;
+  bool    blockIgnOn = (ch == 1) ? cfg.aux1BlockIgnOn : cfg.aux2BlockIgnOn;
+  if (mode == 0) return;
+  if (blockIgnOn && kontakHidup) {
+    if (!fromAutoTrigger) bip(3, 60, 60);
+    return;
+  }
+  if (mode == 5) {
+    // Saklar Latch ON/OFF
+    if (ch == 1) {
+      aux1Latched = !aux1Latched;
+      aux1OffAtMs = 0;
+      digitalWrite(PIN_AUX1, aux1Latched ? HIGH : LOW);
+    } else {
+      aux2Latched = !aux2Latched;
+      aux2OffAtMs = 0;
+      digitalWrite(PIN_AUX2, aux2Latched ? HIGH : LOW);
+    }
+    if (!fromAutoTrigger) bip(1, 80, 0);
+    return;
+  }
+  unsigned long durMs = auxDurationForMode(mode);
+  if (durMs == 0UL) return;
+  if (ch == 1) {
+    aux1Latched = false;
+    digitalWrite(PIN_AUX1, HIGH);
+    aux1OffAtMs = millis() + durMs;
+  } else {
+    aux2Latched = false;
+    digitalWrite(PIN_AUX2, HIGH);
+    aux2OffAtMs = millis() + durMs;
+  }
+  if (!fromAutoTrigger) bip(1, 90, 0);
+#endif
+}
+
+void triggerAuxByEvent(uint8_t triggerEvent) {
+#if PCB_V43_X3
+  if (triggerEvent == 0) return;
+  if (cfg.aux1Mode != 0 && cfg.aux1Trigger == triggerEvent) {
+    aksiJalankanAux(1, true);
+  }
+  if (cfg.aux2Mode != 0 && cfg.aux2Trigger == triggerEvent) {
+    aksiJalankanAux(2, true);
+  }
 #endif
 }
 
 void updateAuxOutputs() {
 #if PCB_V43_X3
   unsigned long now = millis();
-  if (aux1OffAtMs != 0 && (long)(now - aux1OffAtMs) >= 0) {
+  if (!aux1Latched && aux1OffAtMs != 0 && (long)(now - aux1OffAtMs) >= 0) {
     digitalWrite(PIN_AUX1, LOW);
     aux1OffAtMs = 0;
   }
-  if (aux2OffAtMs != 0 && (long)(now - aux2OffAtMs) >= 0) {
+  if (!aux2Latched && aux2OffAtMs != 0 && (long)(now - aux2OffAtMs) >= 0) {
     digitalWrite(PIN_AUX2, LOW);
     aux2OffAtMs = 0;
   }
@@ -235,7 +312,7 @@ void aksiKunciPintu() {
   siapBukaProximity  = true;
   siapKunciProximity = false;
   mulaiPulsaPintu(PIN_KUNCI);
-  aksiPulseAux2(AUX2_WINDOW_PULSE_MS); // Auto-Up Kaca / Lipat Spion via AUX2
+  triggerAuxByEvent(1); // Programmable AUX: Otomatis saat Kunci Pintu
   bip(1, 180, 0);
   kedipSein(1);
   broadcastStatusAll();
@@ -253,6 +330,7 @@ void aksiBukaPintu() {
   setRelayPin(PIN_BUZZER, false);
   if (!hazardAktif) setRelayPin(PIN_SEIN, false);
   mulaiPulsaPintu(PIN_BUKA);
+  triggerAuxByEvent(2); // Programmable AUX: Otomatis saat Buka Pintu
   bip(2, 120, 180);
   kedipSein(2);
   broadcastStatusAll();
@@ -428,15 +506,16 @@ void aksiCrankSaja() {
 }
 
 void aksiMatikanMesin(bool autoUnlockPintu) {
-  bool sebelumnyaHidup = mesinHidup;
-  startState           = START_IDLE;
-  kontakHidup          = false;
-  acHidup              = false;
-  mesinHidup           = false;
-  engineDetectedByVolt = false;
-  countPushNonRem      = 0;
-  countPushRem         = 0;
-  countInjakRem        = 0;
+  bool sebelumnyaHidup  = mesinHidup;
+  bool sebelumnyaKontak = kontakHidup;
+  startState            = START_IDLE;
+  kontakHidup           = false;
+  acHidup               = false;
+  mesinHidup            = false;
+  engineDetectedByVolt  = false;
+  countPushNonRem       = 0;
+  countPushRem          = 0;
+  countInjakRem         = 0;
 
   setRelayPin(PIN_KONTAK, false);
   setRelayPin(PIN_AC, false);
@@ -444,6 +523,9 @@ void aksiMatikanMesin(bool autoUnlockPintu) {
   setRelayPin(PIN_IG2, false);
 #endif
   setRelayPin(PIN_STARTER, false);
+  if (sebelumnyaHidup || sebelumnyaKontak) {
+    triggerAuxByEvent(3); // Programmable AUX: Otomatis saat Mesin Mati (Follow Me Home)
+  }
   bip(1, 200, 0);
 
   if (sebelumnyaHidup && autoUnlockPintu) {
@@ -480,6 +562,27 @@ void eksekusiPerintah(String cmd) {
   if      (cmd.equalsIgnoreCase("pintu/kunci"))             { aksiKunciPintu(); }
   else if (cmd.equalsIgnoreCase("pintu/buka"))              { aksiBukaPintu(); }
   else if (cmd.equalsIgnoreCase("bagasi/buka"))             { aksiBukaBagasi(); }
+  else if (cmd.equalsIgnoreCase("aux/1"))                   { aksiJalankanAux(1, false); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("aux/2"))                   { aksiJalankanAux(2, false); broadcastStatusAll(); }
+  else if (cmd.startsWith("aux/cfg/")) {
+    int m1 = 1, t1 = 0, b1 = 1, m2 = 3, t2 = 2, b2 = 0;
+    if (sscanf(cmd.c_str() + 8, "%d/%d/%d/%d/%d/%d", &m1, &t1, &b1, &m2, &t2, &b2) == 6) {
+      cfg.aux1Mode       = (uint8_t)constrain(m1, 0, 5);
+      cfg.aux1Trigger    = (uint8_t)constrain(t1, 0, 3);
+      cfg.aux1BlockIgnOn = (b1 != 0);
+      cfg.aux2Mode       = (uint8_t)constrain(m2, 0, 5);
+      cfg.aux2Trigger    = (uint8_t)constrain(t2, 0, 3);
+      cfg.aux2BlockIgnOn = (b2 != 0);
+#if PCB_V43_X3
+      if (cfg.aux1Mode == 0) { digitalWrite(PIN_AUX1, LOW); aux1Latched = false; aux1OffAtMs = 0; }
+      if (cfg.aux2Mode == 0) { digitalWrite(PIN_AUX2, LOW); aux2Latched = false; aux2OffAtMs = 0; }
+#endif
+      saveConfig();
+      flushConfigNow();
+      bip(1, 90, 0);
+    }
+    broadcastStatusAll();
+  }
   else if (cmd.equalsIgnoreCase("aux/window_up"))           { aksiPulseAux1(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/window_down"))         { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/window"))              { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }

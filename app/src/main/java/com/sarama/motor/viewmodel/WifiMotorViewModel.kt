@@ -1626,6 +1626,34 @@ class WifiMotorViewModel(
         viewModelScope.launch { repository.updateCarAuxWindowMode(windowPairMode) }
     }
 
+    fun saveCarAuxConfig(
+        aux1: com.sarama.motor.data.AuxChannelConfig,
+        aux2: com.sarama.motor.data.AuxChannelConfig
+    ) {
+        viewModelScope.launch {
+            repository.updateCarAuxConfig(aux1, aux2)
+            val b1 = if (aux1.blockWhenIgnitionOn) 1 else 0
+            val b2 = if (aux2.blockWhenIgnitionOn) 1 else 0
+            val cfgCmd = "aux/cfg/${aux1.mode.code}/${aux1.trigger.code}/$b1/${aux2.mode.code}/${aux2.trigger.code}/$b2"
+            if (uiState.value.isModuleConnected) {
+                val res = repository.sendRawCommand(cfgCmd)
+                emitCommandFeedback(
+                    message = if (res is com.sarama.motor.network.MotorCommandResult.Success) {
+                        "Setelan AUX1 & AUX2 tersimpan & disinkron ke modul"
+                    } else {
+                        "Setelan AUX tersimpan di HP (modul belum merespons sinkron)"
+                    },
+                    isError = false
+                )
+            } else {
+                emitCommandFeedback(
+                    message = "Setelan AUX1 & AUX2 tersimpan di HP (otomatis siap dipakai saat modul terhubung)",
+                    isError = false
+                )
+            }
+        }
+    }
+
     fun setCarAutoWindowOnLock(enabled: Boolean) {
         if (uiState.value.settings.carAutoWindowOnLock == enabled) return
         viewModelScope.launch { repository.updateCarAutoWindowOnLock(enabled) }
