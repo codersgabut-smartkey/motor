@@ -322,7 +322,7 @@ private fun buildPrimaryControls(
             ),
             PrimaryControlSpec(
                 label = if (engineOn) "Matikan" else "Kontak / Stater",
-                subtitle = if (engineOn) "MESIN ON" else "Tahan 2 dtk",
+                subtitle = if (engineOn) "MESIN HIDUP" else "Tahan 2 dtk",
                 iconRes = R.drawable.ic_motor_start,
                 glowColor = palette.neonRed,
                 isActive = engineOn,
@@ -349,8 +349,8 @@ private fun buildPrimaryControls(
                 onClick = { onExecuteAction(MotorAction.CAR_UNLOCK) }
             ),
             PrimaryControlSpec(
-                label = if (engineOn) "Stop Mesin" else "Start Mesin",
-                subtitle = if (engineOn) "MESIN ON" else "Push Start",
+                label = if (engineOn) "Matikan Mesin" else "Hidupkan Mesin",
+                subtitle = if (engineOn) "MESIN HIDUP" else "Tekan Mulai",
                 iconRes = R.drawable.ic_car_start,
                 glowColor = palette.neonRed,
                 isActive = engineOn,
@@ -395,7 +395,7 @@ private fun buildSecondaryPills(
         )
         add(
             SecondaryPillSpec(
-                label = if (engineOn) "Matikan Mesin" else "Starter Cepat",
+                label = if (engineOn) "Matikan" else "Stater",
                 iconRes = R.drawable.ic_motor_start,
                 glowColor = palette.neonRed,
                 isActive = engineOn,
@@ -410,7 +410,7 @@ private fun buildSecondaryPills(
 } else {
     listOf(
         SecondaryPillSpec(
-            label = if (uiState.carAcOn) "AC & Audio ON" else "AC & Audio",
+            label = if (uiState.carAcOn) "AC & Audio" else "AC & Audio",
             iconRes = R.drawable.ic_car_climate,
             glowColor = palette.neonAmber,
             isActive = uiState.carAcOn,
@@ -419,14 +419,14 @@ private fun buildSecondaryPills(
             }
         ),
         SecondaryPillSpec(
-            label = if (uiState.carHazardOn) "Hazard ON" else "Lampu Hazard",
+            label = if (uiState.carHazardOn) "Hazard ON" else "Hazard",
             iconRes = R.drawable.ic_car_hazard,
             glowColor = palette.neonGold,
             isActive = uiState.carHazardOn,
             onClick = { onExecuteAction(MotorAction.CAR_HAZARD_TOGGLE) }
         ),
         SecondaryPillSpec(
-            label = "Sirine / Cari",
+            label = "Sirine",
             iconRes = R.drawable.ic_car_siren,
             glowColor = palette.neonRed,
             isActive = false,
@@ -726,8 +726,8 @@ private fun CarRadialOrbitalSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         RadialOrbitalSixPodCockpit(
-            centerLabel = if (engineOn) "STOP" else "START",
-            centerSubtitle = if (engineOn) "MESIN ON" else "PUSH START",
+            centerLabel = if (engineOn) "MATIKAN" else "HIDUPKAN",
+            centerSubtitle = if (engineOn) "MESIN HIDUP" else "TEKAN MULAI",
             centerIconRes = R.drawable.ic_car_start,
             centerActive = engineOn,
             topArcText = battLabel,
@@ -754,7 +754,7 @@ private fun CarRadialOrbitalSection(
                     }
                 ),
                 OrbitalPodSpec(
-                    label = "Sirine / Cari",
+                    label = "Sirine",
                     iconRes = R.drawable.ic_car_siren,
                     glowColor = palette.neonRed,
                     isActive = false,
@@ -770,7 +770,7 @@ private fun CarRadialOrbitalSection(
                     onClick = { onExecuteAction(MotorAction.CAR_UNLOCK) }
                 ),
                 OrbitalPodSpec(
-                    label = "Lampu Hazard",
+                    label = "Hazard",
                     iconRes = R.drawable.ic_car_hazard,
                     glowColor = palette.neonGold,
                     isActive = uiState.carHazardOn,
@@ -826,11 +826,11 @@ private fun CockpitPrimaryUtilityGrid(
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             CockpitCompactUtilityCard(
-                title = "Timer Pemanasan",
+                title = "Pemanasan Mesin",
                 subtitle = if (uiState.warmUpTimer.isRunning) {
                     "Aktif ${uiState.warmUpTimer.remainingSeconds} dtk"
                 } else {
-                    "Atur Timer"
+                    "Atur Waktu"
                 },
                 iconRes = R.drawable.ic_cockpit_warmup,
                 accent = palette.neonAmber,
@@ -841,8 +841,8 @@ private fun CockpitPrimaryUtilityGrid(
             )
             if (isCar) {
                 CockpitCompactUtilityCard(
-                    title = "Kontak / IGN",
-                    subtitle = if (uiState.ignitionOn) "ON • Aktif" else "OFF • Siaga",
+                    title = "Kontak Mobil",
+                    subtitle = if (uiState.ignitionOn) "Menyala" else "Mati • Siaga",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = uiState.ignitionOn,
@@ -856,7 +856,7 @@ private fun CockpitPrimaryUtilityGrid(
                 )
             } else {
                 CockpitCompactUtilityCard(
-                    title = "Auto Proximity",
+                    title = "Sensor Dekat",
                     subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
                     iconRes = R.drawable.ic_motor_radar,
                     accent = palette.neonCyan,
@@ -875,7 +875,7 @@ private fun CockpitPrimaryUtilityGrid(
             if (!isCar) {
                 CockpitCompactUtilityCard(
                     title = "Sensor Getar",
-                    subtitle = if (uiState.settings.vibrationSensorEnabled) "Aktif • ON" else "Nonaktif",
+                    subtitle = if (uiState.settings.vibrationSensorEnabled) "Aktif" else "Nonaktif",
                     iconRes = R.drawable.ic_motor_shake,
                     accent = palette.neonGold,
                     isActive = uiState.settings.vibrationSensorEnabled,
@@ -885,7 +885,7 @@ private fun CockpitPrimaryUtilityGrid(
                 )
                 CockpitCompactUtilityCard(
                     title = "Mode Senyap",
-                    subtitle = if (uiState.settings.silenceMode) "Senyap • ON" else "Bersuara",
+                    subtitle = if (uiState.settings.silenceMode) "Senyap" else "Bersuara",
                     iconRes = R.drawable.ic_car_siren,
                     accent = palette.neonGreen,
                     isActive = uiState.settings.silenceMode,
@@ -896,7 +896,7 @@ private fun CockpitPrimaryUtilityGrid(
             } else {
                 CockpitCompactUtilityCard(
                     title = "Mode Senyap",
-                    subtitle = if (uiState.settings.silenceMode) "Senyap • ON" else "Bersuara",
+                    subtitle = if (uiState.settings.silenceMode) "Senyap" else "Bersuara",
                     iconRes = R.drawable.ic_car_siren,
                     accent = palette.neonGold,
                     isActive = uiState.settings.silenceMode,
@@ -921,7 +921,7 @@ private fun CockpitPrimaryUtilityGrid(
                     )
                 } else {
                     CockpitCompactUtilityCard(
-                        title = "Auto Proximity",
+                        title = "Sensor Dekat",
                         subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
                         iconRes = R.drawable.ic_motor_radar,
                         accent = palette.neonGreen,
@@ -996,8 +996,8 @@ private fun CockpitPrimaryUtilityGrid(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         CockpitCompactUtilityCard(
-                            title = "Auto-Lock Rem",
-                            subtitle = if (uiState.carAutoLockRemOn) "Aktif • Kunci Rem" else "Nonaktif",
+                            title = "Kunci Rem",
+                            subtitle = if (uiState.carAutoLockRemOn) "Aktif • Otomatis" else "Nonaktif",
                             iconRes = R.drawable.ic_car_lock,
                             accent = palette.neonGreen,
                             isActive = uiState.carAutoLockRemOn,
@@ -1010,7 +1010,7 @@ private fun CockpitPrimaryUtilityGrid(
                             modifier = Modifier.weight(1f)
                         )
                         CockpitCompactUtilityCard(
-                            title = "Alarm Pedal Rem",
+                            title = "Alarm Rem",
                             subtitle = if (uiState.carAlarmBrake) "Aktif • Siaga" else "Nonaktif",
                             iconRes = R.drawable.ic_car_hazard,
                             accent = palette.neonRed,
@@ -1033,7 +1033,7 @@ private fun CockpitPrimaryUtilityGrid(
                     ) {
                         val pillShape = RoundedCornerShape(10.dp)
                         listOf(
-                            false to "AUX: Bagasi & Welcome",
+                            false to "AUX: Bagasi & Lampu",
                             true to "AUX: Naik & Turun Kaca"
                         ).forEach { (isWinMode, modeLabel) ->
                             val selected = auxWindowPairMode == isWinMode
@@ -1074,7 +1074,7 @@ private fun CockpitPrimaryUtilityGrid(
                         if (auxWindowPairMode) {
                             CockpitCompactUtilityCard(
                                 title = "Naik Kaca",
-                                subtitle = "AUX1 • Trigger UP (-)",
+                                subtitle = "AUX1 • Naikkan Kaca",
                                 iconRes = R.drawable.ic_car_lock,
                                 accent = palette.neonCyan,
                                 isActive = false,
@@ -1084,7 +1084,7 @@ private fun CockpitPrimaryUtilityGrid(
                             )
                             CockpitCompactUtilityCard(
                                 title = "Turun Kaca",
-                                subtitle = "AUX2 • Trigger DOWN (-)",
+                                subtitle = "AUX2 • Turunkan Kaca",
                                 iconRes = R.drawable.ic_car_unlock,
                                 accent = palette.neonCyan,
                                 isActive = false,
@@ -1095,7 +1095,7 @@ private fun CockpitPrimaryUtilityGrid(
                         } else {
                             CockpitCompactUtilityCard(
                                 title = "Buka Bagasi",
-                                subtitle = "AUX1 • Pulsa 0,8 dtk (-)",
+                                subtitle = "AUX1 • Pulsa 0,8 dtk",
                                 iconRes = R.drawable.ic_car_trunk,
                                 accent = palette.neonAmber,
                                 isActive = false,
@@ -1104,8 +1104,8 @@ private fun CockpitPrimaryUtilityGrid(
                                 modifier = Modifier.weight(1f)
                             )
                             CockpitCompactUtilityCard(
-                                title = "Welcome Light",
-                                subtitle = "AUX2 • Nyala 15 dtk (-)",
+                                title = "Lampu Sambut",
+                                subtitle = "AUX2 • Nyala 15 dtk",
                                 iconRes = R.drawable.ic_car_climate,
                                 accent = palette.neonGold,
                                 isActive = false,
@@ -1118,7 +1118,7 @@ private fun CockpitPrimaryUtilityGrid(
 
                     if (includeCarModeAmanCard) {
                         CockpitCompactUtilityCard(
-                            title = "Auto Proximity",
+                            title = "Sensor Dekat",
                             subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
                             iconRes = R.drawable.ic_motor_radar,
                             accent = palette.neonCyan,
@@ -1191,9 +1191,9 @@ fun ThemedCockpitUtilityDock(
             ) {
                 Text(
                     text = if (uiState.isCarMode) {
-                        "UTILITAS & REMOTE (Parkir, Widget, RF, Sirine)"
+                        "UTILITAS & REMOTE (Parkir, Melayang, RF, Sirine)"
                     } else {
-                        "UTILITAS & REMOTE (Parkir, Widget, RF, Hemat Aki)"
+                        "UTILITAS & REMOTE (Parkir, Melayang, RF, Hemat Aki)"
                     },
                     fontFamily = ChakraPetchFamily,
                     fontSize = 10.sp,
@@ -1235,7 +1235,7 @@ fun ThemedCockpitUtilityDock(
                             modifier = Modifier.weight(1f)
                         )
                         CockpitCompactUtilityCard(
-                            title = "Widget Melayang",
+                            title = "Tombol Melayang",
                             subtitle = if (floatingRunning) "Aktif" else "Nonaktif",
                             iconRes = R.drawable.ic_btn_floating_widget,
                             accent = palette.neonGreen,
@@ -1251,7 +1251,7 @@ fun ThemedCockpitUtilityDock(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         CockpitCompactUtilityCard(
-                            title = "Remote RF",
+                            title = "Remote Fisik",
                             subtitle = if (uiState.remoteFisikOn) "Aktif" else "Terkunci",
                             iconRes = R.drawable.ic_btn_remote_rf,
                             accent = palette.neonAmber,
@@ -1263,7 +1263,7 @@ fun ThemedCockpitUtilityDock(
                         if (uiState.isCarMode) {
                             CockpitCompactUtilityCard(
                                 title = "Matikan Sirine",
-                                subtitle = "Stop Sirine & Alarm",
+                                subtitle = "Hentikan Alarm",
                                 iconRes = R.drawable.ic_car_siren,
                                 accent = palette.neonRed,
                                 isActive = uiState.carAlarmDoor || uiState.carAlarmBrake,
@@ -1274,7 +1274,7 @@ fun ThemedCockpitUtilityDock(
                         } else {
                             CockpitCompactUtilityCard(
                                 title = "Mode Hemat Aki",
-                                subtitle = "Tidurkan WiFi Modul",
+                                subtitle = "Tidurkan WiFi",
                                 iconRes = R.drawable.ic_btn_battery_saver,
                                 accent = palette.neonRed,
                                 isActive = false,

@@ -645,7 +645,7 @@ internal fun CockpitHeroStageCard(
 
             if (isCar && isOnline) {
                 val hbColor = if (uiState.carHandbrakeOn) palette.neonGreen else palette.neonAmber
-                val hbLabel = if (uiState.carHandbrakeOn) "P • REM ON" else "P • LEPAS"
+                val hbLabel = if (uiState.carHandbrakeOn) "REM TANGAN" else "REM LEPAS"
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -666,11 +666,7 @@ internal fun CockpitHeroStageCard(
             val crankMin = uiState.moduleCrankMinVolts
             if (crankMin != null && crankMin in 4.0f..10.19f) {
                 val crankColor = if (crankMin < 9.4f) palette.neonRed else palette.neonAmber
-                val crankLabel = if (crankMin < 9.4f) {
-                    String.format(Locale.US, "DROP %.1fV", crankMin)
-                } else {
-                    String.format(Locale.US, "DROP %.1fV", crankMin)
-                }
+                val crankLabel = String.format(Locale.US, "AKI DROP %.1fV", crankMin)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
