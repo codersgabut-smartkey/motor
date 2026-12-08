@@ -141,9 +141,10 @@ class WifiMotorViewModel(
         repository.motorsFlow,
         repository.selectedMotorFlow,
         repository.settingsFlow,
-        transientState,
+        combine(transientState, repository.liveSnapshot) { local, snap -> local to snap },
         MotorDiscoveryService.state
-    ) { motors, selectedMotor, settings, local, discoveryState ->
+    ) { motors, selectedMotor, settings, localAndSnap, discoveryState ->
+        val (local, liveSnap) = localAndSnap
         val activeMotor = selectedMotor ?: motors.firstOrNull()
         val effectiveSerial = activeMotor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
         val effectiveFirstRunCompleted =
@@ -225,7 +226,7 @@ class WifiMotorViewModel(
             gloveModeActive = local.gloveModeActive,
             espHandshakeConfig = mergedHandshake,
             moduleBatteryVolts = if (local.isModuleConnected) {
-                local.moduleBatteryVolts ?: repository.liveSnapshot.value.batteryVolts.takeIf { it > 0f }
+                local.moduleBatteryVolts ?: liveSnap.batteryVolts.takeIf { it > 0f }
             } else null,
             moduleCrankMinVolts = if (local.isModuleConnected) local.moduleCrankMinVolts else null,
             moduleTempC = if (local.isModuleConnected) local.moduleTempC else null,
@@ -236,16 +237,16 @@ class WifiMotorViewModel(
             commandFeedback = local.commandFeedback,
             connectionToast = local.connectionToast,
             backgroundDiscoveryState = discoveryState,
-            carAcOn = repository.liveSnapshot.value.acOn,
-            carDoorsLocked = repository.liveSnapshot.value.doorsLocked,
-            carHazardOn = repository.liveSnapshot.value.hazardOn,
-            carAlarmDoor = repository.liveSnapshot.value.alarmDoor,
-            carAlarmBrake = repository.liveSnapshot.value.alarmBrake,
-            carHandbrakeOn = repository.liveSnapshot.value.handbrakeOn,
-            carAutoLockRemOn = repository.liveSnapshot.value.autoLockRemOn,
-            carAux1On = repository.liveSnapshot.value.aux1On,
-            carAux2On = repository.liveSnapshot.value.aux2On,
-            detectedVehicleType = repository.liveSnapshot.value.detectedVehicleType
+            carAcOn = liveSnap.acOn,
+            carDoorsLocked = liveSnap.doorsLocked,
+            carHazardOn = liveSnap.hazardOn,
+            carAlarmDoor = liveSnap.alarmDoor,
+            carAlarmBrake = liveSnap.alarmBrake,
+            carHandbrakeOn = liveSnap.handbrakeOn,
+            carAutoLockRemOn = liveSnap.autoLockRemOn,
+            carAux1On = liveSnap.aux1On,
+            carAux2On = liveSnap.aux2On,
+            detectedVehicleType = liveSnap.detectedVehicleType
         )
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -288,7 +289,7 @@ class WifiMotorViewModel(
                     if (recoveryNeeded && !hasShownKeystoreRecoveryNotice) {
                         hasShownKeystoreRecoveryNotice = true
                         emitCommandFeedback(
-                            message = "Keamanan sistem perangkat berubah — silakan masukkan ulang Kode Perangkat atau daftarkan ulang Wajah.",
+                            message = "Keamanan sistem perangkat berubah — silakan masukkan ulang Kode Perangkat Anda.",
                             isError = true
                         )
                     }
@@ -742,12 +743,28 @@ class WifiMotorViewModel(
 
     fun toggleAutoStart() {
         val effectiveAutoStart = transientState.value.optimisticAutoStart ?: uiState.value.settings.autoStartEnabled
-        executeAction(if (!effectiveAutoStart) MotorAction.AUTO_START_ON else MotorAction.AUTO_START_OFF)
+        val isCar = uiState.value.isCarMode
+        executeAction(
+            when {
+                isCar && !effectiveAutoStart -> MotorAction.CAR_PROXIMITY_ON
+                isCar -> MotorAction.CAR_PROXIMITY_OFF
+                !effectiveAutoStart -> MotorAction.AUTO_START_ON
+                else -> MotorAction.AUTO_START_OFF
+            }
+        )
     }
 
     fun toggleSilenceMode() {
         val effectiveSilence = transientState.value.optimisticSilenceMode ?: uiState.value.settings.silenceMode
-        executeAction(if (!effectiveSilence) MotorAction.SILENCE else MotorAction.SOUND)
+        val isCar = uiState.value.isCarMode
+        executeAction(
+            when {
+                isCar && !effectiveSilence -> MotorAction.CAR_SILENT_ON
+                isCar -> MotorAction.CAR_SILENT_OFF
+                !effectiveSilence -> MotorAction.SILENCE
+                else -> MotorAction.SOUND
+            }
+        )
     }
 
     fun toggleRemoteFisik() {
@@ -769,7 +786,7 @@ class WifiMotorViewModel(
             repository.updateShakeToControlEnabled(enabled)
             emitCommandFeedback(
                 message = if (enabled) {
-                    "Goyang HP diaktifkan: goyang 2x cepat untuk Hidup / Mati motor (nonaktif saat Mode Stang)"
+                    "Goyang HP diaktifkan: goyang 2x cepat untuk Hidup / Mati mesin (nonaktif saat Mode Stang)"
                 } else {
                     "Goyang HP dimatikan"
                 },
@@ -802,7 +819,7 @@ class WifiMotorViewModel(
 
         if (!current.isModuleConnected && !current.isWebSocketConnected) {
             notifyModuleNotConnected(
-                "Perangkat motor belum terhubung. Sambungkan terlebih dahulu untuk menjalankan perintah."
+                "Perangkat kendaraan belum terhubung. Sambungkan terlebih dahulu untuk menjalankan perintah."
             )
             return
         }
@@ -817,7 +834,7 @@ class WifiMotorViewModel(
                 message = "Goyang HP terdeteksi: Mematikan kendaraan...",
                 isError = false
             )
-            executeAction(MotorAction.IGNITION_OFF)
+            executeAction(if (state.isCarMode) MotorAction.CAR_ENGINE_STOP else MotorAction.IGNITION_OFF)
         } else if (uiState.value.settings.fingerprintMotorControlEnabled) {
             emitCommandFeedback(
                 message = "Gunakan tombol Sidik Jari untuk menyalakan kendaraan.",
@@ -833,7 +850,7 @@ class WifiMotorViewModel(
                 message = "Goyang HP terdeteksi: Menghidupkan kendaraan...",
                 isError = false
             )
-            executeAction(MotorAction.DIRECT_START)
+            executeAction(if (state.isCarMode) MotorAction.CAR_ENGINE_START else MotorAction.DIRECT_START)
         }
     }
 

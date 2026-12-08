@@ -119,40 +119,69 @@ void updateSein() {
 }
 
 // ============================================================================
-// FORMAT STATUS JSON (SINKRON DENGAN BIKORA APP MULTI-MODUL)
+// FORMAT STATUS JSON & HANDSHAKE (SINKRON DENGAN BIKORA APP MULTI-MODUL)
 // ============================================================================
-String buildStatusJson() {
+String buildStatusJson(const char* ackId) {
   String json;
-  json.reserve(460);
-  json += "{\"type\":\"status\",";
+  json.reserve(640);
+  json += "{\"type\":\"status\",\"wsAck\":true,";
   json += "\"vehicleType\":\"" VEHICLE_TYPE "\",";
   json += "\"device\":\"" + String(DEVICE_NAME) + "\",";
   json += "\"firmware\":\"" FIRMWARE_VERSION "\",";
-  json += "\"kontak\":"        + String(kontakHidup ? "true" : "false") + ",";
-  json += "\"ac\":"            + String(acHidup ? "true" : "false") + ",";
-  json += "\"mesin\":"         + String((mesinHidup || engineDetectedByVolt) ? "true" : "false") + ",";
-  json += "\"terkunci\":"      + String(pintuTerkunci ? "true" : "false") + ",";
-  json += "\"sein\":"          + String(hazardAktif ? "true" : "false") + ",";
-  json += "\"mode_aman\":"     + String(cfg.modeAman ? "true" : "false") + ",";
-  json += "\"immobilizer\":"   + String(cfg.modeAman ? "true" : "false") + ",";
-  json += "\"silent\":"        + String(cfg.modeSilent ? "true" : "false") + ",";
-  json += "\"proximity\":"     + String(cfg.modeProximity ? "true" : "false") + ",";
-  json += "\"auto_lock_rem\":" + String(cfg.autoLockRem ? "true" : "false") + ",";
-  json += "\"rf_aktif\":"      + String(cfg.remoteRFAktif ? "true" : "false") + ",";
-  json += "\"alarm_pintu\":"   + String(alarmPintuAktif ? "true" : "false") + ",";
-  json += "\"alarm_rem\":"     + String(alarmRemAktif ? "true" : "false") + ",";
-  json += "\"handbrake\":"     + String(handbrakeStable ? "true" : "false") + ",";
-  json += "\"aux1On\":"        + String((aux1Latched || aux1OffAtMs != 0) ? "true" : "false") + ",";
-  json += "\"aux2On\":"        + String((aux2Latched || aux2OffAtMs != 0) ? "true" : "false") + ",";
-  json += "\"battV\":"         + String(cachedBatteryVolts, 2) + ",";
-  json += "\"crankMinV\":"     + String(lastCrankMinVolts, 2) + ",";
-  json += "\"tempC\":"         + String(cachedTempC, 1) + ",";
-  json += "\"battLow\":"       + String(batteryLowActive ? "true" : "false") + ",";
-  json += "\"battHigh\":"      + String(batteryOverchargeActive ? "true" : "false") + ",";
-  json += "\"ble\":"           + String(bleClientConnected ? "true" : "false") + ",";
-  json += "\"sta_terhubung\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false") + ",";
-  json += "\"rssi\":"          + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : bleLastRssi);
+  json += "\"kontak\":"          + String(kontakHidup ? "true" : "false") + ",";
+  json += "\"ac\":"              + String(acHidup ? "true" : "false") + ",";
+  json += "\"mesin\":"           + String((mesinHidup || engineDetectedByVolt) ? "true" : "false") + ",";
+  json += "\"terkunci\":"        + String(pintuTerkunci ? "true" : "false") + ",";
+  json += "\"sein\":"            + String(hazardAktif ? "true" : "false") + ",";
+  json += "\"mode_aman\":"       + String(cfg.modeAman ? "true" : "false") + ",";
+  json += "\"immobilizer\":"     + String(cfg.modeAman ? "true" : "false") + ",";
+  json += "\"silent\":"          + String(cfg.modeSilent ? "true" : "false") + ",";
+  json += "\"proximity\":"       + String(cfg.modeProximity ? "true" : "false") + ",";
+  json += "\"auto_lock_rem\":"   + String(cfg.autoLockRem ? "true" : "false") + ",";
+  json += "\"rf_aktif\":"        + String(cfg.remoteRFAktif ? "true" : "false") + ",";
+  json += "\"alarm_pintu\":"     + String(alarmPintuAktif ? "true" : "false") + ",";
+  json += "\"alarm_rem\":"       + String(alarmRemAktif ? "true" : "false") + ",";
+  json += "\"alarm_rem_bunyi\":" + String(alarmRemBunyi ? "true" : "false") + ",";
+  json += "\"handbrake\":"       + String(handbrakeStable ? "true" : "false") + ",";
+  json += "\"aux1On\":"          + String((aux1Latched || aux1OffAtMs != 0) ? "true" : "false") + ",";
+  json += "\"aux2On\":"          + String((aux2Latched || aux2OffAtMs != 0) ? "true" : "false") + ",";
+  json += "\"aux1Mode\":"        + String((int)cfg.aux1Mode) + ",";
+  json += "\"aux1Trigger\":"     + String((int)cfg.aux1Trigger) + ",";
+  json += "\"aux1BlockIgnOn\":"  + String(cfg.aux1BlockIgnOn ? "true" : "false") + ",";
+  json += "\"aux2Mode\":"        + String((int)cfg.aux2Mode) + ",";
+  json += "\"aux2Trigger\":"     + String((int)cfg.aux2Trigger) + ",";
+  json += "\"aux2BlockIgnOn\":"  + String(cfg.aux2BlockIgnOn ? "true" : "false") + ",";
+  json += "\"starterCrankMs\":"  + String((unsigned int)cfg.durasiCrankMs) + ",";
+  json += "\"fuelPumpDelayMs\":" + String((unsigned int)cfg.durasiEcuMs) + ",";
+  json += "\"battV\":"           + String(cachedBatteryVolts, 2) + ",";
+  json += "\"crankMinV\":"       + String(lastCrankMinVolts, 2) + ",";
+  json += "\"tempC\":"           + String(cachedTempC, 1) + ",";
+  json += "\"battLow\":"         + String(batteryLowActive ? "true" : "false") + ",";
+  json += "\"battHigh\":"        + String(batteryOverchargeActive ? "true" : "false") + ",";
+  json += "\"ble\":"             + String(bleClientConnected ? "true" : "false") + ",";
+  json += "\"sta_terhubung\":"   + String(WiFi.status() == WL_CONNECTED ? "true" : "false") + ",";
+  json += "\"rssi\":"            + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : bleLastRssi);
+  if (ackId != nullptr && ackId[0] != '\0') {
+    json += ",\"ackId\":\"" + String(ackId) + "\"";
+  }
   json += "}";
+  return json;
+}
+
+String buildCarHandshakeJson() {
+  String json;
+  json.reserve(520);
+  json += F("{\"signal\":\"handshake\",\"device\":\"");
+  json += DEVICE_NAME;
+  json += F("\",\"vehicleType\":\"" VEHICLE_TYPE "\",\"board\":\"ESP32-C3 SuperMini (Car V4.3 X3)\",\"firmware\":\"" FIRMWARE_VERSION "\",\"wsAck\":true,\"wsChallengeAuth\":true,\"ble\":true,\"requireSerial\":");
+  json += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
+  json += F(",\"provisioned\":");
+  json += (cfg.wifiProvisioned ? F("true") : F("false"));
+  json += F(",\"setupMode\":");
+  json += (inSetupApMode ? F("true") : F("false"));
+  json += F(",\"wsPort\":");
+  json += String((unsigned int)WS_PORT);
+  json += F(",\"capabilities\":{\"ignition\":true,\"starter\":true,\"seat\":false,\"alarm\":true,\"autoStart\":true,\"sleep\":false,\"silence\":true,\"remoteFisik\":true,\"vibrationSensor\":true,\"findMotor\":true,\"ota\":true,\"ble\":true,\"batteryAdc\":true},\"features\":[]}");
   return json;
 }
 
@@ -182,6 +211,11 @@ void setModeAman(bool aktif) {
   saveConfig();
 }
 
+static inline unsigned long nonZeroDeadlineMs(unsigned long durasiMs) {
+  unsigned long dl = millis() + durasiMs;
+  return (dl == 0UL) ? 1UL : dl;
+}
+
 void aksiPulseAux1(unsigned long durasiMs) {
 #if PCB_V43_X3
   if (!aux2Latched) {
@@ -190,7 +224,7 @@ void aksiPulseAux1(unsigned long durasiMs) {
   }
   aux1Latched = false;
   digitalWrite(PIN_AUX1, HIGH);
-  aux1OffAtMs = millis() + durasiMs;
+  aux1OffAtMs = nonZeroDeadlineMs(durasiMs);
 #endif
 }
 
@@ -216,7 +250,7 @@ void aksiPulseAux2(unsigned long durasiMs) {
   }
   aux2Latched = false;
   digitalWrite(PIN_AUX2, HIGH);
-  aux2OffAtMs = millis() + durasiMs;
+  aux2OffAtMs = nonZeroDeadlineMs(durasiMs);
 #endif
 }
 
@@ -258,11 +292,11 @@ void aksiJalankanAux(uint8_t ch, bool fromAutoTrigger) {
   if (ch == 1) {
     aux1Latched = false;
     digitalWrite(PIN_AUX1, HIGH);
-    aux1OffAtMs = millis() + durMs;
+    aux1OffAtMs = nonZeroDeadlineMs(durMs);
   } else {
     aux2Latched = false;
     digitalWrite(PIN_AUX2, HIGH);
-    aux2OffAtMs = millis() + durMs;
+    aux2OffAtMs = nonZeroDeadlineMs(durMs);
   }
   if (!fromAutoTrigger) bip(1, 90, 0);
 #endif
@@ -624,4 +658,20 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("remote_rf/rekam/buka"))    { rfLearnSlot = RF_LEARN_BUKA;  rfLearnStartMs = millis(); bip(1, 120, 0, true); }
   else if (cmd.equalsIgnoreCase("remote_rf/rekam/mesin"))   { rfLearnSlot = RF_LEARN_MESIN; rfLearnStartMs = millis(); bip(1, 120, 0, true); }
   else if (cmd.equalsIgnoreCase("remote_rf/rekam/aman"))    { rfLearnSlot = RF_LEARN_AMAN;  rfLearnStartMs = millis(); bip(1, 120, 0, true); }
+  else if (startsWithIgnoreCase(cmd, "startercal ")) {
+    String args = cmd.substring(11);
+    args.trim();
+    int sep = args.indexOf(' ');
+    if (sep < 0) sep = args.indexOf(',');
+    if (sep > 0 && startState == START_IDLE) {
+      int crankVal = args.substring(0, sep).toInt();
+      int pumpVal  = args.substring(sep + 1).toInt();
+      cfg.durasiCrankMs = (uint16_t)constrain(crankVal, 400, 2500);
+      cfg.durasiEcuMs   = (uint16_t)constrain(pumpVal, 0, 4000);
+      saveConfig();
+      flushConfigNow();
+      bip(1, 90, 0);
+      broadcastStatusAll();
+    }
+  }
 }

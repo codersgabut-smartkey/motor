@@ -80,3 +80,61 @@ inline void generateFactorySerial(char* outBuf, size_t outSize) {
   snprintf(outBuf, outSize, "CAR%02X%02X%02X%02X%02X%02X%02X%02X",
            rnd[0], rnd[1], rnd[2], rnd[3], rnd[4], rnd[5], rnd[6], rnd[7]);
 }
+
+inline bool isValidMd5Hex32(const String& s) {
+  if (s.length() != 32) return false;
+  for (size_t i = 0; i < 32; i++) {
+    char c = s[i];
+    bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    if (!ok) return false;
+  }
+  return true;
+}
+
+inline bool isValidSerialString(const char* s) {
+  if (!s) return false;
+  size_t len = strlen(s);
+  if (len < 6 || len > 20) return false;
+  for (size_t i = 0; i < len; i++) {
+    char c = s[i];
+    bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    if (!ok) return false;
+  }
+  return true;
+}
+
+inline String sanitizeAckIdToken(const String& raw) {
+  String clean;
+  clean.reserve(16);
+  for (size_t i = 0; i < raw.length() && clean.length() < 16; i++) {
+    char c = raw[i];
+    bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+              (c >= 'a' && c <= 'z') || c == '_' || c == '-';
+    if (ok) clean += c;
+  }
+  return clean;
+}
+
+inline bool startsWithIgnoreCase(const String& text, const String& prefix) {
+  if (text.length() < prefix.length()) return false;
+  for (size_t i = 0; i < prefix.length(); i++) {
+    char a = text[i], b = prefix[i];
+    if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+    if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+    if (a != b) return false;
+  }
+  return true;
+}
+
+inline void formatMaskedSerialHint(const char* sn, char* outBuf, size_t outSize) {
+  size_t len = sn ? strlen(sn) : 0;
+  if (len == 0 || outSize < 2) {
+    if (outSize > 0) outBuf[0] = '\0';
+    return;
+  }
+  if (len <= 3) {
+    snprintf(outBuf, outSize, "%c***", sn[0]);
+    return;
+  }
+  snprintf(outBuf, outSize, "%c%c***%c", sn[0], sn[1], sn[len - 1]);
+}

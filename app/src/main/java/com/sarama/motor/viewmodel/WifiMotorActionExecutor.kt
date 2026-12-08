@@ -317,21 +317,35 @@ internal fun WifiMotorViewModel.performExecuteAction(
         action == MotorAction.DIRECT_START ||
         action == MotorAction.ENGINE_START ||
         action == MotorAction.MODE_AMAN ||
-        action == MotorAction.SLEEP
+        action == MotorAction.SLEEP ||
+        action == MotorAction.CAR_KONTAK_ON ||
+        action == MotorAction.CAR_KONTAK_OFF ||
+        action == MotorAction.CAR_ENGINE_START ||
+        action == MotorAction.CAR_ENGINE_STOP
     val touchesLock = action == MotorAction.MODE_AMAN ||
         action == MotorAction.MODE_NORMAL ||
         action == MotorAction.IGNITION_ON ||
         action == MotorAction.DIRECT_START ||
-        action == MotorAction.ENGINE_START
+        action == MotorAction.ENGINE_START ||
+        action == MotorAction.CAR_MODE_AMAN ||
+        action == MotorAction.CAR_MODE_NORMAL
     val touchesRemote = action == MotorAction.REMOTE_ON || action == MotorAction.REMOTE_OFF
-    val touchesAutoStart = action == MotorAction.AUTO_START_ON || action == MotorAction.AUTO_START_OFF
-    val touchesSilence = action == MotorAction.SILENCE || action == MotorAction.SOUND
+    val touchesAutoStart = action == MotorAction.AUTO_START_ON ||
+        action == MotorAction.AUTO_START_OFF ||
+        action == MotorAction.CAR_PROXIMITY_ON ||
+        action == MotorAction.CAR_PROXIMITY_OFF
+    val touchesSilence = action == MotorAction.SILENCE ||
+        action == MotorAction.SOUND ||
+        action == MotorAction.CAR_SILENT_ON ||
+        action == MotorAction.CAR_SILENT_OFF
     val touchesVibrationSensor = action == MotorAction.VIBRATION_SENSOR_ON || action == MotorAction.VIBRATION_SENSOR_OFF
 
     val targetIgnitionOn = action == MotorAction.IGNITION_ON ||
         action == MotorAction.DIRECT_START ||
-        action == MotorAction.ENGINE_START
-    val targetLockModeAman = action == MotorAction.MODE_AMAN
+        action == MotorAction.ENGINE_START ||
+        action == MotorAction.CAR_KONTAK_ON ||
+        action == MotorAction.CAR_ENGINE_START
+    val targetLockModeAman = action == MotorAction.MODE_AMAN || action == MotorAction.CAR_MODE_AMAN
     val targetRemoteOn = action == MotorAction.REMOTE_ON
 
     val myIgnitionSeq = if (touchesIgnition) (++ignitionSeq).also { inFlightIgnitionSeq = it } else 0L
@@ -363,10 +377,10 @@ internal fun WifiMotorViewModel.performExecuteAction(
             lockModeAman = if (touchesLock) targetLockModeAman else current.lockModeAman,
             remoteFisikOn = if (touchesRemote) targetRemoteOn else current.remoteFisikOn,
             optimisticAutoStart = if (touchesAutoStart) {
-                action == MotorAction.AUTO_START_ON
+                action == MotorAction.AUTO_START_ON || action == MotorAction.CAR_PROXIMITY_ON
             } else current.optimisticAutoStart,
             optimisticSilenceMode = if (touchesSilence) {
-                action == MotorAction.SILENCE
+                action == MotorAction.SILENCE || action == MotorAction.CAR_SILENT_ON
             } else current.optimisticSilenceMode,
             optimisticVibrationSensor = if (touchesVibrationSensor) {
                 action == MotorAction.VIBRATION_SENSOR_ON
@@ -391,7 +405,9 @@ internal fun WifiMotorViewModel.performExecuteAction(
     }
 
     val startIgnitionSeq = ignitionSeq
-    val tracksStartFlight = action == MotorAction.DIRECT_START || action == MotorAction.ENGINE_START
+    val tracksStartFlight = action == MotorAction.DIRECT_START ||
+        action == MotorAction.ENGINE_START ||
+        action == MotorAction.CAR_ENGINE_START
     viewModelScope.launch {
         activeCommandCount += 1
         if (tracksStartFlight) directStartInFlight = true
@@ -411,13 +427,17 @@ internal fun WifiMotorViewModel.performExecuteAction(
                     if (isLatestIgnitionSeq) {
                         if ((action == MotorAction.STARTER_PRESS ||
                                 action == MotorAction.DIRECT_START ||
-                                action == MotorAction.ENGINE_START) && statusAllowsEngine
+                                action == MotorAction.ENGINE_START ||
+                                action == MotorAction.CAR_ENGINE_START) && statusAllowsEngine
                         ) {
                             engineStartedInCycle = true
                             transientState.update { it.copy(engineStartedInCycle = true) }
                         } else if (action == MotorAction.IGNITION_OFF ||
                             action == MotorAction.MODE_AMAN ||
                             action == MotorAction.SLEEP ||
+                            action == MotorAction.CAR_ENGINE_STOP ||
+                            action == MotorAction.CAR_KONTAK_OFF ||
+                            action == MotorAction.CAR_MODE_AMAN ||
                             !statusAllowsEngine
                         ) {
                             engineStartedInCycle = false
@@ -434,7 +454,8 @@ internal fun WifiMotorViewModel.performExecuteAction(
                     if (touchesRemote && inFlightRemoteSeq == myRemoteSeq) inFlightRemoteSeq = 0L
                     if (touchesAutoStart && autoStartSeq == myAutoStartSeq) {
                         if (inFlightAutoStartSeq == myAutoStartSeq) inFlightAutoStartSeq = 0L
-                        val committedAutoStart = action == MotorAction.AUTO_START_ON
+                        val committedAutoStart = action == MotorAction.AUTO_START_ON ||
+                            action == MotorAction.CAR_PROXIMITY_ON
                         repository.updateAutoStart(committedAutoStart)
                         transientState.update {
                             if (autoStartSeq == myAutoStartSeq) it.copy(optimisticAutoStart = committedAutoStart) else it
@@ -442,7 +463,8 @@ internal fun WifiMotorViewModel.performExecuteAction(
                     }
                     if (touchesSilence && silenceSeq == mySilenceSeq) {
                         if (inFlightSilenceSeq == mySilenceSeq) inFlightSilenceSeq = 0L
-                        val committedSilence = action == MotorAction.SILENCE
+                        val committedSilence = action == MotorAction.SILENCE ||
+                            action == MotorAction.CAR_SILENT_ON
                         repository.updateSilenceMode(committedSilence)
                         transientState.update {
                             if (silenceSeq == mySilenceSeq) it.copy(optimisticSilenceMode = committedSilence) else it
@@ -522,7 +544,10 @@ internal fun WifiMotorViewModel.performExecuteAction(
                             }
                         }
                     }
-                    if (action == MotorAction.MODE_AMAN && repository.hasLocationPermission()) {
+                    val savesParkingSpot = action == MotorAction.MODE_AMAN ||
+                        action == MotorAction.CAR_MODE_AMAN ||
+                        action == MotorAction.CAR_LOCK
+                    if (savesParkingSpot && repository.hasLocationPermission()) {
                         captureParkingSpotNow(silent = true)
                     }
                 }
@@ -785,12 +810,16 @@ internal fun WifiMotorViewModel.applyParsedStatus(
                     isModuleConnected = true,
                     walkAwayAlertMessage = null,
                     lastCommandLatencyMs = nextLatency,
-                    ignitionOn = false,
-                    lockModeAman = true,
-                    engineStartedInCycle = false,
+                    ignitionOn = if (parsed.vehicleType == "car") parsed.ignitionOn else false,
+                    lockModeAman = if (parsed.vehicleType == "car") parsed.lockModeAman else true,
+                    engineStartedInCycle = if (parsed.vehicleType == "car") parsed.engineRunning else false,
                     warmUpTimer = WarmUpTimerState(),
                     pendingVoiceShutdownConfirmation = null,
-                    alarmVibrationAlert = "Peringatan Mode Aman: Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif!",
+                    alarmVibrationAlert = if (parsed.vehicleType == "car") {
+                        "Peringatan Alarm Mobil: Terdeteksi pintu dibuka paksa, getaran, atau pedal rem diinjak!"
+                    } else {
+                        "Peringatan Mode Aman: Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif!"
+                    },
                     connectionState = ConnectionBannerState.Online(
                         message = "PERINGATAN MODE AMAN • Kode 2",
                         latencyMs = nextLatency
@@ -805,7 +834,13 @@ internal fun WifiMotorViewModel.applyParsedStatus(
                     alarmVibrationAlert = null,
                     lastCommandLatencyMs = nextLatency,
                     ignitionOn = nextIgn,
-                    engineStartedInCycle = if (!nextIgn) false else current.engineStartedInCycle,
+                    engineStartedInCycle = if (parsed.vehicleType == "car") {
+                        parsed.engineRunning
+                    } else if (!nextIgn) {
+                        false
+                    } else {
+                        current.engineStartedInCycle
+                    },
                     warmUpTimer = if (!nextIgn) WarmUpTimerState() else current.warmUpTimer,
                     pendingVoiceShutdownConfirmation = if (!nextIgn) null else current.pendingVoiceShutdownConfirmation,
                     lockModeAman = if (inFlightLockSeq == 0L) parsed.lockModeAman else current.lockModeAman,
@@ -845,6 +880,7 @@ internal fun WifiMotorViewModel.applyParsedStatus(
         ignitionOn = latest.ignitionOn,
         lockModeAman = latest.lockModeAman,
         remoteFisikOn = latest.remoteFisikOn,
-        engineStartedInCycle = if (latest.ignitionOn) engineStartedInCycle else false
+        engineStartedInCycle = if (latest.ignitionOn) engineStartedInCycle else false,
+        parsedStatus = parsed
     )
 }

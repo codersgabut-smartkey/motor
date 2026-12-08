@@ -898,35 +898,56 @@ class MotorHttpClient(
             val trimmed = rawBody.trim()
             if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
                 runCatching {
-                    val obj = JSONObject(trimmed)
-                    if (obj.optString("type").equals("status", ignoreCase = true) ||
-                        obj.has("kontak") || obj.has("terkunci") || obj.has("ac")
+                    val map = SimpleJsonParser.parse(trimmed) as? Map<*, *> ?: return@runCatching
+                    fun optStr(key: String): String = (map[key] as? String).orEmpty()
+                    fun optBool(key: String, default: Boolean = false): Boolean = when (val v = map[key]) {
+                        is Boolean -> v
+                        is Number -> v.toInt() != 0
+                        is String -> v.equals("true", ignoreCase = true) || v == "1"
+                        else -> default
+                    }
+                    fun optBoolOr(vararg keys: String, default: Boolean = false): Boolean {
+                        for (k in keys) {
+                            if (map.containsKey(k)) return optBool(k, default)
+                        }
+                        return default
+                    }
+                    fun optFloat(key: String, default: Float = 0f): Float = when (val v = map[key]) {
+                        is Number -> v.toFloat()
+                        is String -> v.toFloatOrNull() ?: default
+                        else -> default
+                    }
+
+                    if (optStr("type").equals("status", ignoreCase = true) ||
+                        map.containsKey("kontak") || map.containsKey("terkunci") || map.containsKey("ac")
                     ) {
-                        val isCar = obj.optString("vehicleType").equals("car", ignoreCase = true) ||
-                            obj.optString("device").contains("Car", ignoreCase = true) ||
-                            obj.has("terkunci") || obj.has("ac")
-                        val alarmDoor = obj.optBoolean("alarm_pintu", false)
-                        val alarmBrake = obj.optBoolean("alarm_rem", false)
+                        val isCar = optStr("vehicleType").equals("car", ignoreCase = true) ||
+                            optStr("device").contains("Car", ignoreCase = true) ||
+                            map.containsKey("terkunci") || map.containsKey("ac")
+                        val alarmDoor = optBool("alarm_pintu", false)
+                        val alarmBrakeArmed = optBool("alarm_rem", false)
+                        val alarmBrakeTriggered = optBool("alarm_rem_bunyi", false)
+                        val motorAlert = optBool("alert", false)
                         return ModuleStatusBits(
                             rawTitle = "json",
-                            ignitionOn = obj.optBoolean("kontak", false),
-                            lockModeAman = obj.optBoolean("mode_aman", obj.optBoolean("modeAman", false)),
+                            ignitionOn = optBool("kontak", false),
+                            lockModeAman = optBoolOr("mode_aman", "modeAman", default = false),
                             hasExtendedRemote = true,
-                            remoteOn = obj.optBoolean("rf_aktif", obj.optBoolean("remoteOn", true)),
-                            autoStartOn = obj.optBoolean("proximity", false),
-                            triggerAlertVibration = alarmDoor || alarmBrake,
+                            remoteOn = optBoolOr("rf_aktif", "remot", "remoteOn", default = true),
+                            autoStartOn = optBoolOr("proximity", "autoStart", default = false),
+                            triggerAlertVibration = alarmDoor || alarmBrakeTriggered || motorAlert,
                             vehicleType = if (isCar) "car" else "motor",
-                            acOn = obj.optBoolean("ac", false),
-                            doorsLocked = obj.optBoolean("terkunci", false),
-                            hazardOn = obj.optBoolean("sein", false),
-                            engineRunning = obj.optBoolean("mesin", false),
+                            acOn = optBool("ac", false),
+                            doorsLocked = optBool("terkunci", false),
+                            hazardOn = optBool("sein", false),
+                            engineRunning = optBoolOr("mesin", "engineOn", default = false),
                             alarmDoor = alarmDoor,
-                            alarmBrake = alarmBrake,
-                            handbrakeOn = obj.optBoolean("handbrake", false),
-                            autoLockRemOn = obj.optBoolean("auto_lock_rem", false),
-                            aux1On = obj.optBoolean("aux1On", false),
-                            aux2On = obj.optBoolean("aux2On", false),
-                            batteryVolts = obj.optDouble("battV", 0.0).toFloat()
+                            alarmBrake = alarmBrakeArmed,
+                            handbrakeOn = optBool("handbrake", false),
+                            autoLockRemOn = optBool("auto_lock_rem", false),
+                            aux1On = optBool("aux1On", false),
+                            aux2On = optBool("aux2On", false),
+                            batteryVolts = optFloat("battV", 0f)
                         )
                     }
                 }

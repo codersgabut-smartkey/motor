@@ -727,6 +727,19 @@ class FloatingControlService : Service() {
         serviceScope.launch {
             try {
                 val motor = repo.getSelectedMotorOnce()
+                if (action == MotorAction.DIRECT_START && motor?.isManualTransmission == true) {
+                    withContext(Dispatchers.Main) {
+                        applyPodVisualState(previousPod)
+                        updateFeedbackBar(
+                            tag = "MANUAL",
+                            detail = "Transmisi Manual: pastikan Netral lewat kokpit",
+                            kind = FeedbackKind.FAILURE,
+                            isProcessing = false,
+                            autoReturnToReady = true
+                        )
+                    }
+                    return@launch
+                }
                 val targetIp = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: currentSettings.activeIp
                 val targetPort = motor?.port ?: currentSettings.activePort
                 val netSnap = repo.inspectLocalNetwork()

@@ -429,4 +429,81 @@ class BugFixRegressionTest {
         assertFalse(shared.followRedirects)
         assertFalse(shared.followSslRedirects)
     }
+
+    @Test
+    fun `Car status alarm_rem brake pedal press does not trigger false alarm vibration unless alarm_rem_bunyi is true`() {
+        val normalBrakeJson = """
+            {"type":"status","wsAck":true,"vehicleType":"car","device":"Sarama_CarSmartKey","firmware":"2.6.18",
+            "kontak":true,"ac":true,"mesin":true,"terkunci":true,"sein":false,"mode_aman":false,"silent":false,
+            "proximity":false,"auto_lock_rem":true,"rf_aktif":true,"alarm_pintu":false,"alarm_rem":true,
+            "alarm_rem_bunyi":false,"handbrake":true,"aux1On":true,"aux2On":false,"battV":14.12,"crankMinV":10.45,
+            "tempC":38.5,"battLow":false,"battHigh":false,"ble":false,"sta_terhubung":true,"rssi":-58}
+        """.trimIndent()
+        val normalBits = com.sarama.motor.network.MotorHttpClient.parseModuleResponse(normalBrakeJson)
+        assertNotNull(normalBits)
+        assertTrue(normalBits!!.alarmBrake)
+        assertFalse("Normal brake pedal press must NOT trigger alarm vibration", normalBits.triggerAlertVibration)
+        assertTrue(normalBits.aux1On)
+        assertFalse(normalBits.aux2On)
+        assertTrue(normalBits.handbrakeOn)
+        assertTrue(normalBits.engineRunning)
+        assertTrue(normalBits.acOn)
+        assertTrue(normalBits.doorsLocked)
+        assertTrue(normalBits.autoLockRemOn)
+        assertEquals("car", normalBits.vehicleType)
+
+        val realAlarmJson = normalBrakeJson.replace("\"alarm_rem_bunyi\":false", "\"alarm_rem_bunyi\":true")
+        val alarmBits = com.sarama.motor.network.MotorHttpClient.parseModuleResponse(realAlarmJson)
+        assertNotNull(alarmBits)
+        assertTrue(alarmBits!!.alarmBrake)
+        assertTrue("Real brake intrusion alarm must trigger alert vibration", alarmBits.triggerAlertVibration)
+    }
+
+    @Test
+    fun `Car UDP discovery reply and Setup AP info JSON parse cleanly with ok true`() {
+        val udpJson = """
+            {"ok":true,"device":"Sarama_CarSmartKey","host":"SaramaCarSmartKey","port":80,"wsPort":81,
+            "setupMode":false,"vehicleType":"car","firmware":"2.6.18","ip":"192.168.43.88","mac":"AA:BB:CC:DD:EE:FF"}
+        """.trimIndent()
+        val discovered = UdpDiscoveryHelper.parseDiscoveryReply(
+            rawPayload = udpJson,
+            senderIp = "192.168.43.88",
+            latencyMs = 12L
+        )
+        assertNotNull(discovered)
+        assertEquals("192.168.43.88", discovered!!.ip)
+        assertEquals(80, discovered.port)
+
+        val setupJson = """
+            {"ok":true,"device":"Sarama_CarSmartKey","vehicleType":"car","firmware":"2.6.18",
+            "setupMode":true,"provisioned":false,"serialHint":"CAR****12","requireSerial":true,
+            "apSsid":"CarSmartKey_Setup_ABCD","apPassMode":"serial","apIp":"192.168.4.1"}
+        """.trimIndent()
+        val info = com.sarama.motor.network.MotorHttpClient.parseProvisioningInfo(setupJson)
+        assertNotNull(info)
+        assertTrue(info!!.setupMode)
+        assertEquals("2.6.18", info.firmwareVersion)
+        assertEquals("CarSmartKey_Setup_ABCD", info.apSsid)
+        assertEquals("serial", info.apPassMode)
+    }
+
+    @Test
+    fun `Car handshake JSON parses capabilities and protocol flags cleanly`() {
+        val hsJson = """
+            {"signal":"handshake","device":"Sarama_CarSmartKey","vehicleType":"car",
+            "board":"ESP32-C3 SuperMini (Car V4.3 X3)","firmware":"2.6.18","wsAck":true,
+            "wsChallengeAuth":true,"ble":true,"requireSerial":true,"provisioned":true,
+            "setupMode":false,"wsPort":81,"capabilities":{"ignition":true,"starter":true,
+            "seat":false,"alarm":true,"autoStart":true,"sleep":false,"silence":true,
+            "remoteFisik":true,"vibrationSensor":true,"findMotor":true,"ota":true,
+            "ble":true,"batteryAdc":true},"features":[]}
+        """.trimIndent()
+        val parsed = EspHandshakeParser.detectAndParseJson(hsJson)
+        assertNotNull(parsed)
+        assertEquals("2.6.18", parsed!!.firmwareVersion)
+        assertTrue(parsed.handshakeDetected)
+        assertTrue(parsed.capabilities.ble)
+        assertTrue(parsed.capabilities.batteryAdc)
+        assertFalse(parsed.capabilities.seat)
+    }
 }

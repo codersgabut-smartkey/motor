@@ -1,10 +1,12 @@
 /*
  * ============================================================================
- *  Sarama_CarSmartKey_ESP32C3 Firmware V4.1 (BIKORA CAR PRO V1.0)
+ *  Sarama_CarSmartKey_ESP32C3 Firmware V4.3 (BIKORA CAR PRO V4.3 X3)
  *  MCU : ESP32-C3 SuperMini (BLE 5.0 + Wi-Fi + WebSocket + HTTP + RF 433MHz)
- *  PCB : hardware/PCB_V4.1_CarSmartKey_ESP32C3 (Full 7x Relay HKE CMA51H 15A)
- *        K1 ON/IGN, K2 ACC, K3 START, K4 UNLOCK (SPDT), K5 LOCK (SPDT),
- *        K6 BUZZER, K7 SEIN/HAZARD + SW1 RESET (GPIO9)
+ *  PCB : hardware/PCB_V4.3_CarSmartKey_X3 (8x Relay via 74HC595+ULN2803 + 2x AUX + VBAT)
+ *        K1 ON/IG1, K2 ACC, K3 START, K4 UNLOCK, K5 LOCK, K6 SIRINE, K7 SEIN, K8 IG2/AC
+ *        AUX1 (GPIO20), AUX2 (GPIO21), VBAT (GPIO0), BTN (GPIO1), REM (GPIO3),
+ *        PINTU (GPIO4), HBK (GPIO5), SW-420 (GPIO6), SW1 RESET (GPIO9), RF (GPIO10)
+ *  BOARD: esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs
  * ============================================================================
  */
 
@@ -23,6 +25,23 @@
 #include "inputs_rf_serial.h"
 #include "web_ota_routes.h"
 
+static bool carMdnsStarted = false;
+
+void startCarMdnsService() {
+  if (inSetupApMode) return;
+  if (carMdnsStarted) {
+    MDNS.end();
+    carMdnsStarted = false;
+  }
+  if (MDNS.begin(DEVICE_HOSTNAME)) {
+    MDNS.addService("sarama", "tcp", HTTP_PORT);
+    MDNS.addServiceTxt("sarama", "tcp", "device", DEVICE_NAME);
+    MDNS.addServiceTxt("sarama", "tcp", "ws", String(WS_PORT).c_str());
+    MDNS.addServiceTxt("sarama", "tcp", "vehicleType", VEHICLE_TYPE);
+    carMdnsStarted = true;
+  }
+}
+
 void setup() {
   // Amankan seluruh relay & output sebelum apapun (anti-glitch saat boot)
 #if PCB_V43_X3
@@ -35,10 +54,12 @@ void setup() {
   digitalWrite(PIN_AUX1, LOW);     pinMode(PIN_AUX1, OUTPUT);
   digitalWrite(PIN_AUX2, LOW);     pinMode(PIN_AUX2, OUTPUT);
 
-  pinMode(PIN_REM, INPUT_PULLUP);    // Optocoupler U4 Active-LOW
-  pinMode(PIN_SENSOR, INPUT_PULLUP); // Optocoupler U5 Active-LOW
-  pinMode(PIN_HBK, INPUT_PULLUP);    // Optocoupler U7 Active-LOW
-  pinMode(PIN_VIB, INPUT_PULLDOWN);  // SW-420 HIGH saat getar
+  // Pull-up eksternal 10k sudah terpasang di PCB V4.3 (R17/R26/R29) -> pakai INPUT
+  // agar tidak memperberat arus saturasi optocoupler U7 (HBK) saat suhu panas.
+  pinMode(PIN_REM, INPUT);         // Optocoupler U4 Active-LOW
+  pinMode(PIN_SENSOR, INPUT);      // Optocoupler U5 Active-LOW
+  pinMode(PIN_HBK, INPUT);         // Optocoupler U7 Active-LOW
+  pinMode(PIN_VIB, INPUT_PULLDOWN);// SW-420 HIGH saat getar
 #else
   digitalWrite(PIN_KONTAK, LOW);  pinMode(PIN_KONTAK, OUTPUT);
   digitalWrite(PIN_AC, LOW);      pinMode(PIN_AC, OUTPUT);
@@ -56,7 +77,11 @@ void setup() {
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
 
+#if !PCB_V43_X3 || ARDUINO_USB_CDC_ON_BOOT
+  // Pada PCB V4.3, GPIO20/21 adalah AUX1/AUX2 — hanya buka Serial jika USB-CDC aktif
+  // agar UART0 tidak membajak pin AUX1/AUX2 saat compile manual tanpa CDCOnBoot=cdc.
   Serial.begin(115200);
+#endif
   delay(50);
 
   loadConfig();
@@ -65,7 +90,7 @@ void setup() {
 
   Serial.println();
   size_t snLen = strlen(cfg.deviceSerial);
-  Serial.print(F("=== Sarama CarSmartKey ESP32-C3 V4.1 | SN: "));
+  Serial.print(F("=== Bikora CarSmartKey ESP32-C3 V4.3 X3 | SN: "));
   if (snLen >= 6) {
     Serial.print(cfg.deviceSerial[0]);
     Serial.print(cfg.deviceSerial[1]);
@@ -94,8 +119,9 @@ void setup() {
     Serial.println(apSsid);
   } else {
     WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
     WiFi.begin(cfg.ssid, cfg.pass);
-    MDNS.begin(DEVICE_HOSTNAME);
+    startCarMdnsService();
   }
 
   daftarkanRoutes();
@@ -144,6 +170,7 @@ void loop() {
     if (!wifiTerhubung && wifiTerhubungPrev) {
       bip(1, 350, 0);
     } else if (wifiTerhubung && !wifiTerhubungPrev) {
+      startCarMdnsService();
       bip(3, 120, 120);
     }
     wifiTerhubungPrev = wifiTerhubung;

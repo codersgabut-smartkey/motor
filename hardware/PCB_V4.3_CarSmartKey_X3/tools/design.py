@@ -118,15 +118,15 @@ part("U1", "Sarama:ESP32-C3-SuperMini", "ESP32-C3 SuperMini", FP_ESP32C3,
          "6":  "RF_DATA",       # GPIO10 (RX500 433MHz Data)
          "7":  "AUX1_DRV",      # GPIO20 (Q1 AO3400A -> AUX1 TRUNK -)
          "8":  "AUX2_DRV",      # GPIO21 (Q2 AO3400A -> AUX2 WINDOW/WELCOME -)
-         # Right column (top->bottom): 5V, GND, 3V3, GPIO4..0
-         "9":  "+5V",           # 5V In
-         "10": "GND",           # GND
-         "11": "+3V3",          # 3V3 Out
-         "12": "DOOR_SENS",     # GPIO4  (Optocoupler U5 Pintu)
-         "13": "REM_SENS",      # GPIO3  (Optocoupler U4 Rem Kaki)
-         "14": "SR_DATA",       # GPIO2  (74HC595 DS Data — strapping HIGH via 10k pull-up)
-         "15": "BTN_SENS",      # GPIO1  (Tombol Push Start-Stop)
-         "16": "VBAT_ADC",      # GPIO0  (ADC1_CH0 Sensor Voltase Aki 100k/22k)
+         # Right column (bottom->top counter-clockwise per DIP footprint: GPIO0..4, 3V3, GND, 5V)
+         "9":  "VBAT_ADC",      # GPIO0  (ADC1_CH0 Sensor Voltase Aki 100k/22k)
+         "10": "BTN_SENS",      # GPIO1  (Tombol Push Start-Stop)
+         "11": "SR_DATA",       # GPIO2  (74HC595 DS Data — strapping HIGH via 10k pull-up)
+         "12": "REM_SENS",      # GPIO3  (Optocoupler U4 Rem Kaki)
+         "13": "DOOR_SENS",     # GPIO4  (Optocoupler U5 Pintu)
+         "14": "+3V3",          # 3V3 Out
+         "15": "GND",           # GND
+         "16": "+5V",           # 5V In
      },
      pcb=(80.5, 20.5, 0), sch=(142.24, 152.40), side="top", smt=False,
      mpn="ESP32-C3 SuperMini (2x8 2.54mm Female Header, BLE 5.0 + Wi-Fi)",
@@ -289,7 +289,7 @@ part("U3A", "74xx:74HC595", "74HC595D", FP_SOIC16,
          "15": "DRV_KONTAK",   # QA -> K1 ON/IG1
          "16": "+3V3",         # VCC
      },
-     pcb=(54.0, 43.5, 90), sch=(193.04, 129.54), side="bot", lcsc="C5947",
+     pcb=(54.0, 42.3, 90), sch=(193.04, 129.54), side="bot", lcsc="C5947",
      mpn="74HC595D (SOIC-16, 8-Bit Shift Register)")
 
 part("U3B", "Transistor_Array:ULN2803A", "ULN2803A", FP_SOIC18W,
@@ -300,7 +300,7 @@ part("U3B", "Transistor_Array:ULN2803A", "ULN2803A", FP_SOIC18W,
          "11": "K_IG2_L",      "12": "K_SEIN_L",     "13": "K_BUZZER_L",  "14": "K_LOCK_L",
          "15": "K_UNLOCK_L",   "16": "K_STARTER_L",  "17": "K_ACC_L",     "18": "K_KONTAK_L",
      },
-     pcb=(35.5, 43.5, 90), sch=(226.06, 129.54), side="bot", lcsc="C110443",
+     pcb=(35.5, 42.3, 90), sch=(226.06, 129.54), side="bot", lcsc="C110443",
      mpn="ULN2803AG (SOIC-18W, 8-Ch 500mA Darlington Relay Driver)")
 
 # 74HC595 Decoupling, RC Power-On Reset (/MR), & Strapping Pull-Ups (GPIO2/GPIO8 HIGH at boot!)
@@ -366,17 +366,19 @@ part("C15", "Device:C", "100nF", FP_C0805,
      pcb=(80.5, 30.2, 0), sch=(114.30, 124.46), side="bot", lcsc="C49678",
      desc="Filter noise ADC sensor VBAT")
 
-# --- 3x Optocoupler PC817C SMD (U4 REM, U5 PINTU, U7 HBK) under bottom connector bodies (Y = 64.0) ---
-part("U4", "Isolator:PC817", "PC817C (REM)", FP_OPTO_SMD,
+# --- 3x Optocoupler PC817SC SMD (U4 REM, U5 PINTU, U7 HBK) under bottom connector bodies (Y = 64.0) ---
+part("U4", "Isolator:PC817", "PC817SC (REM)", FP_OPTO_SMD,
      {"1": "REM_LED_A", "2": "GND", "3": "GND", "4": "REM_RAW"},
-     pcb=(44.5, 64.0, 0), sch=(73.66, 86.36), side="bot", lcsc="C7950",
-     mpn="PC817C SMD (SOP-4 Optocoupler)", desc="Isolasi Optocoupler Switch Rem (+12V)")
+     pcb=(44.5, 64.0, 0), sch=(73.66, 86.36), side="bot", lcsc="C20612450",
+     mpn="Sharp/Everlight PC817SC (SMDIP-4 W9.53mm Optocoupler)", desc="Isolasi Optocoupler Switch Rem (+12V)")
 part("D8", "Device:D", "M7", FP_SMA,
-     {"1": "REM_LED_A", "2": "REM_IN"},
-     pcb=(44.5, 52.5, 0), sch=(53.34, 83.82), side="bot", lcsc="C95872")
+     {"1": "REM_PROT", "2": "REM_IN"},
+     pcb=(44.5, 52.5, 0), sch=(53.34, 83.82), side="bot", lcsc="C95872",
+     desc="Dioda anti-reverse seri input Rem (+12V)")
 part("R16", "Device:R", "2k2", FP_R0805,
-     {"1": "REM_IN", "2": "REM_LED_A"},
-     pcb=(38.5, 52.0, 0), sch=(63.50, 83.82), side="bot", lcsc="C17520")
+     {"1": "REM_PROT", "2": "REM_LED_A"},
+     pcb=(38.5, 52.0, 0), sch=(63.50, 83.82), side="bot", lcsc="C17520",
+     desc="Resistor pembatas arus LED optocoupler Rem (~4.6mA @12V)")
 part("R17", "Device:R", "10k", FP_R0805,
      {"1": "+3V3", "2": "REM_RAW"},
      pcb=(38.5, 54.6, 0), sch=(86.36, 83.82), side="bot", lcsc="C17414")
@@ -387,10 +389,10 @@ part("C11", "Device:C", "100nF", FP_C0805,
      {"1": "REM_SENS", "2": "GND"},
      pcb=(49.8, 54.6, 0), sch=(101.60, 93.98), side="bot", lcsc="C49678")
 
-part("U5", "Isolator:PC817", "PC817C (PINTU)", FP_OPTO_SMD,
+part("U5", "Isolator:PC817", "PC817SC (PINTU)", FP_OPTO_SMD,
      {"1": "DOOR_LED_A", "2": "DOOR_IN", "3": "GND", "4": "DOOR_RAW"},
-     pcb=(57.5, 64.0, 0), sch=(73.66, 114.30), side="bot", lcsc="C7950",
-     mpn="PC817C SMD (SOP-4 Optocoupler)", desc="Isolasi Optocoupler Switch Pintu (GND)")
+     pcb=(57.5, 64.0, 0), sch=(73.66, 114.30), side="bot", lcsc="C20612450",
+     mpn="Sharp/Everlight PC817SC (SMDIP-4 W9.53mm Optocoupler)", desc="Isolasi Optocoupler Switch Pintu (GND)")
 part("R25", "Device:R", "3k3", FP_R0805,
      {"1": "+12V", "2": "DOOR_LED_A"},
      pcb=(57.8, 52.0, 0), sch=(58.42, 111.76), side="bot", lcsc="C17630")
@@ -404,14 +406,14 @@ part("C12", "Device:C", "100nF", FP_C0805,
      {"1": "DOOR_SENS", "2": "GND"},
      pcb=(57.8, 54.6, 0), sch=(101.60, 121.92), side="bot", lcsc="C49678")
 
-part("U7", "Isolator:PC817", "PC817C (HBK)", FP_OPTO_SMD,
+part("U7", "Isolator:PC817", "PC817SC (HBK)", FP_OPTO_SMD,
      {"1": "HBK_LED_A", "2": "HBK_IN_EXT", "3": "GND", "4": "HBK_RAW"},
-     pcb=(70.5, 64.0, 0), sch=(73.66, 139.70), side="bot", lcsc="C7950",
-     mpn="PC817C SMD (SOP-4 Optocoupler)", desc="Isolasi Optocoupler Rem Tangan / Netral (GND, Low-Power 0.4mA)")
-part("R28", "Device:R", "10k", FP_R0805,
+     pcb=(70.5, 64.0, 0), sch=(73.66, 139.70), side="bot", lcsc="C20612450",
+     mpn="Sharp/Everlight PC817SC (SMDIP-4 W9.53mm Optocoupler)", desc="Isolasi Optocoupler Rem Tangan / Netral (GND, Low-Power 0.8mA)")
+part("R28", "Device:R", "4k7", FP_R0805,
      {"1": "+5V", "2": "HBK_LED_A"},
-     pcb=(46.0, 27.2, 0), sch=(58.42, 137.16), side="bot", lcsc="C17414",
-     desc="Resistor hemat daya HBK (0.4mA saat parkir)")
+     pcb=(46.0, 27.2, 0), sch=(58.42, 137.16), side="bot", lcsc="C17673",
+     desc="Resistor hemat daya HBK (~0.8mA @5V, margin saturasi stabil saat panas)")
 part("R29", "Device:R", "10k", FP_R0805,
      {"1": "+3V3", "2": "HBK_RAW"},
      pcb=(46.0, 29.8, 0), sch=(86.36, 137.16), side="bot", lcsc="C17414")
@@ -422,10 +424,11 @@ part("C16", "Device:C", "100nF", FP_C0805,
      {"1": "HBK_IN", "2": "GND"},
      pcb=(59.0, 29.8, 0), sch=(101.60, 147.32), side="bot", lcsc="C49678")
 
-# --- Tombol Start-Stop Protection (D5, R4, R5, C5) ---
+# --- Tombol Start-Stop Protection (D5, R4, R5, C5 — Active-LOW ke GND, blokir +12V eksternal) ---
 part("D5", "Device:D", "M7", FP_SMA,
-     {"1": "BTN_PROT", "2": "BTN_IN"},
-     pcb=(81.5, 64.0, 90), sch=(48.26, 152.40), side="bot", lcsc="C95872")
+     {"1": "BTN_IN", "2": "BTN_PROT"},
+     pcb=(81.5, 64.0, 90), sch=(48.26, 152.40), side="bot", lcsc="C95872",
+     desc="Dioda isolasi Active-LOW tombol Push Start-Stop (blokir tegangan tinggi)")
 part("R4", "Device:R", "10k", FP_R0805,
      {"1": "+3V3", "2": "BTN_PROT"},
      pcb=(88.0, 50.0, 0), sch=(60.96, 144.78), side="bot", lcsc="C17414")

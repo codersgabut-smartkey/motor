@@ -95,11 +95,11 @@ void notifyBleStatus() {
   } else {
     formatStatusCode5Bit(codeBuf);
   }
-  static char bleStatusBuf[288];
+  static char bleStatusBuf[320];
   int len = snprintf_P(
     bleStatusBuf,
     sizeof(bleStatusBuf),
-    PSTR("{\"type\":\"status\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"battV\":%.2f,\"crankMinV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":true}"),
+    PSTR("{\"type\":\"status\",\"vehicleType\":\"motor\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"battV\":%.2f,\"crankMinV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":true}"),
     codeBuf,
     alarmTriggered ? "true" : "false",
     kontakOn ? "true" : "false",
@@ -109,6 +109,7 @@ void notifyBleStatus() {
     cfg.autoStartOn ? "true" : "false",
     cfg.silentMode ? "true" : "false",
     cfg.vibrationSensorOn ? "true" : "false",
+    (int)bleLastRssi,
     cachedBatteryVolts,
     lastCrankMinVolts,
     cachedTempC,

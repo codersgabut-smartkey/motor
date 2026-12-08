@@ -343,7 +343,8 @@ internal fun WifiMotorViewModel.performSubmitVoiceInput(spokenRaw: String) {
             warmUpJob = null
             transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
             voiceActionJob = viewModelScope.launch {
-                val ok = executeActionAndAwaitResult(MotorAction.IGNITION_OFF)
+                val stopAction = if (uiState.value.isCarMode) MotorAction.CAR_ENGINE_STOP else MotorAction.IGNITION_OFF
+                val ok = executeActionAndAwaitResult(stopAction)
                 transientState.update {
                     it.copy(
                         pendingTtsAnnouncement = if (ok) {

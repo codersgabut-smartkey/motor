@@ -106,29 +106,44 @@ class MotorBleClient(private val context: Context) {
      * menyambung dan melakukan autentikasi HMAC-SHA256.
      */
     @SuppressLint("MissingPermission")
-    suspend fun scanAndConnect(serialNumber: String, timeoutMs: Long = 4500L): Boolean {
+    suspend fun scanAndConnect(
+        serialNumber: String,
+        timeoutMs: Long = 8500L,
+        expectedNamePrefix: String? = null
+    ): Boolean {
         if (isConnected && isAuthenticated) return true
         if (!isBluetoothReady() || !hasBlePermissions()) return false
         val serial = serialNumber.trim()
         if (serial.isBlank()) return false
 
+        val inferredPrefix = expectedNamePrefix ?: when {
+            serial.uppercase().startsWith("CAR") -> "SaramaCar_"
+            serial.uppercase().startsWith("SRM") -> "Bikora_"
+            else -> null
+        }
+
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return false
         val scanner = manager.adapter?.bluetoothLeScanner ?: return false
 
         val foundAddress = CompletableDeferred<String?>()
+        var fallbackAddress: String? = null
         val scanCallback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val addr = result.device?.address
-                if (!addr.isNullOrBlank()) {
+            private fun handleResult(result: ScanResult) {
+                val addr = result.device?.address?.takeIf { it.isNotBlank() } ?: return
+                val devName = result.scanRecord?.deviceName ?: runCatching { result.device?.name }.getOrNull()
+                if (inferredPrefix == null || devName.isNullOrBlank() || devName.startsWith(inferredPrefix, ignoreCase = true)) {
                     foundAddress.complete(addr)
+                } else if (fallbackAddress == null) {
+                    fallbackAddress = addr
                 }
             }
 
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                handleResult(result)
+            }
+
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                val addr = results.firstOrNull()?.device?.address
-                if (!addr.isNullOrBlank()) {
-                    foundAddress.complete(addr)
-                }
+                results.forEach { handleResult(it) }
             }
 
             override fun onScanFailed(errorCode: Int) {
@@ -145,10 +160,10 @@ class MotorBleClient(private val context: Context) {
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
-        val scanTimeout = (timeoutMs * 6L / 10L).coerceAtLeast(1500L)
+        val scanTimeout = (timeoutMs * 4L / 10L).coerceIn(1800L, 3200L)
         val address = try {
             scanner.startScan(filters, settings, scanCallback)
-            withTimeoutOrNull(scanTimeout) { foundAddress.await() }
+            withTimeoutOrNull(scanTimeout) { foundAddress.await() } ?: fallbackAddress
         } catch (_: Throwable) {
             null
         } finally {
@@ -176,7 +191,7 @@ class MotorBleClient(private val context: Context) {
             }
         )
 
-        val authTimeout = (timeoutMs - scanTimeout).coerceAtLeast(2200L)
+        val authTimeout = (timeoutMs - scanTimeout).coerceAtLeast(6500L)
         val ok = withTimeoutOrNull(authTimeout) { authDeferred.await() } == true
         if (!ok) {
             disconnect()
@@ -316,7 +331,7 @@ class MotorBleClient(private val context: Context) {
             } else {
                 MotorHttpClient.parseModuleResponse(text)
             }
-            val engineOn = parsed["engineOn"] as? Boolean
+            val engineOn = (parsed["engineOn"] as? Boolean) ?: (parsed["mesin"] as? Boolean)
             val silentMode = parsed["silent"] as? Boolean
             val vibrationSensor = parsed["vibrationSensor"] as? Boolean
             val rssi = (parsed["rssi"] as? Number)?.toInt()

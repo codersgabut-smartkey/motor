@@ -48,11 +48,31 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length)
       webSocket.sendTXT(num, "{\"type\":\"error\",\"code\":\"AUTH_REQUIRED\"}");
       return;
     }
+
+    String ackId = "";
+    int sepIdx = msg.indexOf('|');
+    if (sepIdx >= 0) {
+      ackId = sanitizeAckIdToken(msg.substring(sepIdx + 1));
+      msg = msg.substring(0, sepIdx);
+      msg.trim();
+    }
+
+    if (msg.equalsIgnoreCase("sistem/info")) {
+      String hs = buildCarHandshakeJson();
+      webSocket.sendTXT(num, hs);
+      return;
+    }
+
     eksekusiPerintah(msg);
+    if (ackId.length() > 0) {
+      String reply = buildStatusJson(ackId.c_str());
+      webSocket.sendTXT(num, reply);
+    }
   }
 }
 
 void prosesUdpDiscovery() {
+  if (inSetupApMode || WiFi.status() != WL_CONNECTED) return;
   int packetSize = udp.parsePacket();
   if (packetSize <= 0) return;
   char buf[64];
@@ -61,7 +81,14 @@ void prosesUdpDiscovery() {
   buf[len] = '\0';
 
   if (strstr(buf, "DISCOVER") != nullptr || strstr(buf, UDP_DISCOVERY_MAGIC) != nullptr) {
-    String resp = "{\"device\":\"" + String(DEVICE_NAME) + "\",\"vehicleType\":\"" VEHICLE_TYPE "\",\"firmware\":\"" FIRMWARE_VERSION "\",\"ip\":\"" + WiFi.localIP().toString() + "\",\"mac\":\"" + WiFi.macAddress() + "\"}";
+    String resp = "{\"ok\":true,\"device\":\"" + String(DEVICE_NAME) +
+                  "\",\"host\":\"" + String(DEVICE_HOSTNAME) +
+                  "\",\"port\":" + String((unsigned int)HTTP_PORT) +
+                  ",\"wsPort\":" + String((unsigned int)WS_PORT) +
+                  ",\"setupMode\":false,\"vehicleType\":\"" VEHICLE_TYPE
+                  "\",\"firmware\":\"" FIRMWARE_VERSION
+                  "\",\"ip\":\"" + WiFi.localIP().toString() +
+                  "\",\"mac\":\"" + WiFi.macAddress() + "\"}";
     udp.beginPacket(udp.remoteIP(), udp.remotePort());
     udp.write((const uint8_t*)resp.c_str(), resp.length());
     udp.endPacket();

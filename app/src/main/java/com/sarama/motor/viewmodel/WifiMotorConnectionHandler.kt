@@ -226,6 +226,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 registerSmartStarterClick(incomingClicks, incomingProcessing)
             }
 
+            val isBlePush = event.ip == com.sarama.motor.network.MotorBleClient.BLE_HOST_LABEL
             transientState.update { current ->
                 val stableRssi = stabilizeRssiForUi(current.moduleRssi, event.rssi)
                 val stableLatency = current.lastCommandLatencyMs ?: 1L
@@ -233,16 +234,16 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     ?.takeIf { current.isModuleConnected && current.alarmVibrationAlert == null }
                 val base = current.copy(
                     isModuleConnected = true,
-                    isWebSocketConnected = true,
-                    isWebSocketReconnecting = false,
-                    wsReconnectAttempt = 0,
+                    isWebSocketConnected = if (isBlePush) current.isWebSocketConnected else true,
+                    isWebSocketReconnecting = if (isBlePush) current.isWebSocketReconnecting else false,
+                    wsReconnectAttempt = if (isBlePush) current.wsReconnectAttempt else 0,
                     walkAwayAlertMessage = null,
                     lastCommandLatencyMs = stableLatency,
                     moduleRssi = stableRssi,
                     moduleBatteryVolts = event.batteryVolts,
                     moduleCrankMinVolts = event.crankMinVolts ?: current.moduleCrankMinVolts,
                     moduleTempC = event.moduleTempC ?: current.moduleTempC,
-                    isBleActive = event.bleConnected == true || repository.isBleConnectedAndAuthed(),
+                    isBleActive = isBlePush || event.bleConnected == true || repository.isBleConnectedAndAuthed(),
                     lowBatteryAlertMessage = when {
                         event.batteryOvercharge == true -> {
                             val vText = event.batteryVolts?.let {
@@ -254,7 +255,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                             val vText = event.batteryVolts?.let {
                                 String.format(java.util.Locale.US, " (%.1fV)", it)
                             }.orEmpty()
-                            "Tegangan aki motor rendah$vText — Wi-Fi dihemat otomatis, segera isi/cek aki."
+                            "Tegangan aki rendah$vText — Wi-Fi dihemat otomatis, segera isi/cek aki."
                         }
                         event.batteryOvercharge == false || event.batteryLow == false -> null
                         else -> current.lowBatteryAlertMessage
@@ -275,12 +276,16 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 )
                 val withStatus = when {
                     parsed != null && parsed.triggerAlertVibration -> base.copy(
-                        ignitionOn = false,
-                        lockModeAman = true,
-                        engineStartedInCycle = false,
+                        ignitionOn = if (parsed.vehicleType == "car") parsed.ignitionOn else false,
+                        lockModeAman = if (parsed.vehicleType == "car") parsed.lockModeAman else true,
+                        engineStartedInCycle = if (parsed.vehicleType == "car") parsed.engineRunning else false,
                         warmUpTimer = WarmUpTimerState(),
                         pendingVoiceShutdownConfirmation = null,
-                        alarmVibrationAlert = "Peringatan Mode Aman: Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif!",
+                        alarmVibrationAlert = if (parsed.vehicleType == "car") {
+                            "Peringatan Alarm Mobil: Terdeteksi pintu dibuka paksa, getaran, atau pedal rem diinjak!"
+                        } else {
+                            "Peringatan Mode Aman: Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif!"
+                        },
                         connectionState = ConnectionBannerState.Online(
                             message = "PERINGATAN MODE AMAN",
                             latencyMs = stableLatency
@@ -291,7 +296,13 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                         base.copy(
                             alarmVibrationAlert = null,
                             ignitionOn = nextIgn,
-                            engineStartedInCycle = if (!nextIgn) false else (syncedEngineOnOverride ?: base.engineStartedInCycle),
+                            engineStartedInCycle = if (parsed.vehicleType == "car") {
+                                parsed.engineRunning
+                            } else if (!nextIgn) {
+                                false
+                            } else {
+                                syncedEngineOnOverride ?: base.engineStartedInCycle
+                            },
                             warmUpTimer = if (!nextIgn) WarmUpTimerState() else base.warmUpTimer,
                             pendingVoiceShutdownConfirmation = if (!nextIgn) null else base.pendingVoiceShutdownConfirmation,
                             lockModeAman = if (inFlightLockSeq == 0L) parsed.lockModeAman else base.lockModeAman,
@@ -307,7 +318,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                                 base.optimisticAutoStart
                             },
                             connectionState = stableOnlineState ?: ConnectionBannerState.Online(
-                                message = "Terhubung Langsung",
+                                message = if (isBlePush) "Terhubung via BLE 5.0" else "Terhubung Langsung",
                                 latencyMs = stableLatency
                             )
                         )
@@ -315,7 +326,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     else -> base.copy(
                         engineStartedInCycle = if (!base.ignitionOn) false else (syncedEngineOnOverride ?: base.engineStartedInCycle),
                         connectionState = stableOnlineState ?: ConnectionBannerState.Online(
-                            message = "Terhubung Langsung",
+                            message = if (isBlePush) "Terhubung via BLE 5.0" else "Terhubung Langsung",
                             latencyMs = stableLatency
                         )
                     )
@@ -344,7 +355,8 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 ignitionOn = latest.ignitionOn,
                 lockModeAman = latest.lockModeAman,
                 remoteFisikOn = latest.remoteFisikOn,
-                engineStartedInCycle = if (latest.ignitionOn) engineStartedInCycle else false
+                engineStartedInCycle = if (latest.ignitionOn) engineStartedInCycle else false,
+                parsedStatus = parsed
             )
 
             val seq = event.autoEventSeq
@@ -678,7 +690,7 @@ internal fun WifiMotorViewModel.performQuickReconnect(autoFallbackScan: Boolean)
                             )
                         )
                     }
-                    repository.connectBleAuto(effectiveSerial, timeoutMs = 4500L)
+                    repository.connectBleAuto(effectiveSerial, timeoutMs = 8500L)
                 } else {
                     false
                 }

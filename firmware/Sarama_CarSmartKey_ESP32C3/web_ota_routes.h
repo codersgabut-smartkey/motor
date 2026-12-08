@@ -1,10 +1,16 @@
 #pragma once
 #include <Arduino.h>
 #include <Update.h>
+#include <esp_task_wdt.h>
 #include "config.h"
+#include "crypto_auth.h"
 #include "state_globals.h"
 #include "car_storage.h"
 #include "car_actions.h"
+
+// Penanda identitas & versi resmi tertanam di biner .bin untuk validasi OtaFirmwareValidator Android
+static const char CAR_OTA_SIGNATURE_STAMP[] PROGMEM __attribute__((used)) =
+  OTA_MAGIC_MARKER "|" FIRMWARE_VERSION ";";
 
 void kirimHttpStatus() {
   String payload = buildStatusJson();
@@ -12,8 +18,45 @@ void kirimHttpStatus() {
   server.send(200, "application/json", payload);
 }
 
-static bool otaMarkerVerified = false;
-static char otaScanTail[40]   = {0};
+static bool   otaMarkerVerified  = false;
+static size_t otaMarkerMatchPos  = 0;
+static bool   otaUploadSeen      = false;
+static bool   otaUpdateAuth      = false;
+static bool   otaUpdateSucceeded = false;
+static String otaErrorMessage    = "";
+
+static void scanCarOtaMagicMarkerChunk(const uint8_t* data, size_t len) {
+  if (otaMarkerVerified || data == nullptr || len == 0) return;
+  static const char MARKER[] = OTA_MAGIC_MARKER;
+  const size_t markerLen = sizeof(MARKER) - 1;
+  for (size_t i = 0; i < len; i++) {
+    char ch = (char)data[i];
+    if (ch == MARKER[otaMarkerMatchPos]) {
+      otaMarkerMatchPos++;
+      if (otaMarkerMatchPos >= markerLen) {
+        otaMarkerVerified = true;
+        return;
+      }
+    } else {
+      otaMarkerMatchPos = (ch == MARKER[0]) ? 1 : 0;
+    }
+  }
+}
+
+static String jsonEscapeCar(const String& src) {
+  String out;
+  out.reserve(src.length() + 8);
+  for (size_t i = 0; i < src.length(); i++) {
+    char c = src[i];
+    if (c == '\\' || c == '"') {
+      out += '\\';
+      out += c;
+    } else if (c >= 0x20) {
+      out += c;
+    }
+  }
+  return out;
+}
 
 inline bool checkCarHttpAllowed(bool blockInSetupAp = true) {
   unsigned long now = millis();
@@ -22,6 +65,7 @@ inline bool checkCarHttpAllowed(bool blockInSetupAp = true) {
     server.send(429, "text/plain", "Terlalu banyak percobaan gagal. Tunggu 20 detik.");
     return false;
   }
+  resetAuthFailures();
   if (blockInSetupAp && inSetupApMode) {
     server.sendHeader("Connection", "close");
     server.send(409, "text/plain", "Modul dalam Mode Setup AP. Selesaikan pengaturan hotspot terlebih dahulu.");
@@ -30,141 +74,509 @@ inline bool checkCarHttpAllowed(bool blockInSetupAp = true) {
   return true;
 }
 
+void handleCarSetupInfo() {
+  if (isAuthLocked(millis())) {
+    server.sendHeader("Connection", "close");
+    server.send(429, "text/plain", "Terlalu banyak percobaan gagal. Tunggu 20 detik.");
+    return;
+  }
+  char serialHint[16];
+  formatMaskedSerialHint(cfg.deviceSerial, serialHint, sizeof(serialHint));
+  char apSsid[32];
+  snprintf(apSsid, sizeof(apSsid), "%s%04X", SETUP_AP_PREFIX, (unsigned int)(getDeviceChipId32() & 0xFFFFU));
+  bool usesSerialPass = (COMMERCIAL_LOCKED_SETUP_AP && strlen(cfg.deviceSerial) >= 8);
+
+  String j;
+  j.reserve(320);
+  j += F("{\"ok\":true,\"device\":\"");
+  j += DEVICE_NAME;
+  j += F("\",\"vehicleType\":\"" VEHICLE_TYPE "\",\"firmware\":\"" FIRMWARE_VERSION "\",\"setupMode\":");
+  j += (inSetupApMode ? F("true") : F("false"));
+  j += F(",\"provisioned\":");
+  j += (cfg.wifiProvisioned ? F("true") : F("false"));
+  j += F(",\"serialHint\":\"");
+  j += serialHint;
+  j += F("\",\"requireSerial\":");
+  j += (REQUIRE_SERIAL_LOCK ? F("true") : F("false"));
+  j += F(",\"apSsid\":\"");
+  j += jsonEscapeCar(String(apSsid));
+  j += F("\",\"apPassMode\":\"");
+  j += (usesSerialPass ? F("serial") : F("default"));
+  j += F("\",\"apIp\":\"192.168.4.1\"}");
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json", j);
+}
+
 void handleSetupPage() {
   if (!inSetupApMode && REQUIRE_SERIAL_LOCK) {
     server.sendHeader("Connection", "close");
     server.send(403, "text/plain", "Halaman setup hanya dapat diakses saat Mode Setup AP.");
     return;
   }
-  String html = F("<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>Setup Autora Pro</title></head><body style='font-family:sans-serif;max-width:420px;margin:20px auto;padding:0 16px'>");
-  html += F("<h2>Pengaturan Hotspot & Serial Mobil</h2><form method='POST' action='/setup/save'>");
+  String html = F("<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>Setup Bikora Car Pro</title></head><body style='font-family:sans-serif;max-width:420px;margin:20px auto;padding:0 16px'>");
+  html += F("<h2>Pengaturan Hotspot &amp; Serial Mobil</h2><form method='POST' action='/setup/save'>");
   html += F("Serial Perangkat (kosongkan jika tidak diubah):<br><input name='serial' placeholder='CAR...' style='width:100%;padding:8px'><br><br>");
   html += "SSID Hotspot HP:<br><input name='ssid' value='" + String(cfg.ssid) + "' style='width:100%;padding:8px'><br><br>";
   html += F("Password Hotspot:<br><input name='pass' type='password' placeholder='Masukkan password hotspot' style='width:100%;padding:8px'><br><br>");
-  html += F("<button type='submit' style='padding:10px 18px'>Simpan & Restart</button></form></body></html>");
+  html += F("<button type='submit' style='padding:10px 18px'>Simpan &amp; Restart</button></form></body></html>");
+  server.sendHeader("Connection", "close");
   server.send(200, "text/html", html);
 }
 
-void handleSetupSave() {
-  if (!inSetupApMode && REQUIRE_SERIAL_LOCK) {
-    server.send(403, "text/plain", "Hanya dapat diubah saat Mode Setup AP.");
+void handleCarProvisionWifi(bool requireSetupApOnly) {
+  if (!checkCarHttpAllowed(false)) return;
+  if (requireSetupApOnly && !inSetupApMode && REQUIRE_SERIAL_LOCK) {
+    server.sendHeader("Connection", "close");
+    server.send(403, "application/json", "{\"ok\":false,\"message\":\"Hanya dapat diubah saat Mode Setup AP.\"}");
     return;
   }
-  if (server.hasArg("ssid")) {
-    strncpy(cfg.ssid, server.arg("ssid").c_str(), sizeof(cfg.ssid) - 1);
-    cfg.ssid[sizeof(cfg.ssid) - 1] = '\0';
-    cfg.wifiProvisioned = (strlen(cfg.ssid) > 0);
+  if (kontakHidup || mesinHidup || startState != START_IDLE) {
+    server.sendHeader("Connection", "close");
+    server.send(409, "application/json", "{\"ok\":false,\"message\":\"Matikan kontak dan mesin mobil terlebih dahulu sebelum mengubah WiFi Hotspot.\"}");
+    return;
   }
-  if (server.hasArg("pass") && server.arg("pass").length() > 0) {
-    strncpy(cfg.pass, server.arg("pass").c_str(), sizeof(cfg.pass) - 1);
-    cfg.pass[sizeof(cfg.pass) - 1] = '\0';
+
+  String ssid = server.hasArg("ssid") ? server.arg("ssid") : "";
+  String pass = server.hasArg("pass") ? server.arg("pass") : "";
+  String newSerial = server.hasArg("newSerial") ? server.arg("newSerial")
+                   : (server.hasArg("serial") ? server.arg("serial") : "");
+  ssid.trim();
+  ssid.replace("\r", "");
+  ssid.replace("\n", "");
+  pass.replace("\r", "");
+  pass.replace("\n", "");
+  newSerial.trim();
+
+  if (ssid.length() < 1 || ssid.length() > 32) {
+    server.sendHeader("Connection", "close");
+    server.send(400, "application/json", "{\"ok\":false,\"message\":\"Nama WiFi / Hotspot harus 1 hingga 32 karakter.\"}");
+    return;
   }
-  if (server.hasArg("serial") && server.arg("serial").length() >= 8) {
-    strncpy(cfg.deviceSerial, server.arg("serial").c_str(), sizeof(cfg.deviceSerial) - 1);
+  if (pass.length() > 0 && (pass.length() < 8 || pass.length() > 63)) {
+    server.sendHeader("Connection", "close");
+    server.send(400, "application/json", "{\"ok\":false,\"message\":\"Password Hotspot WPA2 harus 8 hingga 63 karakter (atau kosongkan jika terbuka).\"}");
+    return;
+  }
+
+  strncpy(cfg.ssid, ssid.c_str(), sizeof(cfg.ssid) - 1);
+  cfg.ssid[sizeof(cfg.ssid) - 1] = '\0';
+  strncpy(cfg.pass, pass.c_str(), sizeof(cfg.pass) - 1);
+  cfg.pass[sizeof(cfg.pass) - 1] = '\0';
+  cfg.wifiProvisioned = true;
+
+  if (inSetupApMode && newSerial.length() > 0 && !newSerial.equalsIgnoreCase(cfg.deviceSerial)) {
+    if (!isValidSerialString(newSerial.c_str())) {
+      server.sendHeader("Connection", "close");
+      server.send(400, "application/json", "{\"ok\":false,\"message\":\"Serial Number wajib 6 hingga 20 huruf/angka tanpa spasi.\"}");
+      return;
+    }
+    strncpy(cfg.deviceSerial, newSerial.c_str(), sizeof(cfg.deviceSerial) - 1);
     cfg.deviceSerial[sizeof(cfg.deviceSerial) - 1] = '\0';
   }
+
   saveConfig();
   flushConfigNow();
   bip(2, 120, 120, true);
   kedipSein(2);
-  server.send(200, "text/plain", "Konfigurasi tersimpan! Modul akan restart...");
+
+  String json = "{\"ok\":true,\"message\":\"Hotspot '" + jsonEscapeCar(ssid) +
+                "' tersimpan! Modul akan restart dan menyambung ke Hotspot HP.\",\"mode\":\"STA\",\"deviceSerial\":\"" +
+                jsonEscapeCar(String(cfg.deviceSerial)) + "\"}";
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json", json);
+  otaRebootPending = true;
+  otaRebootAtMs = millis() + 750UL;
+}
+
+void handleCarResetWifi() {
+  if (!checkCarHttpAllowed(false)) return;
+  if (cfg.modeAman || kontakHidup || mesinHidup || startState != START_IDLE) {
+    server.sendHeader("Connection", "close");
+    server.send(409, "application/json", "{\"ok\":false,\"message\":\"Matikan kontak, mesin, dan Mode Aman terlebih dahulu sebelum mereset Hotspot.\"}");
+    return;
+  }
+  cfg.ssid[0] = '\0';
+  cfg.pass[0] = '\0';
+  cfg.wifiProvisioned = false;
+  saveConfig();
+  flushConfigNow();
+  bip(3, 150, 100, true);
+  kedipSein(3);
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json", "{\"ok\":true,\"message\":\"Pengaturan Hotspot dihapus. Modul masuk Mode Setup AP...\",\"mode\":\"AP\"}");
   otaRebootPending = true;
   otaRebootAtMs = millis() + 800UL;
 }
 
-void daftarkanRoutes() {
-  String base = "/" + String(cfg.deviceSerial);
+void handleCarHandshake() {
+  if (!checkCarHttpAllowed(false)) return;
+  String json = buildCarHandshakeJson();
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json", json);
+}
 
-  server.on("/", HTTP_GET, handleSetupPage);
-  server.on("/setup/save", HTTP_POST, handleSetupSave);
-  server.on("/setup/info", HTTP_GET, []() {
-    String j = "{\"device\":\"" + String(DEVICE_NAME) + "\",\"vehicleType\":\"" VEHICLE_TYPE "\",\"firmware\":\"" FIRMWARE_VERSION "\",\"setupMode\":" + String(inSetupApMode ? "true" : "false") + "}";
-    server.send(200, "application/json", j);
-  });
-
-  server.on(base + "/sistem/status",         HTTP_GET, []() { if (!checkCarHttpAllowed(false)) return; kirimHttpStatus(); });
-  server.on(base + "/pintu/kunci",           HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("pintu/kunci"); kirimHttpStatus(); });
-  server.on(base + "/pintu/buka",            HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("pintu/buka"); kirimHttpStatus(); });
-  server.on(base + "/mesin/start",           HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("mesin/start"); kirimHttpStatus(); });
-  server.on(base + "/mesin/stop",            HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("mesin/stop"); kirimHttpStatus(); });
-  server.on(base + "/starter/tekan",         HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("starter/tekan"); kirimHttpStatus(); });
-  server.on(base + "/kontak/on",             HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("kontak/on"); kirimHttpStatus(); });
-  server.on(base + "/kontak/off",            HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("kontak/off"); kirimHttpStatus(); });
-  server.on(base + "/ac/on",                 HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("ac/on"); kirimHttpStatus(); });
-  server.on(base + "/ac/off",                HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("ac/off"); kirimHttpStatus(); });
-  server.on(base + "/lampu/sein/on",         HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("lampu/sein/on"); kirimHttpStatus(); });
-  server.on(base + "/lampu/sein/off",        HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("lampu/sein/off"); kirimHttpStatus(); });
-  server.on(base + "/lampu/hazard",          HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("lampu/hazard"); kirimHttpStatus(); });
-  server.on(base + "/keamanan/aman",         HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("keamanan/aman"); kirimHttpStatus(); });
-  server.on(base + "/keamanan/normal",       HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("keamanan/normal"); kirimHttpStatus(); });
-  server.on(base + "/pencarian/sirine/on",   HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("pencarian/sirine/on"); kirimHttpStatus(); });
-  server.on(base + "/pencarian/sirine/off",  HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("pencarian/sirine/off"); kirimHttpStatus(); });
-  server.on(base + "/fitur/alarm_rem/on",    HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/alarm_rem/on"); kirimHttpStatus(); });
-  server.on(base + "/fitur/alarm_rem/off",   HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/alarm_rem/off"); kirimHttpStatus(); });
-  server.on(base + "/fitur/senyap/on",       HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/senyap/on"); kirimHttpStatus(); });
-  server.on(base + "/fitur/senyap/off",      HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/senyap/off"); kirimHttpStatus(); });
-  server.on(base + "/fitur/kunci_otomatis/on",  HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/kunci_otomatis/on"); kirimHttpStatus(); });
-  server.on(base + "/fitur/kunci_otomatis/off", HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/kunci_otomatis/off"); kirimHttpStatus(); });
-  server.on(base + "/fitur/remote_rf/on",    HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/remote_rf/on"); kirimHttpStatus(); });
-  server.on(base + "/fitur/remote_rf/off",   HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/remote_rf/off"); kirimHttpStatus(); });
-  server.on(base + "/fitur/proximity/on",    HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/proximity/on"); kirimHttpStatus(); });
-  server.on(base + "/fitur/proximity/off",   HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/proximity/off"); kirimHttpStatus(); });
-  server.on(base + "/fitur/proximity/dekat", HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/proximity/dekat"); kirimHttpStatus(); });
-  server.on(base + "/fitur/proximity/jauh",  HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("fitur/proximity/jauh"); kirimHttpStatus(); });
-  server.on(base + "/remote_rf/rekam/kunci", HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("remote_rf/rekam/kunci"); kirimHttpStatus(); });
-  server.on(base + "/remote_rf/rekam/buka",  HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("remote_rf/rekam/buka"); kirimHttpStatus(); });
-  server.on(base + "/remote_rf/rekam/mesin", HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("remote_rf/rekam/mesin"); kirimHttpStatus(); });
-  server.on(base + "/remote_rf/rekam/aman",  HTTP_GET, []() { if (!checkCarHttpAllowed()) return; eksekusiPerintah("remote_rf/rekam/aman"); kirimHttpStatus(); });
-
-  server.on(base + "/ota", HTTP_POST, []() {
-    server.sendHeader("Connection", "close");
-    if (Update.hasError() || !otaMarkerVerified) {
-      Update.abort();
-      server.send(400, "application/json", "{\"ok\":false,\"message\":\"Update OTA ditolak (binary tidak valid atau gagal)\"}");
-    } else {
-      bip(3, 120, 120, true);
-      server.send(200, "application/json", "{\"ok\":true,\"message\":\"OTA berhasil, restart...\"}");
-      otaRebootPending = true;
-      otaRebootAtMs = millis() + 800UL;
+void handleCarStarterCal() {
+  if (!checkCarHttpAllowed()) return;
+  if (server.hasArg("crank") || server.hasArg("pump")) {
+    if (startState != START_IDLE) {
+      server.sendHeader("Connection", "close");
+      server.send(409, "application/json", "{\"ok\":false,\"message\":\"Tunggu proses starter selesai terlebih dahulu.\"}");
+      return;
     }
-  }, []() {
-    HTTPUpload& upload = server.upload();
-    const size_t markerLen = strlen(OTA_MAGIC_MARKER);
-    if (upload.status == UPLOAD_FILE_START) {
-      otaMarkerVerified = false;
-      otaScanTail[0] = '\0';
-      if (inSetupApMode || cfg.modeAman || mesinHidup || kontakHidup) return;
-      mySwitch.disableReceive();
-      Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH);
-    } else if (upload.status == UPLOAD_FILE_WRITE) {
-      if (!Update.hasError() && Update.isRunning()) {
-        if (!otaMarkerVerified) {
-          // Pindai marker OTA_MAGIC_MARKER lintas batas chunk agar tidak bisa diflash firmware asing
-          size_t tailLen = strlen(otaScanTail);
-          for (size_t i = 0; i < upload.currentSize; i++) {
-            char c = (char)upload.buf[i];
-            if (tailLen < sizeof(otaScanTail) - 1) {
-              otaScanTail[tailLen++] = c;
-              otaScanTail[tailLen] = '\0';
-            } else {
-              memmove(otaScanTail, otaScanTail + 1, sizeof(otaScanTail) - 2);
-              otaScanTail[sizeof(otaScanTail) - 2] = c;
-              otaScanTail[sizeof(otaScanTail) - 1] = '\0';
-            }
-            if (tailLen >= markerLen && memcmp(otaScanTail + tailLen - markerLen, OTA_MAGIC_MARKER, markerLen) == 0) {
-              otaMarkerVerified = true;
-              break;
-            }
-          }
+    int crankVal = server.hasArg("crank") ? server.arg("crank").toInt() : (int)cfg.durasiCrankMs;
+    int pumpVal  = server.hasArg("pump")  ? server.arg("pump").toInt()  : (int)cfg.durasiEcuMs;
+    cfg.durasiCrankMs = (uint16_t)constrain(crankVal, 400, 2500);
+    cfg.durasiEcuMs   = (uint16_t)constrain(pumpVal, 0, 4000);
+    saveConfig();
+    flushConfigNow();
+    bip(1, 90, 0);
+    broadcastStatusAll();
+  }
+  char respBuf[160];
+  snprintf(respBuf, sizeof(respBuf),
+           "{\"ok\":true,\"starterCrankMs\":%u,\"fuelPumpDelayMs\":%u}",
+           (unsigned int)cfg.durasiCrankMs,
+           (unsigned int)cfg.durasiEcuMs);
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json", respBuf);
+}
+
+void handleCarRfStateJson() {
+  if (!checkCarHttpAllowed(false)) return;
+  unsigned long now = millis();
+  int learnLeftSec = 0;
+  if (rfLearnSlot != RF_LEARN_NONE && rfLearnStartMs != 0) {
+    unsigned long elapsed = elapsedSince(now, rfLearnStartMs);
+    if (elapsed < RF_LEARN_TIMEOUT_MS) {
+      learnLeftSec = (int)((RF_LEARN_TIMEOUT_MS - elapsed + 999UL) / 1000UL);
+    }
+  }
+  int uiSlot = 0;
+  if      (rfLearnSlot == RF_LEARN_AMAN)  uiSlot = 1;
+  else if (rfLearnSlot == RF_LEARN_BUKA)  uiSlot = 2;
+  else if (rfLearnSlot == RF_LEARN_KUNCI) uiSlot = 3;
+  else if (rfLearnSlot == RF_LEARN_MESIN) uiSlot = 4;
+
+  String json;
+  json.reserve(240);
+  json += F("{\"ok\":true,\"remoteOn\":");
+  json += (cfg.remoteRFAktif ? F("true") : F("false"));
+  json += F(",\"modeAman\":");
+  json += (cfg.modeAman ? F("true") : F("false"));
+  json += F(",\"kontakOn\":");
+  json += ((kontakHidup || mesinHidup || startState != START_IDLE) ? F("true") : F("false"));
+  json += F(",\"learning\":");
+  json += String(uiSlot);
+  json += F(",\"learnLeftSec\":");
+  json += String(learnLeftSec);
+  json += F(",\"lastSeen\":");
+  json += String(lastRfCode);
+  json += F(",\"normal\":");
+  json += String(cfg.rfBuka);
+  json += F(",\"aman\":");
+  json += String(cfg.rfModeAman);
+  json += F(",\"beep\":");
+  json += String(cfg.rfKunci);
+  json += F(",\"startStop\":");
+  json += String(cfg.rfMesin);
+  json += '}';
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json", json);
+}
+
+void handleCarRfLearn() {
+  if (!checkCarHttpAllowed()) return;
+  if (cfg.modeAman) {
+    rfLearnSlot = RF_LEARN_NONE;
+    server.sendHeader("Connection", "close");
+    server.send(409, "text/plain", "Matikan Mode Aman terlebih dahulu sebelum pairing remote.");
+    return;
+  }
+  if (kontakHidup || mesinHidup || startState != START_IDLE) {
+    rfLearnSlot = RF_LEARN_NONE;
+    server.sendHeader("Connection", "close");
+    server.send(409, "text/plain", "Matikan kontak dan mesin terlebih dahulu sebelum pairing remote.");
+    return;
+  }
+  int slot = server.hasArg("slot") ? server.arg("slot").toInt() : 0;
+  switch (slot) {
+    case 1: rfLearnSlot = RF_LEARN_AMAN;  break;
+    case 2: rfLearnSlot = RF_LEARN_BUKA;  break;
+    case 3: rfLearnSlot = RF_LEARN_KUNCI; break;
+    case 4: rfLearnSlot = RF_LEARN_MESIN; break;
+    default:
+      rfLearnSlot = RF_LEARN_NONE;
+      server.sendHeader("Connection", "close");
+      server.send(400, "text/plain", "Slot remote harus 1..4.");
+      return;
+  }
+  rfLearnStartMs = millis();
+  bip(1, 120, 0, true);
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/plain", "OK");
+}
+
+void handleCarRfCancel() {
+  if (!checkCarHttpAllowed(false)) return;
+  rfLearnSlot = RF_LEARN_NONE;
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/plain", "OK");
+}
+
+void handleCarRfClear() {
+  if (!checkCarHttpAllowed()) return;
+  if (cfg.modeAman || kontakHidup || mesinHidup || startState != START_IDLE) {
+    server.sendHeader("Connection", "close");
+    server.send(409, "text/plain", "Matikan kontak, mesin, dan Mode Aman terlebih dahulu sebelum menghapus kode remote.");
+    return;
+  }
+  rfLearnSlot = RF_LEARN_NONE;
+  cfg.rfKunci = cfg.rfBuka = cfg.rfMesin = cfg.rfModeAman = 0;
+  saveConfig();
+  flushConfigNow();
+  bip(1, 350, 0, true);
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/plain", "OK");
+}
+
+void handleCarOtaInfo() {
+  if (!checkCarHttpAllowed(false)) return;
+  char stampFirst = pgm_read_byte(CAR_OTA_SIGNATURE_STAMP);
+  (void)stampFirst;
+  server.sendHeader("Connection", "close");
+  server.send(200, "application/json",
+              "{\"ok\":true,\"ota\":true,\"md5Required\":false,\"md5Supported\":true,\"signatureGuard\":true,\"vehicleType\":\"" VEHICLE_TYPE "\",\"board\":\"ESP32-C3 SuperMini (Car V4.3 X3)\",\"firmware\":\"" FIRMWARE_VERSION "\"}");
+}
+
+void handleCarOtaUploadChunk() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    otaUploadSeen = true;
+    otaUpdateAuth = false;
+    otaUpdateSucceeded = false;
+    otaMarkerVerified = false;
+    otaMarkerMatchPos = 0;
+    otaErrorMessage = "";
+
+    if (isAuthLocked(millis())) {
+      otaErrorMessage = "Terlalu banyak percobaan Serial salah. Tunggu 20 detik.";
+      return;
+    }
+    resetAuthFailures();
+    if (inSetupApMode) {
+      otaErrorMessage = "Keluar dari Mode Setup WiFi terlebih dahulu sebelum update OTA.";
+      return;
+    }
+    if (cfg.modeAman) {
+      otaErrorMessage = "Matikan Mode Aman terlebih dahulu sebelum update OTA.";
+      return;
+    }
+    if (mesinHidup || kontakHidup || startState != START_IDLE) {
+      otaErrorMessage = "Matikan kontak dan mesin mobil terlebih dahulu sebelum update OTA.";
+      return;
+    }
+
+    String expectedMd5 = server.hasHeader("X-Firmware-MD5")
+      ? server.header("X-Firmware-MD5")
+      : (server.hasArg("md5") ? server.arg("md5") : "");
+    expectedMd5.trim();
+    expectedMd5.toLowerCase();
+    if (expectedMd5.length() > 0 && !isValidMd5Hex32(expectedMd5)) {
+      otaErrorMessage = "Checksum MD5 firmware tidak valid (harus 32 hex).";
+      return;
+    }
+
+    flushConfigNow();
+    mySwitch.disableReceive();
+    otaUpdateAuth = true;
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
+      otaUpdateAuth = false;
+      mySwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RX));
+      otaErrorMessage = "Memori flash tidak mencukupi (err=" + String(Update.getError()) + ").";
+      return;
+    }
+    if (expectedMd5.length() == 32) {
+      Update.setMD5(expectedMd5.c_str());
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (otaUpdateAuth && !Update.hasError()) {
+      yield();
+      if (upload.totalSize == 0) {
+        if (upload.currentSize < 1 || upload.buf[0] != 0xE9) {
+          Update.abort();
+          otaUpdateAuth = false;
+          mySwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RX));
+          otaErrorMessage = "File firmware bukan biner ESP32-C3 (.bin) yang valid.";
+          return;
         }
-        Update.write(upload.buf, upload.currentSize);
       }
-    } else if (upload.status == UPLOAD_FILE_END) {
-      if (otaMarkerVerified) {
-        Update.end(true);
+      scanCarOtaMagicMarkerChunk(upload.buf, upload.currentSize);
+      esp_task_wdt_reset();
+      if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+        otaErrorMessage = "Gagal menulis firmware ke flash (err=" + String(Update.getError()) + ").";
+      }
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (otaUpdateAuth) {
+      if (otaErrorMessage.length() == 0 && upload.totalSize < 65536UL) {
+        Update.abort();
+        otaErrorMessage = "Data firmware tidak lengkap atau terlalu kecil (minimal 64 KB).";
+      } else if (otaErrorMessage.length() == 0 && !otaMarkerVerified) {
+        Update.abort();
+        otaErrorMessage = "File firmware ditolak: bukan biner resmi Bikora Car SmartKey.";
+      } else if (otaErrorMessage.length() == 0) {
+        if (Update.end(true)) {
+          otaUpdateSucceeded = true;
+        } else {
+          otaErrorMessage = "Validasi checksum/firmware gagal (err=" + String(Update.getError()) + ").";
+        }
       } else {
         Update.abort();
       }
+      if (!otaUpdateSucceeded) {
+        mySwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RX));
+      }
     }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (otaUpdateAuth) {
+      Update.abort();
+      otaUpdateAuth = false;
+      otaMarkerVerified = false;
+      otaMarkerMatchPos = 0;
+      mySwitch.enableReceive(digitalPinToInterrupt(PIN_RF_RX));
+      otaErrorMessage = "Upload firmware dibatalkan sebelum selesai.";
+    }
+  }
+}
+
+void handleCarOtaFinished() {
+  server.sendHeader("Connection", "close");
+  bool seen = otaUploadSeen;
+  bool ok = seen && otaUpdateSucceeded;
+  String errMsg = otaErrorMessage;
+
+  otaUploadSeen = false;
+  otaUpdateSucceeded = false;
+  otaUpdateAuth = false;
+  otaMarkerVerified = false;
+  otaMarkerMatchPos = 0;
+  otaErrorMessage = "";
+
+  if (!seen) {
+    server.send(400, "application/json", "{\"ok\":false,\"message\":\"File firmware (.bin) tidak ditemukan pada permintaan OTA.\"}");
+    return;
+  }
+  if (ok) {
+    bip(3, 120, 120, true);
+    server.send(200, "application/json", "{\"ok\":true,\"message\":\"Firmware mobil berhasil diperbarui. Modul sedang restart...\"}");
+    otaRebootPending = true;
+    otaRebootAtMs = millis() + 850UL;
+  } else {
+    String finalErr = errMsg.length() > 0 ? errMsg : String("Update OTA ditolak (binary tidak valid atau gagal).");
+    int code = (finalErr.indexOf("kontak") >= 0 || finalErr.indexOf("Mode Aman") >= 0 || finalErr.indexOf("Setup WiFi") >= 0) ? 409 : 400;
+    server.send(code, "application/json", "{\"ok\":false,\"message\":\"" + jsonEscapeCar(finalErr) + "\"}");
+  }
+}
+
+static void registerCarSerialCaseOta(const char* serialActive) {
+  if (!serialActive || strlen(serialActive) == 0) return;
+  const char* suffixes[2] = { "ota", "/ota" };
+  String variants[4];
+  int vCount = 0;
+  String exact(serialActive);
+  variants[vCount++] = exact;
+  String up = exact; up.toUpperCase();
+  if (!up.equals(exact)) variants[vCount++] = up;
+  String lo = exact; lo.toLowerCase();
+  if (!lo.equals(exact) && !lo.equals(up)) variants[vCount++] = lo;
+  if (lo.length() > 0 && lo[0] >= 'a' && lo[0] <= 'z') {
+    String ti = lo;
+    ti.setCharAt(0, (char)(ti[0] - 32));
+    if (!ti.equals(exact) && !ti.equals(up) && !ti.equals(lo)) variants[vCount++] = ti;
+  }
+  for (int i = 0; i < vCount; i++) {
+    for (int s = 0; s < 2; s++) {
+      String path = String("/") + variants[i] + suffixes[s];
+      server.on(path.c_str(), HTTP_GET, handleCarOtaInfo);
+      server.on(path.c_str(), HTTP_POST, handleCarOtaFinished, handleCarOtaUploadChunk);
+    }
+  }
+}
+
+void daftarkanRoutes() {
+  static const char* COLLECTED_HEADERS[] = { "X-Firmware-MD5" };
+  server.collectHeaders(COLLECTED_HEADERS, static_cast<size_t>(1));
+
+  server.on("/", HTTP_GET, handleSetupPage);
+  server.on("/setup/save", HTTP_POST, []() { handleCarProvisionWifi(true); });
+  server.on("/setup/info", HTTP_GET, handleCarSetupInfo);
+
+  // Daftarkan endpoint OTA (mendukung /<SERIAL>ota dan /<SERIAL>/ota, case-insensitive)
+  registerCarSerialCaseOta(cfg.deviceSerial);
+
+  // Dispatcher utama case-insensitive untuk seluruh endpoint serial-prefixed (GET & POST):
+  // mencakup sistem/status, sistem/info, semua kontrol pintu/mesin/AC/sein/sirine/fitur/RF,
+  // seluruh perintah AUX (bagasi/buka, aux/1, aux/2, aux/cfg/..., aux/window_up/down/welcome),
+  // starter/lepas, startercal, rfstate/rflearn/rfcancel/rfclear, setup/wifi & setup/resetwifi.
+  server.onNotFound([]() {
+    String uri = server.uri();
+    if (uri.equalsIgnoreCase("/favicon.ico") || uri.equalsIgnoreCase("/robots.txt")) {
+      server.send(404, "text/plain", "Not found");
+      return;
+    }
+
+    String normUri = uri;
+    while (normUri.startsWith("/")) normUri.remove(0, 1);
+    normUri.replace("%20", " ");
+
+    String prefix(cfg.deviceSerial);
+    if (prefix.length() > 0 && startsWithIgnoreCase(normUri, prefix)) {
+      String subCmd = normUri.substring(prefix.length());
+      while (subCmd.startsWith("/")) subCmd.remove(0, 1);
+      subCmd.trim();
+
+      if (subCmd.equalsIgnoreCase("setup/wifi")) {
+        handleCarProvisionWifi(false);
+        return;
+      }
+      if (subCmd.equalsIgnoreCase("setup/resetwifi")) {
+        handleCarResetWifi();
+        return;
+      }
+      if (subCmd.equalsIgnoreCase("startercal")) {
+        handleCarStarterCal();
+        return;
+      }
+      if (server.method() == HTTP_GET) {
+        if (subCmd.length() == 0 || subCmd.equalsIgnoreCase("sistem/status")) {
+          if (!checkCarHttpAllowed(false)) return;
+          kirimHttpStatus();
+          return;
+        }
+        if (subCmd.equalsIgnoreCase("sistem/info")) {
+          handleCarHandshake();
+          return;
+        }
+        if (subCmd.equalsIgnoreCase("ota")) {
+          handleCarOtaInfo();
+          return;
+        }
+        if (subCmd.equalsIgnoreCase("rfstate"))  { handleCarRfStateJson(); return; }
+        if (subCmd.equalsIgnoreCase("rflearn"))  { handleCarRfLearn();     return; }
+        if (subCmd.equalsIgnoreCase("rfcancel")) { handleCarRfCancel();    return; }
+        if (subCmd.equalsIgnoreCase("rfclear"))  { handleCarRfClear();     return; }
+
+        if (!checkCarHttpAllowed()) return;
+        eksekusiPerintah(subCmd);
+        kirimHttpStatus();
+        return;
+      }
+    }
+
+    if (REQUIRE_SERIAL_LOCK) {
+      recordAuthFailure(millis());
+    }
+    server.sendHeader("Connection", "close");
+    server.send(404, "text/plain", "Perintah tidak dikenali atau Kode Perangkat tidak cocok.");
   });
 }

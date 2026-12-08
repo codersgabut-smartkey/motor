@@ -33,7 +33,7 @@ class MotorWidgetProvider : AppWidgetProvider() {
                 val title = motor?.name ?: context.getString(R.string.widget_title)
                 val ipLabel = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: settings.activeIp
                 val activeSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
-                val showSeat = motor?.hasSeatActuator ?: true
+                val showSeat = motor?.hasSeatActuator ?: false
                 val snap = repo.liveSnapshot.value
 
                 updateWidgetIds(

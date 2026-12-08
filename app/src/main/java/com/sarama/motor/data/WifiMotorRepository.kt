@@ -130,15 +130,16 @@ class WifiMotorRepository(
             }
         }
         // Real-time repository-level WebSocket + BLE 5.0 status collector: keeps liveSnapshot & Home Screen widget
-        // synced instantaneously when RF Remote / physical key / vibration sensor changes state even in background.
+        // synced instantaneously when RF Remote / physical key / vibration sensor / AUX timers change state.
         bookkeepingScope.launch {
             wsEvents.collect { event ->
                 if (event is WsModuleEvent.StatusPush && event.parsedStatus != null) {
                     val parsed = event.parsedStatus
                     val prev = _liveSnapshot.value
-                    val nextIgnition = if (parsed.triggerAlertVibration) false else parsed.ignitionOn
-                    val nextLockAman = if (parsed.triggerAlertVibration) true else parsed.lockModeAman
+                    val nextIgnition = if (parsed.triggerAlertVibration && parsed.vehicleType != "car") false else parsed.ignitionOn
+                    val nextLockAman = if (parsed.triggerAlertVibration && parsed.vehicleType != "car") true else parsed.lockModeAman
                     val nextEngine = when {
+                        parsed.vehicleType == "car" -> parsed.engineRunning
                         !nextIgnition -> false
                         event.engineOn != null -> event.engineOn
                         else -> prev.engineStartedInCycle
@@ -147,7 +148,8 @@ class WifiMotorRepository(
                         ignitionOn = nextIgnition,
                         lockModeAman = nextLockAman,
                         remoteFisikOn = if (parsed.hasExtendedRemote) parsed.remoteOn else prev.remoteFisikOn,
-                        engineStartedInCycle = nextEngine
+                        engineStartedInCycle = nextEngine,
+                        parsedStatus = parsed
                     )
                     if (event.starterCrankMs != null || event.fuelPumpDelayMs != null) {
                         val current = cachedSettings
@@ -215,24 +217,64 @@ class WifiMotorRepository(
         lockModeAman: Boolean,
         remoteFisikOn: Boolean,
         engineStartedInCycle: Boolean = _liveSnapshot.value.engineStartedInCycle,
-        lastAction: MotorAction? = _liveSnapshot.value.lastAction
+        lastAction: MotorAction? = _liveSnapshot.value.lastAction,
+        parsedStatus: com.sarama.motor.network.ModuleStatusBits? = null
     ) {
-        val normalizedEngine = if (ignitionOn) engineStartedInCycle else false
+        val normalizedEngine = if (ignitionOn || parsedStatus?.vehicleType == "car") {
+            if (parsedStatus?.vehicleType == "car") parsedStatus.engineRunning else engineStartedInCycle
+        } else {
+            false
+        }
         val prev = _liveSnapshot.value
+        val carPayload = parsedStatus?.takeIf { it.vehicleType == "car" }
+        val nextAcOn = carPayload?.acOn ?: prev.acOn
+        val nextDoorsLocked = carPayload?.doorsLocked ?: prev.doorsLocked
+        val nextHazardOn = carPayload?.hazardOn ?: prev.hazardOn
+        val nextAlarmDoor = carPayload?.alarmDoor ?: prev.alarmDoor
+        val nextAlarmBrake = carPayload?.alarmBrake ?: prev.alarmBrake
+        val nextHandbrakeOn = carPayload?.handbrakeOn ?: prev.handbrakeOn
+        val nextAutoLockRemOn = carPayload?.autoLockRemOn ?: prev.autoLockRemOn
+        val nextAux1On = carPayload?.aux1On ?: prev.aux1On
+        val nextAux2On = carPayload?.aux2On ?: prev.aux2On
+        val nextDetectedType = parsedStatus?.vehicleType?.takeIf { it.isNotBlank() } ?: prev.detectedVehicleType
+        val nextBatteryVolts = parsedStatus?.batteryVolts?.takeIf { it > 0f } ?: prev.batteryVolts
+
         if (prev.updatedAtMs > 0L &&
             prev.ignitionOn == ignitionOn &&
             prev.lockModeAman == lockModeAman &&
             prev.remoteFisikOn == remoteFisikOn &&
             prev.engineStartedInCycle == normalizedEngine &&
-            prev.lastAction == lastAction
+            prev.lastAction == lastAction &&
+            prev.acOn == nextAcOn &&
+            prev.doorsLocked == nextDoorsLocked &&
+            prev.hazardOn == nextHazardOn &&
+            prev.alarmDoor == nextAlarmDoor &&
+            prev.alarmBrake == nextAlarmBrake &&
+            prev.handbrakeOn == nextHandbrakeOn &&
+            prev.autoLockRemOn == nextAutoLockRemOn &&
+            prev.aux1On == nextAux1On &&
+            prev.aux2On == nextAux2On &&
+            prev.detectedVehicleType == nextDetectedType &&
+            prev.batteryVolts == nextBatteryVolts
         ) {
             return
         }
-        _liveSnapshot.value = LiveMotorButtonSnapshot(
+        _liveSnapshot.value = prev.copy(
             ignitionOn = ignitionOn,
             lockModeAman = lockModeAman,
             remoteFisikOn = remoteFisikOn,
             engineStartedInCycle = normalizedEngine,
+            acOn = nextAcOn,
+            doorsLocked = nextDoorsLocked,
+            hazardOn = nextHazardOn,
+            alarmDoor = nextAlarmDoor,
+            alarmBrake = nextAlarmBrake,
+            handbrakeOn = nextHandbrakeOn,
+            autoLockRemOn = nextAutoLockRemOn,
+            aux1On = nextAux1On,
+            aux2On = nextAux2On,
+            detectedVehicleType = nextDetectedType,
+            batteryVolts = nextBatteryVolts,
             lastAction = lastAction,
             updatedAtMs = System.currentTimeMillis()
         )
@@ -860,7 +902,7 @@ class WifiMotorRepository(
 
     fun canAttemptBleConnect(): Boolean = bleClient.isBluetoothReady() && bleClient.hasBlePermissions()
 
-    suspend fun connectBleAuto(serialNumber: String, timeoutMs: Long = 4500L): Boolean {
+    suspend fun connectBleAuto(serialNumber: String, timeoutMs: Long = 8500L): Boolean {
         return bleClient.scanAndConnect(serialNumber = serialNumber, timeoutMs = timeoutMs)
     }
 

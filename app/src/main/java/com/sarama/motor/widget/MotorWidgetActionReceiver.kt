@@ -56,7 +56,7 @@ class MotorWidgetActionReceiver : BroadcastReceiver() {
                 val activeSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
                 val ipLabel = motor?.ipAddress?.takeIf { it.isNotBlank() } ?: settings.activeIp
                 val title = motor?.name ?: context.getString(R.string.widget_title)
-                val showSeat = motor?.hasSeatActuator ?: true
+                val showSeat = motor?.hasSeatActuator ?: false
                 var snap = repo.liveSnapshot.value
                 val wsConnected = ipLabel.isNotBlank() && repo.isWebSocketConnectedTo(ipLabel)
                 var isLiveSnapshotFresh = snap.updatedAtMs > 0L &&
@@ -86,6 +86,10 @@ class MotorWidgetActionReceiver : BroadcastReceiver() {
                 }
                 if (settings.fingerprintMotorControlEnabled && (isStarterCrank || fixedMotorAction == MotorAction.IGNITION_ON)) {
                     pushWidgetStatus("Wajib Sidik Jari", ContextCompat.getColor(context, R.color.widget_warning))
+                    return@launch
+                }
+                if (isStarterCrank && motor?.isManualTransmission == true) {
+                    pushWidgetStatus("Manual: Pakai Kokpit", ContextCompat.getColor(context, R.color.widget_warning))
                     return@launch
                 }
 

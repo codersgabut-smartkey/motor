@@ -62,6 +62,7 @@ void prosesInputFisikMobil(unsigned long now) {
         alarmRemBunyi = true;
         siapAlarmRem  = false;
         bip(30, 100, 150, true);
+        broadcastStatusAll();
       }
       if (mesinHidup) {
         countInjakRem++;

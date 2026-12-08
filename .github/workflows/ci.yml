@@ -193,13 +193,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract ESP32-C3 Firmware Version
-        id: fw_meta
-        run: |
-          FW_VER=$(sed -n 's/^#define[[:space:]]\+FIRMWARE_VERSION[[:space:]]\+"\([^"]*\)".*/\1/p' firmware/Sarama_SmartKey_ESP32C3/config.h | head -n 1)
-          echo "Detected ESP32-C3 FIRMWARE_VERSION=${FW_VER:-unknown}"
-          echo "firmware_version=${FW_VER:-unknown}" >> "$GITHUB_OUTPUT"
-
       - name: Install arduino-cli
         uses: arduino/setup-arduino-cli@v2
 
@@ -252,10 +245,17 @@ jobs:
               firmware/Sarama_CarSmartKey_ESP32C3/config.h
           fi
 
-      - name: Compile Sarama_SmartKey_ESP32C3 (BIKORA PRO V1.0 - Motor Box X1)
+      - name: Extract ESP32-C3 Firmware Version
+        id: fw_meta
+        run: |
+          FW_VER=$(sed -n 's/^#define[[:space:]]\+FIRMWARE_VERSION[[:space:]]\+"\([^"]*\)".*/\1/p' firmware/Sarama_SmartKey_ESP32C3/config.h | head -n 1)
+          echo "Detected ESP32-C3 FIRMWARE_VERSION=${FW_VER:-unknown}"
+          echo "firmware_version=${FW_VER:-unknown}" >> "$GITHUB_OUTPUT"
+
+      - name: Compile Sarama_SmartKey_ESP32C3 (BIKORA PRO V4.0 - Motor Box X1)
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs --output-dir build_firmware_c3 firmware/Sarama_SmartKey_ESP32C3
 
-      - name: Compile Sarama_CarSmartKey_ESP32C3 (AUTORA PRO V1.0 - Mobil Box X1)
+      - name: Compile Sarama_CarSmartKey_ESP32C3 (BIKORA CAR PRO V4.3 - Mobil Box X3)
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs --output-dir build_firmware_car_c3 firmware/Sarama_CarSmartKey_ESP32C3
 
       - name: Upload ESP32-C3 OTA Binary Artifact

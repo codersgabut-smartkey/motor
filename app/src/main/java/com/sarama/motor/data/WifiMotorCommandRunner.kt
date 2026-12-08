@@ -382,7 +382,15 @@ internal class WifiMotorCommandRunner(
                 action != MotorAction.JARAK_PLUS &&
                 action != MotorAction.JARAK_MIN &&
                 action != MotorAction.STARTER_PRESS &&
-                action != MotorAction.STARTER_RELEASE
+                action != MotorAction.STARTER_RELEASE &&
+                action != MotorAction.CAR_TRUNK_OPEN &&
+                action != MotorAction.CAR_AUX1_TRIGGER &&
+                action != MotorAction.CAR_AUX2_TRIGGER &&
+                action != MotorAction.CAR_WINDOW_UP &&
+                action != MotorAction.CAR_WINDOW_DOWN &&
+                action != MotorAction.CAR_AUX_WINDOW &&
+                action != MotorAction.CAR_AUX_WELCOME &&
+                action != MotorAction.CAR_HAZARD_TOGGLE
 
             val isProtocolOrAuthRejection = result is MotorCommandResult.Failure &&
                 result.statusCode in setOf(400, 401, 404, 409, 429)

@@ -844,7 +844,7 @@ class MotorWebSocketClient(
                 val vibrationSensor = jsonObj["vibrationSensor"] as? Boolean
                 val autoEvent = (jsonObj["autoEvent"] as? String)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "none" }
                 val autoEventSeq = (jsonObj["autoEventSeq"] as? Number)?.toLong()
-                val engineOn = jsonObj["engineOn"] as? Boolean
+                val engineOn = (jsonObj["engineOn"] as? Boolean) ?: (jsonObj["mesin"] as? Boolean)
                 val smartClicks = (jsonObj["smartClicks"] as? Number)?.toInt()
                 val smartProcessing = jsonObj["smartProcessing"] as? Boolean
                 val starterCrankMs = (jsonObj["starterCrankMs"] as? Number)?.toInt()

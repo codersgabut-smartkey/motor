@@ -172,6 +172,18 @@ class MotorQuickTileService : TileService() {
                     return@launch
                 }
 
+                if (actionToSend == MotorAction.DIRECT_START && motor?.isManualTransmission == true) {
+                    withContext(Dispatchers.Main) {
+                        val tile = qsTile ?: return@withContext
+                        tile.state = previousState
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            tile.subtitle = "Manual: Pakai Kokpit"
+                        }
+                        tile.updateTile()
+                    }
+                    return@launch
+                }
+
                 if (actionToSend == MotorAction.DIRECT_START &&
                     (settings.fingerprintMotorControlEnabled || (settings.requireAppPin && settings.hasAnyAppLockCredential))
                 ) {

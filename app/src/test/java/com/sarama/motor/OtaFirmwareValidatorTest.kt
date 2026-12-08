@@ -114,4 +114,18 @@ class OtaFirmwareValidatorTest {
         assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR, motorC3.targetVariant)
         assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR, carC3.targetVariant)
     }
+
+    @Test
+    fun acceptsCarV43FirmwareStamp2618() {
+        val bin = buildSampleFirmware(
+            size = 980_000,
+            embeddedMarker = "SARAMA_CAR_SMARTKEY_ESP32C3_V4|2.6.18;"
+        )
+        val result = OtaFirmwareValidator.validate(bin)
+        assertTrue(result is OtaFirmwareValidationResult.Valid)
+        val valid = result as OtaFirmwareValidationResult.Valid
+        assertEquals("2.6.18", valid.detectedVersion)
+        assertEquals(com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_CAR, valid.targetVariant)
+        assertTrue(valid.hasSignedMarker)
+    }
 }

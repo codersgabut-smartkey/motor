@@ -185,6 +185,8 @@ inline void setRelayPin(uint8_t pinOrBit, bool on) {
 }
 
 // Forward declarations
+String buildStatusJson(const char* ackId = nullptr);
+String buildCarHandshakeJson();
 void broadcastStatusAll();
 void saveConfig();
 void flushConfigNow();

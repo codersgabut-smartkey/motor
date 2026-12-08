@@ -312,7 +312,7 @@ class MotorDiscoveryService : Service() {
                 lastAlertedThreshold = targetThreshold
                 val motor = repository.getSelectedMotorOnce()
                 val motorName = motor?.name ?: "Bikora SmartKey"
-                val hasSeat = motor?.hasSeatActuator ?: true
+                val hasSeat = motor?.hasSeatActuator ?: false
                 repository.notifyLowBatterySafeguard(
                     motorName = motorName,
                     batteryPct = batteryPct,
