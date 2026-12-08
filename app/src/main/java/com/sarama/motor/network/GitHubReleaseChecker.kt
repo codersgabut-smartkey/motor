@@ -36,30 +36,31 @@ sealed interface ReleaseCheckResult {
 
 object GitHubReleaseChecker {
     const val RELEASES_PAGE_URL = "https://github.com/codersgabut-smartkey/motor/releases/latest"
-    private const val RELEASES_BASE_URL = "https://github.com/codersgabut/Bikora-Releases/releases"
+    private const val RELEASES_BASE_URL = "https://github.com/codersgabut-smartkey/motor/releases"
     private val RELEASE_REPOS = listOf(
         "codersgabut-smartkey/motor",
+        "codersgabut/Motor",
         "codersgabut/Bikora-Releases"
     )
 
-    private val ALLOWED_FIRMWARE_HOSTS = setOf(
-        "github.com",
-        "objects.githubusercontent.com",
-        "release-assets.githubusercontent.com"
-    )
+    private fun isAllowedGitHubHost(host: String): Boolean {
+        val h = host.trim().lowercase()
+        return h == "github.com" || h.endsWith(".githubusercontent.com")
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
+            .followSslRedirects(true)
             .build()
     }
 
     private val noRedirectClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
@@ -105,7 +106,7 @@ object GitHubReleaseChecker {
                 error("URL unduhan firmware wajib menggunakan HTTPS.")
             }
             val parsedHost = runCatching { java.net.URI(cleanUrl).host?.lowercase() }.getOrNull().orEmpty()
-            if (parsedHost !in ALLOWED_FIRMWARE_HOSTS) {
+            if (!isAllowedGitHubHost(parsedHost)) {
                 error("Sumber unduhan firmware ditolak (bukan repositori resmi GitHub).")
             }
 
@@ -117,7 +118,7 @@ object GitHubReleaseChecker {
 
             client.newCall(request).execute().use { response ->
                 val finalHost = response.request.url.host.lowercase()
-                if (finalHost !in ALLOWED_FIRMWARE_HOSTS) {
+                if (!isAllowedGitHubHost(finalHost)) {
                     error("Redirect unduhan firmware keluar dari domain resmi GitHub.")
                 }
                 if (!response.isSuccessful) {
@@ -164,13 +165,19 @@ object GitHubReleaseChecker {
     }
 
     private fun fetchLatestFromRepo(ownerRepo: String, currentVersionName: String): ApiFetchOutcome {
+        // 1. Prioritaskan GitHub REST API agar URL aset .apk & .bin 100% akurat sesuai file asli di rilis.
+        val apiOutcome = fetchViaGitHubApi(ownerRepo, currentVersionName)
+        if (apiOutcome is ApiFetchOutcome.Found) {
+            return apiOutcome
+        }
+        // 2. Fallback ke redirect HEAD /releases/latest bila API terkena rate-limit (HTTP 403/429).
         val releasesBaseUrl = "https://github.com/$ownerRepo/releases"
         return when (val redirectResult = fetchViaReleaseRedirect(releasesBaseUrl, currentVersionName)) {
             is RedirectFetchOutcome.Found -> ApiFetchOutcome.Found(redirectResult.release)
             is RedirectFetchOutcome.NoReleaseYet -> ApiFetchOutcome.Failed(
                 ReleaseCheckResult.Error("Belum ada pembaruan yang tersedia saat ini.")
             )
-            is RedirectFetchOutcome.Unavailable -> fetchViaGitHubApi(ownerRepo, currentVersionName)
+            is RedirectFetchOutcome.Unavailable -> apiOutcome
         }
     }
 
@@ -213,7 +220,7 @@ object GitHubReleaseChecker {
                 }
                 if (!response.isSuccessful) {
                     return@use ApiFetchOutcome.Failed(
-                        ReleaseCheckResult.Error("Server pembaruan sedang gangguan. Coba lagi nanti.")
+                        ReleaseCheckResult.Error("Server pembaruan sedang sibuk (HTTP ${response.code}). Coba lagi nanti.")
                     )
                 }
                 val body = response.body?.string().orEmpty()

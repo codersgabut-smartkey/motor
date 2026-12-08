@@ -21,8 +21,9 @@ sealed interface ApkInstallLaunchResult {
 
 object ApkUpdateInstaller {
     private val TRUSTED_DOWNLOAD_PREFIXES = listOf(
-        "https://github.com/codersgabut/Bikora-Releases/releases/download/",
-        "https://github.com/codersgabut-smartkey/motor/releases/download/"
+        "https://github.com/codersgabut-smartkey/motor/releases/download/",
+        "https://github.com/codersgabut/Motor/releases/download/",
+        "https://github.com/codersgabut/Bikora-Releases/releases/download/"
     )
     private const val UPDATES_DIR_NAME = "updates"
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
@@ -32,12 +33,13 @@ object ApkUpdateInstaller {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
+            .followSslRedirects(true)
             .build()
     }
 
     fun isTrustedApkDownloadUrl(url: String): Boolean {
         val clean = url.trim()
-        return TRUSTED_DOWNLOAD_PREFIXES.any { clean.startsWith(it) } &&
+        return TRUSTED_DOWNLOAD_PREFIXES.any { clean.startsWith(it, ignoreCase = true) } &&
             clean.endsWith(".apk", ignoreCase = true) &&
             !clean.contains("..")
     }
@@ -86,7 +88,7 @@ object ApkUpdateInstaller {
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("Gagal mengunduh pembaruan. Coba lagi nanti.")
+                    throw IllegalStateException("Gagal mengunduh pembaruan (HTTP ${response.code}). Coba lagi nanti.")
                 }
                 val body = response.body
                     ?: throw IllegalStateException("File pembaruan kosong.")

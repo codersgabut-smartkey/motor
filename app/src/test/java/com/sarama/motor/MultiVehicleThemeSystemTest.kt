@@ -78,6 +78,7 @@ class MultiVehicleThemeSystemTest {
         assertEquals(R.drawable.hero_car_dark, carDark.heroDrawableRes)
         assertEquals(R.drawable.hero_car_pearl, carLight.heroDrawableRes)
         assertEquals("Buka Jok", motorDark.lexicon.secondaryUtilityLabel)
-        assertEquals("Kipas & AC Kabin", carDark.lexicon.secondaryUtilityLabel)
+        assertEquals("Mode Aman", motorDark.lexicon.securityLockLabel)
+        assertEquals("AC & Audio", carDark.lexicon.secondaryUtilityLabel)
     }
 }

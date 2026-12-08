@@ -43,36 +43,36 @@ data class CockpitLexicon(
 
 val MotorCockpitLexicon = CockpitLexicon(
     vehicleBadge = "MOTOR / SKUTIK",
-    primaryIgnitionLabel = "Kontak / Ignition",
-    engineStartLabel = "Starter Mesin",
+    primaryIgnitionLabel = "Kontak ON/OFF",
+    engineStartLabel = "Starter Cepat",
     engineStopLabel = "Matikan Mesin",
-    securityLockLabel = "Kunci Stang / Anti-Maling",
+    securityLockLabel = "Mode Aman",
     securityUnlockLabel = "Mode Normal",
     secondaryUtilityLabel = "Buka Jok",
-    hazardLabel = "Lampu Hazard",
-    hornSirenLabel = "Klaxon / Sirine",
-    locatorLabel = "Cari Motor / Radar",
-    warmUpLabel = "Pemanasan Mesin",
-    batteryGuardLabel = "Proteksi Aki",
+    hazardLabel = "Mode Senyap",
+    hornSirenLabel = "Cari Motor",
+    locatorLabel = "Cari Motor",
+    warmUpLabel = "Timer Pemanasan",
+    batteryGuardLabel = "Mode Hemat Aki",
     remoteRfLabel = "Remote RF",
-    specialModeLabel = "Mode Sarung Tangan"
+    specialModeLabel = "Mode Stang"
 )
 
 val CarCockpitLexicon = CockpitLexicon(
     vehicleBadge = "KABIN MOBIL",
-    primaryIgnitionLabel = "Kontak / ACC",
+    primaryIgnitionLabel = "Kontak / IGN",
     engineStartLabel = "Start Mesin",
-    engineStopLabel = "Matikan Mesin",
-    securityLockLabel = "Kunci Sentral",
-    securityUnlockLabel = "Buka Kunci Pintu",
-    secondaryUtilityLabel = "Kipas & AC Kabin",
+    engineStopLabel = "Stop Mesin",
+    securityLockLabel = "Kunci Pintu",
+    securityUnlockLabel = "Buka Pintu",
+    secondaryUtilityLabel = "AC & Audio",
     hazardLabel = "Lampu Hazard",
-    hornSirenLabel = "Klaxon & Sirine",
-    locatorLabel = "Cari Mobil / Locator",
-    warmUpLabel = "Pemanasan Mesin",
-    batteryGuardLabel = "Proteksi Aki",
+    hornSirenLabel = "Sirine / Cari",
+    locatorLabel = "Matikan Sirine",
+    warmUpLabel = "Timer Pemanasan",
+    batteryGuardLabel = "Mode Aman",
     remoteRfLabel = "Remote RF",
-    specialModeLabel = "Buka Bagasi"
+    specialModeLabel = "Auto Proximity"
 )
 
 // ============================================================================

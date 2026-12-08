@@ -89,12 +89,18 @@ class GitHubReleaseCheckerTest {
         val info = GitHubReleaseChecker.buildReleaseInfoFromTag("v3.3.15-release")
         assertEquals("3.3.15", info.normalizedVersion)
         assertEquals(
-            "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.15-release/Bikora-v3.3.15-release.apk",
+            "https://github.com/codersgabut-smartkey/motor/releases/download/v3.3.15-release/Bikora-v3.3.15-release.apk",
             info.apkDownloadUrl
         )
         assertEquals(
-            "https://github.com/codersgabut/Bikora-Releases/releases/download/v3.3.15-release/Sarama_SmartKey-v3.3.15-release-ota.bin",
+            "https://github.com/codersgabut-smartkey/motor/releases/download/v3.3.15-release/Sarama_SmartKey-v3.3.15-release-ota.bin",
             info.firmwareDownloadUrl
+        )
+        assertTrue(com.sarama.motor.network.ApkUpdateInstaller.isTrustedApkDownloadUrl(info.apkDownloadUrl!!))
+        assertTrue(
+            com.sarama.motor.network.ApkUpdateInstaller.isTrustedApkDownloadUrl(
+                "https://github.com/codersgabut/motor/releases/download/v2.6.8/Bikora-v2.6.8.apk"
+            )
         )
         assertEquals(
             "Sarama_SmartKey-ESP32C3-v3.3.15-release-ota.bin",
