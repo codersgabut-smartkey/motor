@@ -652,6 +652,35 @@ class WifiMotorRepository(
         settingsStore.updateCarTheme(theme)
     }
 
+    suspend fun updateCarAuxWindowMode(windowPairMode: Boolean) {
+        cachedSettings = cachedSettings?.copy(carAuxWindowMode = windowPairMode)
+        settingsStore.updateCarAuxWindowMode(windowPairMode)
+    }
+
+    suspend fun updateCarAutoWindowOnLock(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(carAutoWindowOnLock = enabled)
+        settingsStore.updateCarAutoWindowOnLock(enabled)
+    }
+
+    suspend fun updateValetModeEnabled(enabled: Boolean) {
+        cachedSettings = cachedSettings?.copy(valetModeEnabled = enabled)
+        settingsStore.updateValetModeEnabled(enabled)
+    }
+
+    suspend fun updateServiceReminder(oilDateMs: Long, intervalDays: Int, note: String) {
+        cachedSettings = cachedSettings?.copy(
+            serviceOilDateMs = oilDateMs,
+            serviceIntervalDays = intervalDays,
+            serviceNote = note
+        )
+        settingsStore.updateServiceReminder(oilDateMs, intervalDays, note)
+    }
+
+    suspend fun recordBatteryHistorySample(volts: Float) {
+        val updated = settingsStore.appendBatteryHistorySample(volts)
+        cachedSettings = cachedSettings?.copy(batteryHistoryCsv = updated)
+    }
+
     suspend fun updateKeepScreenOn(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(keepScreenOn = enabled)
         settingsStore.updateKeepScreenOn(enabled)

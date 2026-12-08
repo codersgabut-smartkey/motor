@@ -442,6 +442,7 @@ internal fun CockpitHeroStageCard(
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
     onToggleGloveMode: () -> Unit = {},
+    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalCockpitDesignTokens.current
@@ -719,6 +720,7 @@ internal fun CockpitHeroStageCard(
                         .clip(RoundedCornerShape(999.dp))
                         .background(battColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                         .border(1.dp, battColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        .clickable(onClick = onOpenBatteryHistory)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -818,10 +820,10 @@ internal fun CockpitHeroStageCard(
             }
 
             // Top-left & Top-right glowing status pills
-            val safeColor = if (uiState.lockModeAman || (isCar && uiState.carDoorsLocked)) {
-                palette.neonGreen
-            } else {
-                palette.neonCyan
+            val safeColor = when {
+                uiState.settings.valetModeEnabled -> palette.neonAmber
+                uiState.lockModeAman || (isCar && uiState.carDoorsLocked) -> palette.neonGreen
+                else -> palette.neonCyan
             }
             val engineColor = if (isEngineRunning) palette.neonGreen else palette.neonRed
             Row(
@@ -833,6 +835,7 @@ internal fun CockpitHeroStageCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val safeText = when {
+                    uiState.settings.valetModeEnabled -> "MODE BENGKEL"
                     isCar && uiState.carDoorsLocked -> "PINTU TERKUNCI"
                     uiState.lockModeAman -> "MODE AMAN AKTIF"
                     else -> "SISTEM SIAGA"

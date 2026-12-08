@@ -1677,6 +1677,58 @@ class WifiMotorViewModel(
         viewModelScope.launch { repository.updateCarTheme(theme) }
     }
 
+    fun setCarAuxWindowMode(windowPairMode: Boolean) {
+        if (uiState.value.settings.carAuxWindowMode == windowPairMode) return
+        viewModelScope.launch { repository.updateCarAuxWindowMode(windowPairMode) }
+    }
+
+    fun setCarAutoWindowOnLock(enabled: Boolean) {
+        if (uiState.value.settings.carAutoWindowOnLock == enabled) return
+        viewModelScope.launch { repository.updateCarAutoWindowOnLock(enabled) }
+    }
+
+    fun toggleValetMode() {
+        val next = !uiState.value.settings.valetModeEnabled
+        val isCar = uiState.value.isCarMode
+        viewModelScope.launch {
+            repository.updateValetModeEnabled(next)
+            if (uiState.value.isModuleConnected) {
+                if (next) {
+                    // Mode Bengkel / Cuci Steam: nonaktifkan sementara alarm, sensor getar & sensor dekat
+                    executeAction(if (isCar) MotorAction.CAR_MODE_NORMAL else MotorAction.MODE_NORMAL)
+                    if (uiState.value.settings.autoStartEnabled) {
+                        toggleAutoStart()
+                    }
+                    if (!isCar && uiState.value.settings.vibrationSensorEnabled) {
+                        toggleVibrationSensor()
+                    }
+                } else {
+                    // Keluar Mode Bengkel: aktifkan kembali sensor getar motor bila sebelumnya mati
+                    if (!isCar && !uiState.value.settings.vibrationSensorEnabled) {
+                        toggleVibrationSensor()
+                    }
+                }
+            }
+        }
+    }
+
+    fun saveServiceReminder(intervalDays: Int, note: String) {
+        viewModelScope.launch {
+            repository.updateServiceReminder(
+                oilDateMs = System.currentTimeMillis(),
+                intervalDays = intervalDays.coerceIn(7, 365),
+                note = note.trim()
+            )
+        }
+    }
+
+    fun recordBatterySampleIfNeeded(volts: Float) {
+        if (volts !in 6.0f..18.0f) return
+        viewModelScope.launch {
+            repository.recordBatteryHistorySample(volts)
+        }
+    }
+
     fun toggleKeepScreenOn(enabled: Boolean) {
         if (uiState.value.settings.keepScreenOn == enabled) return
         viewModelScope.launch { repository.updateKeepScreenOn(enabled) }

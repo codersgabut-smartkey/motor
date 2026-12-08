@@ -1016,7 +1016,12 @@ internal fun WifiMotorAppRoot(
                                 onDismissVoiceSleep = viewModel::dismissPendingVoiceSleep,
                                 onConfirmVoiceShutdown = viewModel::confirmPendingVoiceShutdown,
                                 onDismissVoiceShutdown = viewModel::dismissPendingVoiceShutdown,
-                                onDismissLowBatteryAlert = viewModel::dismissLowBatteryAlert
+                                onDismissLowBatteryAlert = viewModel::dismissLowBatteryAlert,
+                                onSelectCarAuxWindowMode = viewModel::setCarAuxWindowMode,
+                                onToggleCarAutoWindowOnLock = viewModel::setCarAutoWindowOnLock,
+                                onToggleValetMode = viewModel::toggleValetMode,
+                                onSaveServiceReminder = viewModel::saveServiceReminder,
+                                onRecordBatterySample = viewModel::recordBatterySampleIfNeeded
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_MOTORS) {

@@ -110,6 +110,9 @@ fun PremiumAutomotiveCockpit(
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
     onToggleGloveMode: () -> Unit = {},
+    onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
+    onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
+    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalCockpitDesignTokens.current
@@ -148,7 +151,8 @@ fun PremiumAutomotiveCockpit(
                 onCycleThemeStyle = onCycleThemeStyle,
                 onOpenVehiclePicker = onOpenVehiclePicker,
                 onRefreshConnection = onRefreshConnection,
-                onToggleGloveMode = onToggleGloveMode
+                onToggleGloveMode = onToggleGloveMode,
+                onOpenBatteryHistory = onOpenBatteryHistory
             )
 
             AnimatedContent(
@@ -164,7 +168,9 @@ fun PremiumAutomotiveCockpit(
                         onOpenWarmUpSheet = onOpenWarmUpSheet,
                         onToggleAutoStart = onToggleAutoStart,
                         onToggleSilence = onToggleSilence,
-                        onToggleVibrationSensor = onToggleVibrationSensor
+                        onToggleVibrationSensor = onToggleVibrationSensor,
+                        onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+                        onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
                     )
                 } else {
                     val primaryControls = buildPrimaryControls(
@@ -194,7 +200,9 @@ fun PremiumAutomotiveCockpit(
                                 onToggleAutoStart = onToggleAutoStart,
                                 onToggleSilence = onToggleSilence,
                                 onToggleVibrationSensor = onToggleVibrationSensor,
-                                onExecuteAction = onExecuteAction
+                                onExecuteAction = onExecuteAction,
+                                onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+                                onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
                             )
                         }
 
@@ -266,7 +274,9 @@ fun PremiumAutomotiveCockpit(
                                 onToggleAutoStart = onToggleAutoStart,
                                 onToggleSilence = onToggleSilence,
                                 onToggleVibrationSensor = onToggleVibrationSensor,
-                                onExecuteAction = onExecuteAction
+                                onExecuteAction = onExecuteAction,
+                                onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+                                onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock
                             )
                         }
                     }
@@ -713,7 +723,9 @@ private fun CarRadialOrbitalSection(
     onOpenWarmUpSheet: () -> Unit,
     onToggleAutoStart: () -> Unit,
     onToggleSilence: () -> Unit,
-    onToggleVibrationSensor: () -> Unit
+    onToggleVibrationSensor: () -> Unit,
+    onSelectCarAuxWindowMode: (Boolean) -> Unit,
+    onToggleCarAutoWindowOnLock: (Boolean) -> Unit
 ) {
     val engineOn = uiState.ignitionOn || uiState.engineStartedInCycle
     val battLabel = uiState.moduleBatteryVolts?.let {
@@ -800,6 +812,8 @@ private fun CarRadialOrbitalSection(
             onToggleSilence = onToggleSilence,
             onToggleVibrationSensor = onToggleVibrationSensor,
             onExecuteAction = onExecuteAction,
+            onSelectCarAuxWindowMode = onSelectCarAuxWindowMode,
+            onToggleCarAutoWindowOnLock = onToggleCarAutoWindowOnLock,
             includeCarModeAmanCard = false
         )
     }
@@ -815,6 +829,8 @@ private fun CockpitPrimaryUtilityGrid(
     onToggleSilence: () -> Unit,
     onToggleVibrationSensor: () -> Unit,
     onExecuteAction: (MotorAction) -> Unit,
+    onSelectCarAuxWindowMode: (Boolean) -> Unit = {},
+    onToggleCarAutoWindowOnLock: (Boolean) -> Unit = {},
     includeCarModeAmanCard: Boolean = true
 ) {
     Column(
@@ -937,9 +953,12 @@ private fun CockpitPrimaryUtilityGrid(
         // Fitur Jarang Dipakai Khusus Mobil V4.3 Box X3 (Tersembunyi Default -> Muncul Saat Diklik!)
         if (isCar) {
             var showCarExtras by remember { mutableStateOf(false) }
+            val auxWindowPairMode = uiState.settings.carAuxWindowMode
+            val autoWindowOnLock = uiState.settings.carAutoWindowOnLock
             val activeExtrasCount = listOf(
                 uiState.carAutoLockRemOn,
                 uiState.carAlarmBrake,
+                auxWindowPairMode && autoWindowOnLock,
                 includeCarModeAmanCard && uiState.settings.autoStartEnabled
             ).count { it }
             val drawerShape = RoundedCornerShape(12.dp)
@@ -1025,8 +1044,7 @@ private fun CockpitPrimaryUtilityGrid(
                         )
                     }
 
-                    // Pemilih Mode Pengkabelan 2-AUX Fisik (Anti-Dobel & Anti-Salah Picu!)
-                    var auxWindowPairMode by remember { mutableStateOf(false) }
+                    // Pemilih Mode Pengkabelan 2-AUX Fisik (Tersimpan Permanen & Anti-Dobel!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1050,7 +1068,7 @@ private fun CockpitPrimaryUtilityGrid(
                                         color = if (selected) palette.themeAccent else palette.cardBorder,
                                         shape = pillShape
                                     )
-                                    .clickable { auxWindowPairMode = isWinMode }
+                                    .clickable { onSelectCarAuxWindowMode(isWinMode) }
                                     .padding(vertical = 6.dp, horizontal = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1116,6 +1134,19 @@ private fun CockpitPrimaryUtilityGrid(
                         }
                     }
 
+                    if (auxWindowPairMode) {
+                        CockpitCompactUtilityCard(
+                            title = "Tutup Kaca Otomatis",
+                            subtitle = if (autoWindowOnLock) "Aktif • Saat Kunci Pintu" else "Nonaktif",
+                            iconRes = R.drawable.ic_car_lock,
+                            accent = palette.neonGreen,
+                            isActive = autoWindowOnLock,
+                            palette = palette,
+                            onClick = { onToggleCarAutoWindowOnLock(!autoWindowOnLock) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     if (includeCarModeAmanCard) {
                         CockpitCompactUtilityCard(
                             title = "Sensor Dekat",
@@ -1146,11 +1177,20 @@ fun ThemedCockpitUtilityDock(
     onToggleFloating: () -> Unit,
     onExecuteAction: (MotorAction) -> Unit,
     onLaunchVoiceCommand: () -> Unit,
+    onToggleValetMode: () -> Unit = {},
+    onOpenServiceDialog: () -> Unit = {},
+    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = rememberGlowingCockpitPalette()
     val hasSavedParking = uiState.settings.lastParkingSpot != null
     val floatingRunning = uiState.settings.floatingServiceRunning
+    val valetOn = uiState.settings.valetModeEnabled
+    val serviceDays = computeServiceDaysRemaining(
+        lastServiceMs = uiState.settings.serviceOilDateMs,
+        intervalDays = uiState.settings.serviceIntervalDays
+    )
+    val serviceDueSoon = serviceDays != null && serviceDays <= 5
     val shellShape = RoundedCornerShape(22.dp)
 
     Surface(
@@ -1181,7 +1221,9 @@ fun ThemedCockpitUtilityDock(
                     .background(if (palette.isDark) Color(0xFF101822) else Color(0xFFF8FAFC))
                     .border(
                         width = 1.dp,
-                        color = if (showMoreUtilities) palette.themeAccent.copy(alpha = 0.65f) else palette.cardBorder,
+                        color = if (showMoreUtilities || valetOn || serviceDueSoon) {
+                            (if (valetOn || serviceDueSoon) palette.neonAmber else palette.themeAccent).copy(alpha = 0.65f)
+                        } else palette.cardBorder,
                         shape = dockDrawerShape
                     )
                     .clickable { showMoreUtilities = !showMoreUtilities }
@@ -1190,15 +1232,19 @@ fun ThemedCockpitUtilityDock(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (uiState.isCarMode) {
-                        "UTILITAS & REMOTE (Parkir, Melayang, RF, Sirine)"
-                    } else {
-                        "UTILITAS & REMOTE (Parkir, Melayang, RF, Hemat Aki)"
+                    text = when {
+                        valetOn -> "UTILITAS & PERAWATAN • MODE BENGKEL AKTIF"
+                        serviceDueSoon -> "UTILITAS & PERAWATAN • WAKTUNYA SERVIS!"
+                        else -> "UTILITAS, BENGKEL & PERAWATAN"
                     },
                     fontFamily = ChakraPetchFamily,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (showMoreUtilities) palette.themeAccent else palette.inkMuted,
+                    color = when {
+                        valetOn || serviceDueSoon -> palette.neonAmber
+                        showMoreUtilities -> palette.themeAccent
+                        else -> palette.inkMuted
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1284,6 +1330,49 @@ fun ThemedCockpitUtilityDock(
                             )
                         }
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CockpitCompactUtilityCard(
+                            title = "Mode Bengkel",
+                            subtitle = if (valetOn) "Aktif • Tanpa Alarm" else "Cuci / Servis",
+                            iconRes = R.drawable.ic_motor_antitheft,
+                            accent = palette.neonAmber,
+                            isActive = valetOn,
+                            palette = palette,
+                            onClick = onToggleValetMode,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CockpitCompactUtilityCard(
+                            title = "Perawatan Oli",
+                            subtitle = when {
+                                serviceDays == null -> "Atur Jadwal"
+                                serviceDays <= 0 -> "Waktunya Servis!"
+                                else -> "Sisa $serviceDays hari"
+                            },
+                            iconRes = R.drawable.ic_cockpit_warmup,
+                            accent = if (serviceDueSoon) palette.neonRed else palette.neonCyan,
+                            isActive = serviceDueSoon,
+                            palette = palette,
+                            onClick = onOpenServiceDialog,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    CockpitCompactUtilityCard(
+                        title = "Riwayat Kesehatan Aki",
+                        subtitle = uiState.moduleBatteryVolts?.let {
+                            String.format(Locale.US, "Saat ini %.1fV • Lihat Tren", it)
+                        } ?: "Lihat Grafik Tegangan Aki",
+                        iconRes = R.drawable.ic_btn_battery_saver,
+                        accent = palette.neonGreen,
+                        isActive = false,
+                        palette = palette,
+                        onClick = onOpenBatteryHistory,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
