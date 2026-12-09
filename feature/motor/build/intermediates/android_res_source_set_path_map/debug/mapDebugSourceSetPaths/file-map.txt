@@ -1,8 +1,0 @@
-com.sarama.motor.feature.motor-pngs-0 /home/antigravity/codersgabut-smartkey/motor/feature/motor/build/generated/res/pngs/debug
-com.sarama.motor.feature.motor-updated_navigation_xml-1 /home/antigravity/codersgabut-smartkey/motor/feature/motor/build/generated/updated_navigation_xml/debug
-com.sarama.motor.feature.motor-mergeDebugResources-2 /home/antigravity/codersgabut-smartkey/motor/feature/motor/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
-com.sarama.motor.feature.motor-mergeDebugResources-3 /home/antigravity/codersgabut-smartkey/motor/feature/motor/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
-com.sarama.motor.feature.motor-debug-4 /home/antigravity/codersgabut-smartkey/motor/feature/motor/build/intermediates/merged_res/debug/mergeDebugResources
-com.sarama.motor.feature.motor-debug-5 /home/antigravity/codersgabut-smartkey/motor/feature/motor/build/intermediates/packaged_res/debug/packageDebugResources
-com.sarama.motor.feature.motor-debug-6 /home/antigravity/codersgabut-smartkey/motor/feature/motor/src/debug/res
-com.sarama.motor.feature.motor-main-7 /home/antigravity/codersgabut-smartkey/motor/feature/motor/src/main/res

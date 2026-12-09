@@ -34,3 +34,6 @@ __pycache__/
 build_firmware*/
 release-assets/
 *.kicad_prl
+
+# Multi-module Gradle build outputs
+**/build/
