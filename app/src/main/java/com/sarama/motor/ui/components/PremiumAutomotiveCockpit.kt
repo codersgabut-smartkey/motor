@@ -344,16 +344,35 @@ private fun buildPrimaryControls(
                 onClick = { onExecuteAction(MotorAction.MODE_NORMAL) }
             ),
             PrimaryControlSpec(
-                label = if (engineStarted) "Matikan" else "Kontak",
+                label = when {
+                    engineStarted -> "Matikan"
+                    ignitionOn -> "Starter"
+                    else -> "Kontak"
+                },
                 subtitle = when {
                     engineStarted -> "Mesin Hidup"
-                    ignitionOn -> "Nyala"
+                    ignitionOn -> "Tahan: Matikan"
                     else -> "Mati"
                 },
-                iconRes = R.drawable.ic_motor_ignition,
+                iconRes = when {
+                    engineStarted -> R.drawable.ic_hud_power_off
+                    ignitionOn -> R.drawable.ic_motor_start
+                    else -> R.drawable.ic_motor_ignition
+                },
                 glowColor = palette.neonRed,
                 isActive = engineOn,
-                onClick = onToggleIgnition
+                onClick = {
+                    when {
+                        engineStarted -> onExecuteAction(MotorAction.IGNITION_OFF)
+                        ignitionOn -> onExecuteAction(MotorAction.DIRECT_START)
+                        else -> onToggleIgnition()
+                    }
+                },
+                onLongClick = if (ignitionOn && !engineStarted) {
+                    { onExecuteAction(MotorAction.IGNITION_OFF) }
+                } else {
+                    null
+                }
             )
         )
     } else {
@@ -422,17 +441,6 @@ private fun buildSecondaryPills(
                 onClick = { onExecuteAction(MotorAction.FIND_MOTOR) }
             )
         )
-        if (!uiState.engineStartedInCycle) {
-            add(
-                SecondaryPillSpec(
-                    label = "Starter",
-                    iconRes = R.drawable.ic_motor_start,
-                    glowColor = palette.neonRed,
-                    isActive = false,
-                    onClick = { onExecuteAction(MotorAction.DIRECT_START) }
-                )
-            )
-        }
     }
 } else {
     listOf(
@@ -768,7 +776,11 @@ private fun CarRadialOrbitalSection(
             onCenterClick = {
                 onExecuteAction(if (engineStarted) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START)
             },
-            onCenterLongClick = { onExecuteAction(MotorAction.CAR_KONTAK_ON) },
+            onCenterLongClick = {
+                onExecuteAction(
+                    if (ignitionOn && !engineStarted) MotorAction.CAR_KONTAK_OFF else MotorAction.CAR_KONTAK_ON
+                )
+            },
             leftPods = listOf(
                 OrbitalPodSpec(
                     label = "Kunci Pintu",

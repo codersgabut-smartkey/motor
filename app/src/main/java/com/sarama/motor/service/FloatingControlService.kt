@@ -446,11 +446,13 @@ class FloatingControlService : Service() {
             weight = 1.05f,
             marginEndDp = 8
         ) {
+            val isCar = isCarModeActive()
+            val vName = if (isCar) "mobil" else "motor"
             sendFloatingCommand(
                 podId = HudPodId.HIDUP,
-                action = MotorAction.DIRECT_START,
-                sendingDetail = "Menghidupkan mesin motor...",
-                successDetail = "Mesin motor aktif"
+                action = if (isCar) MotorAction.CAR_ENGINE_START else MotorAction.DIRECT_START,
+                sendingDetail = "Menghidupkan mesin $vName...",
+                successDetail = "Mesin $vName aktif"
             )
         }
 
@@ -461,11 +463,13 @@ class FloatingControlService : Service() {
             weight = 1f,
             marginEndDp = 8
         ) {
+            val isCar = isCarModeActive()
+            val vCap = if (isCar) "Mobil" else "Motor"
             sendFloatingCommand(
                 podId = HudPodId.MATI,
-                action = MotorAction.IGNITION_OFF,
+                action = if (isCar) MotorAction.CAR_ENGINE_STOP else MotorAction.IGNITION_OFF,
                 sendingDetail = "Mematikan mesin & kontak...",
-                successDetail = "Motor dimatikan"
+                successDetail = "$vCap dimatikan"
             )
         }
 
@@ -476,11 +480,13 @@ class FloatingControlService : Service() {
             weight = 1.05f,
             marginEndDp = 0
         ) {
+            val isCar = isCarModeActive()
+            val vName = if (isCar) "mobil" else "motor"
             sendFloatingCommand(
                 podId = HudPodId.KONTAK,
-                action = MotorAction.IGNITION_ON,
-                sendingDetail = "Mengaktifkan kontak motor...",
-                successDetail = "Kontak motor aktif"
+                action = if (isCar) MotorAction.CAR_KONTAK_ON else MotorAction.IGNITION_ON,
+                sendingDetail = "Mengaktifkan kontak $vName...",
+                successDetail = "Kontak $vName aktif"
             )
         }
 
@@ -651,6 +657,11 @@ class FloatingControlService : Service() {
         runCatching { startActivity(launch) }
     }
 
+    private fun isCarModeActive(settings: AppSettings = currentSettings): Boolean =
+        settings.vehicleMode == com.sarama.motor.data.VehicleMode.CAR ||
+            (settings.vehicleMode == com.sarama.motor.data.VehicleMode.AUTO &&
+                com.sarama.motor.data.VehicleMode.isCarSerial(settings.deviceSerial))
+
     private fun sendFloatingCommand(
         podId: HudPodId,
         action: MotorAction,
@@ -658,12 +669,18 @@ class FloatingControlService : Service() {
         successDetail: String
     ) {
         if (isDismissing) return
-        if (currentSettings.fingerprintMotorControlEnabled &&
-            (action == MotorAction.DIRECT_START || action == MotorAction.IGNITION_ON)
-        ) {
+        val vName = if (isCarModeActive()) "mobil" else "motor"
+        val isStartOrIgnition = action == MotorAction.DIRECT_START ||
+            action == MotorAction.IGNITION_ON ||
+            action == MotorAction.CAR_ENGINE_START ||
+            action == MotorAction.CAR_KONTAK_ON
+        val isShutdownAction = action == MotorAction.IGNITION_OFF ||
+            action == MotorAction.CAR_ENGINE_STOP ||
+            action == MotorAction.CAR_KONTAK_OFF
+        if (currentSettings.fingerprintMotorControlEnabled && isStartOrIgnition) {
             updateFeedbackBar(
                 tag = "SIDIK JARI",
-                detail = "Nyalakan motor lewat Sidik Jari di aplikasi",
+                detail = "Nyalakan $vName lewat Sidik Jari di aplikasi",
                 kind = FeedbackKind.FAILURE,
                 isProcessing = false,
                 autoReturnToReady = true
@@ -671,7 +688,7 @@ class FloatingControlService : Service() {
             return
         }
         val appLockEnforced = currentSettings.requireAppPin && currentSettings.hasAnyAppLockCredential
-        if (appLockEnforced && action != MotorAction.IGNITION_OFF) {
+        if (appLockEnforced && !isShutdownAction) {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             if (km?.isKeyguardLocked == true) {
                 updateFeedbackBar(
@@ -700,12 +717,12 @@ class FloatingControlService : Service() {
         if (isSnapLive) {
             val alreadyInStateMsg = when (podId) {
                 HudPodId.HIDUP -> if (prevSnap.ignitionOn && !prevSnap.lockModeAman && prevSnap.engineStartedInCycle) {
-                    "Mesin motor sudah hidup"
+                    "Mesin $vName sudah hidup"
                 } else null
-                // Never block MATI optimistically so emergency shutoff always transmits even if motor was started via key/RF
+                // Never block MATI optimistically so emergency shutoff always transmits even if vehicle was started via key/RF
                 HudPodId.MATI -> null
                 HudPodId.KONTAK -> if (prevSnap.ignitionOn && !prevSnap.lockModeAman) {
-                    "Kontak motor sudah ON"
+                    "Kontak $vName sudah ON"
                 } else null
             }
             if (alreadyInStateMsg != null) {
@@ -738,7 +755,8 @@ class FloatingControlService : Service() {
         serviceScope.launch {
             try {
                 val motor = repo.getSelectedMotorOnce()
-                if (action == MotorAction.DIRECT_START && motor?.isManualTransmission == true) {
+                val isCrankAction = action == MotorAction.DIRECT_START || action == MotorAction.CAR_ENGINE_START
+                if (isCrankAction && motor?.isManualTransmission == true) {
                     withContext(Dispatchers.Main) {
                         applyPodVisualState(previousPod)
                         updateFeedbackBar(
