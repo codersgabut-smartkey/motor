@@ -12,8 +12,8 @@ android {
     applicationId = "com.sarama.motor"
     minSdk = 26
     targetSdk = 36
-    versionCode = 42
-    versionName = "2.6.20"
+    versionCode = 43
+    versionName = "2.6.21"
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -48,6 +48,16 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
+      if (project.hasProperty("compactDebug")) {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        ndk {
+          abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

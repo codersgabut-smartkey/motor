@@ -322,7 +322,9 @@ private fun buildPrimaryControls(
     onExecuteAction: (MotorAction) -> Unit,
     onToggleIgnition: () -> Unit
 ): Triple<PrimaryControlSpec, PrimaryControlSpec, PrimaryControlSpec> {
-    val engineOn = uiState.ignitionOn || uiState.engineStartedInCycle
+    val ignitionOn = uiState.ignitionOn
+    val engineStarted = uiState.engineStartedInCycle
+    val engineOn = ignitionOn || engineStarted
     return if (!isCar) {
         Triple(
             PrimaryControlSpec(
@@ -342,13 +344,16 @@ private fun buildPrimaryControls(
                 onClick = { onExecuteAction(MotorAction.MODE_NORMAL) }
             ),
             PrimaryControlSpec(
-                label = if (engineOn) "Matikan" else "Kontak / Starter",
-                subtitle = if (engineOn) "MESIN HIDUP" else "Tahan 2 dtk",
-                iconRes = R.drawable.ic_motor_start,
+                label = if (engineStarted) "Matikan" else "Kontak",
+                subtitle = when {
+                    engineStarted -> "Mesin Hidup"
+                    ignitionOn -> "Nyala"
+                    else -> "Mati"
+                },
+                iconRes = R.drawable.ic_motor_ignition,
                 glowColor = palette.neonRed,
                 isActive = engineOn,
-                onClick = onToggleIgnition,
-                onLongClick = { onExecuteAction(MotorAction.DIRECT_START) }
+                onClick = onToggleIgnition
             )
         )
     } else {
@@ -370,14 +375,18 @@ private fun buildPrimaryControls(
                 onClick = { onExecuteAction(MotorAction.CAR_UNLOCK) }
             ),
             PrimaryControlSpec(
-                label = if (engineOn) "Matikan Mesin" else "Hidupkan Mesin",
-                subtitle = if (engineOn) "MESIN HIDUP" else "Tekan Mulai",
+                label = if (engineStarted) "Matikan" else "Starter",
+                subtitle = when {
+                    engineStarted -> "Mesin Hidup"
+                    ignitionOn -> "Siap"
+                    else -> "Mati"
+                },
                 iconRes = R.drawable.ic_car_start,
                 glowColor = palette.neonRed,
-                isActive = engineOn,
+                isActive = engineStarted,
                 onClick = {
                     onExecuteAction(
-                        if (engineOn) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START
+                        if (engineStarted) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START
                     )
                 }
             )
@@ -392,7 +401,6 @@ private fun buildSecondaryPills(
     onExecuteAction: (MotorAction) -> Unit
 ): List<SecondaryPillSpec> = if (!isCar) {
     val hasSeat = uiState.selectedMotor?.hasSeatActuator ?: false
-    val engineOn = uiState.ignitionOn || uiState.engineStartedInCycle
     buildList {
         if (hasSeat) {
             add(
@@ -414,7 +422,7 @@ private fun buildSecondaryPills(
                 onClick = { onExecuteAction(MotorAction.FIND_MOTOR) }
             )
         )
-        if (!engineOn) {
+        if (!uiState.engineStartedInCycle) {
             add(
                 SecondaryPillSpec(
                     label = "Starter",
@@ -429,7 +437,7 @@ private fun buildSecondaryPills(
 } else {
     listOf(
         SecondaryPillSpec(
-            label = if (uiState.carAcOn) "AC & Audio ON" else "AC & Audio",
+            label = "ACC",
             iconRes = R.drawable.ic_car_climate,
             glowColor = palette.neonAmber,
             isActive = uiState.carAcOn,
@@ -735,7 +743,8 @@ private fun CarRadialOrbitalSection(
     onToggleVibrationSensor: () -> Unit,
     onOpenAuxConfigDialog: () -> Unit = {}
 ) {
-    val engineOn = uiState.ignitionOn || uiState.engineStartedInCycle
+    val ignitionOn = uiState.ignitionOn
+    val engineStarted = uiState.engineStartedInCycle
     val battLabel = uiState.moduleBatteryVolts?.let {
         String.format(Locale.US, "AKI %.1fV • %s", it, if (it >= 12.0f) "SEHAT" else "RENDAH")
     } ?: "KABIN MOBIL • SIAGA"
@@ -746,14 +755,18 @@ private fun CarRadialOrbitalSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         RadialOrbitalSixPodCockpit(
-            centerLabel = if (engineOn) "MATIKAN" else "HIDUPKAN",
-            centerSubtitle = if (engineOn) "MESIN HIDUP" else "TEKAN MULAI",
+            centerLabel = if (engineStarted) "MATIKAN" else "STARTER",
+            centerSubtitle = when {
+                engineStarted -> "MESIN HIDUP"
+                ignitionOn -> "SIAP"
+                else -> "MATI"
+            },
             centerIconRes = R.drawable.ic_car_start,
-            centerActive = engineOn,
+            centerActive = engineStarted,
             topArcText = battLabel,
             bottomArcText = alarmLabel,
             onCenterClick = {
-                onExecuteAction(if (engineOn) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START)
+                onExecuteAction(if (engineStarted) MotorAction.CAR_ENGINE_STOP else MotorAction.CAR_ENGINE_START)
             },
             onCenterLongClick = { onExecuteAction(MotorAction.CAR_KONTAK_ON) },
             leftPods = listOf(
@@ -765,7 +778,7 @@ private fun CarRadialOrbitalSection(
                     onClick = { onExecuteAction(MotorAction.CAR_LOCK) }
                 ),
                 OrbitalPodSpec(
-                    label = "AC & Audio",
+                    label = "ACC",
                     iconRes = R.drawable.ic_car_climate,
                     glowColor = palette.neonAmber,
                     isActive = uiState.carAcOn,
@@ -863,8 +876,8 @@ private fun CockpitPrimaryUtilityGrid(
             )
             if (isCar) {
                 CockpitCompactUtilityCard(
-                    title = "Kontak Mobil",
-                    subtitle = if (uiState.ignitionOn) "Menyala" else "Mati • Siaga",
+                    title = "Kontak ON",
+                    subtitle = if (uiState.ignitionOn) "Nyala" else "Mati",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = uiState.ignitionOn,

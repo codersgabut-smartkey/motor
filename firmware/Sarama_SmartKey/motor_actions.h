@@ -123,13 +123,17 @@ void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
   starterOwnerWsClient = -1;
   setRelay(PIN_RELAY_STARTER, false);
   setRelay(PIN_RELAY_REM, false);
+  unsigned long nowMs = millis();
+  bool wasKontakOn = kontakOn && kontakTurnedOnAtMs != 0;
   kontakOn = true;
-  kontakTurnedOnAtMs = millis();
+  if (!wasKontakOn) {
+    kontakTurnedOnAtMs = nowMs;
+  }
   engineStartedInCycle = true;
   setRelay(PIN_RELAY_KONTAK, true);
   setRelay(PIN_RELAY_STANDAR, true); // Aktif sejak awal agar pompa bensin NMAX tetap bekerja saat standar samping turun
   dsPhase = DS_WAIT_PUMP;
-  dsTimerMs = millis();
+  dsTimerMs = wasKontakOn ? kontakTurnedOnAtMs : nowMs;
   if (!skipDefaultBeep) {
     queueBeep(1);
   }

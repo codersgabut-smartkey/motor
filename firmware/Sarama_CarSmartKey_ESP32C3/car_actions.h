@@ -381,15 +381,24 @@ void aksiAcOn() {
   acHidup         = true;
   alarmRemAktif   = false;
   alarmRemBunyi   = false;
-  countPushNonRem = 1;
+  if (!kontakHidup) {
+    countPushNonRem = 1;
+  }
   setRelayPin(PIN_AC, true);
+#if PCB_V43_X3
+  if (kontakHidup) {
+    setRelayPin(PIN_IG2, true);
+  }
+#endif
   bip(1, 150, 0);
   broadcastStatusAll();
 }
 
 void aksiAcOff() {
   acHidup         = false;
-  countPushNonRem = 0;
+  if (!kontakHidup) {
+    countPushNonRem = 0;
+  }
   setRelayPin(PIN_AC, false);
 #if PCB_V43_X3
   setRelayPin(PIN_IG2, false);
@@ -456,6 +465,7 @@ void aksiStartMesin() {
     broadcastStatusAll();
     return;
   }
+  bool wasKontakOn = kontakHidup;
   kontakHidup   = true;
   acHidup       = false;
   mesinHidup    = true;
@@ -472,7 +482,14 @@ void aksiStartMesin() {
   bip(2, 120, 180);
   kedipSein(2);
 
-  startState = START_WAIT_ECU;
+  if (wasKontakOn) {
+    // Kontak/ECU sudah menyala sebelumnya -> langsung crank tanpa menunggu ulang jeda ECU
+    setRelayPin(PIN_STARTER, true);
+    lastCrankMinVolts = 0.0f;
+    startState = START_CRANKING;
+  } else {
+    startState = START_WAIT_ECU;
+  }
   startTimer = now;
   broadcastStatusAll();
 }
