@@ -997,9 +997,7 @@ internal fun WifiMotorAppRoot(
                                 onDismissVoiceShutdown = viewModel::dismissPendingVoiceShutdown,
                                 onDismissLowBatteryAlert = viewModel::dismissLowBatteryAlert,
                                 onSaveCarAuxConfig = viewModel::saveCarAuxConfig,
-                                onToggleValetMode = viewModel::toggleValetMode,
-                                onSaveServiceReminder = viewModel::saveServiceReminder,
-                                onRecordBatterySample = viewModel::recordBatterySampleIfNeeded
+                                onToggleValetMode = viewModel::toggleValetMode
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_MOTORS) {

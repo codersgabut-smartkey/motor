@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ElevatedCard
@@ -62,7 +61,6 @@ fun PremiumAutomotiveCockpit(
     onToggleGloveMode: () -> Unit = {},
     onRequestSleepMode: () -> Unit = {},
     onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
-    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAuxConfigDialog by remember { mutableStateOf(false) }
@@ -142,7 +140,7 @@ fun PremiumAutomotiveCockpit(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AssistChip(
-                            onClick = onOpenBatteryHistory,
+                            onClick = {},
                             label = {
                                 Text(String.format(Locale.US, "Aki %.1fV", batteryVolts))
                             }
@@ -199,8 +197,7 @@ fun PremiumAutomotiveCockpit(
                     onToggleVibration = onToggleVibrationSensor,
                     onToggleSilence = onToggleSilence,
                     onToggleKeyless = onToggleAutoStart,
-                    onRequestPowerSave = onRequestSleepMode,
-                    onOpenBatteryHistory = onOpenBatteryHistory
+                    onRequestPowerSave = onRequestSleepMode
                 )
             )
         } else {
@@ -284,23 +281,16 @@ fun ThemedCockpitUtilityDock(
     uiState: WifiMotorUiState,
     onToggleRemoteFisik: () -> Unit,
     onOpenParkingSheet: () -> Unit,
-    onRequestSleepMode: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onRequestSleepMode: () -> Unit,
     onToggleFloating: () -> Unit,
     onExecuteAction: (MotorAction) -> Unit,
     onLaunchVoiceCommand: () -> Unit,
     onToggleValetMode: () -> Unit = {},
-    onOpenServiceDialog: () -> Unit = {},
-    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val hasSavedParking = uiState.settings.lastParkingSpot != null
     val floatingRunning = uiState.settings.floatingServiceRunning
     val valetOn = uiState.settings.valetModeEnabled
-    val serviceDays = computeServiceDaysRemaining(
-        lastServiceMs = uiState.settings.serviceOilDateMs,
-        intervalDays = uiState.settings.serviceIntervalDays
-    )
-    val serviceDueSoon = serviceDays != null && serviceDays <= 5
     var showMoreUtilities by remember { mutableStateOf(false) }
 
     ElevatedCard(modifier = modifier.fillMaxWidth()) {
@@ -315,11 +305,7 @@ fun ThemedCockpitUtilityDock(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = when {
-                        valetOn -> "Utilitas & Perawatan (Mode Bengkel Aktif)"
-                        serviceDueSoon -> "Utilitas & Perawatan (Waktunya Servis)"
-                        else -> "Utilitas & Perawatan"
-                    },
+                    text = if (valetOn) "Utilitas (Mode Bengkel Aktif)" else "Utilitas",
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -381,33 +367,6 @@ fun ThemedCockpitUtilityDock(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (uiState.remoteFisikOn) "Remote RF: ON" else "Remote RF: OFF", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (uiState.isCarMode) {
-                            OutlinedButton(
-                                onClick = { onExecuteAction(MotorAction.CAR_SIRINE_OFF) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Matikan Sirine", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = onOpenBatteryHistory,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraProTelemetryIcons.Battery),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Riwayat Aki", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
                         OutlinedButton(
                             onClick = onToggleValetMode,
                             modifier = Modifier.weight(1f)
@@ -420,34 +379,14 @@ fun ThemedCockpitUtilityDock(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (valetOn) "Bengkel: ON" else "Mode Bengkel", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        OutlinedButton(
-                            onClick = onOpenServiceDialog,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Oil),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    serviceDays == null -> "Jadwal Oli"
-                                    serviceDays <= 0 -> "Servis Sekarang"
-                                    else -> "Oli: ${serviceDays}h"
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
 
-                    if (uiState.isCarMode && uiState.moduleBatteryVolts == null) {
+                    if (uiState.isCarMode) {
                         OutlinedButton(
-                            onClick = onOpenBatteryHistory,
+                            onClick = { onExecuteAction(MotorAction.CAR_SIRINE_OFF) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Riwayat Kesehatan Aki")
+                            Text("Matikan Sirine", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

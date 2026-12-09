@@ -58,7 +58,6 @@ object BikoraUtilityIcons {
     @DrawableRes val Floating: Int = R.drawable.ic_util_floating
     @DrawableRes val Rf: Int = R.drawable.ic_util_rf
     @DrawableRes val Workshop: Int = R.drawable.ic_util_workshop
-    @DrawableRes val Oil: Int = R.drawable.ic_util_oil
     @DrawableRes val Sound: Int = R.drawable.ic_util_sound
     @DrawableRes val WifiOta: Int = R.drawable.ic_net_wifi_ota
 }

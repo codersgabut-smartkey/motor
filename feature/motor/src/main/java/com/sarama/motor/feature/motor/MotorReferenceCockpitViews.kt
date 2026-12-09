@@ -182,8 +182,7 @@ fun MotorReferenceCockpitSection(
                 cardBg = cardBg,
                 cardBorder = cardBorder,
                 inkPrimary = inkPrimary,
-                inkMuted = inkMuted,
-                onOpenBatteryHistory = callbacks.onOpenBatteryHistory
+                inkMuted = inkMuted
             )
 
             // ================================================================
@@ -486,8 +485,7 @@ private fun MotorCyberHeroStage(
     cardBg: Color,
     cardBorder: Color,
     inkPrimary: Color,
-    inkMuted: Color,
-    onOpenBatteryHistory: () -> Unit
+    inkMuted: Color
 ) {
     val statusHeadline = when {
         !state.isConnected -> "Offline"
@@ -598,8 +596,7 @@ private fun MotorCyberHeroStage(
                         iconRes = if (isAlert) BikoraProTelemetryIcons.VoltAlert else BikoraProTelemetryIcons.Battery,
                         accent = battColor,
                         cardBg = cardBg,
-                        inkPrimary = inkPrimary,
-                        onClick = onOpenBatteryHistory
+                        inkPrimary = inkPrimary
                     )
                 }
                 when {
@@ -608,32 +605,28 @@ private fun MotorCyberHeroStage(
                         iconRes = BikoraProTelemetryIcons.VoltAlert,
                         accent = crimsonGlow,
                         cardBg = cardBg,
-                        inkPrimary = inkPrimary,
-                        onClick = onOpenBatteryHistory
+                        inkPrimary = inkPrimary
                     )
                     state.battHigh -> HeroTelemetryBadge(
                         text = "Overcharge",
                         iconRes = BikoraProTelemetryIcons.VoltAlert,
                         accent = amberGlow,
                         cardBg = cardBg,
-                        inkPrimary = inkPrimary,
-                        onClick = onOpenBatteryHistory
+                        inkPrimary = inkPrimary
                     )
                     state.tempC != null -> HeroTelemetryBadge(
                         text = String.format(Locale.US, "%.1f°C", state.tempC),
                         iconRes = BikoraProTelemetryIcons.Temp,
                         accent = emeraldGlow,
                         cardBg = cardBg,
-                        inkPrimary = inkPrimary,
-                        onClick = null
+                        inkPrimary = inkPrimary
                     )
                     state.crankMinV != null -> HeroTelemetryBadge(
                         text = String.format(Locale.US, "Crank: %.1fV", state.crankMinV),
                         iconRes = BikoraProTelemetryIcons.Crank,
                         accent = cyanGlow,
                         cardBg = cardBg,
-                        inkPrimary = inkPrimary,
-                        onClick = onOpenBatteryHistory
+                        inkPrimary = inkPrimary
                     )
                 }
                 if (state.crankMinV != null && state.tempC != null && !state.battLow && !state.battHigh) {
@@ -642,8 +635,7 @@ private fun MotorCyberHeroStage(
                         iconRes = BikoraProTelemetryIcons.Crank,
                         accent = cyanGlow,
                         cardBg = cardBg,
-                        inkPrimary = inkPrimary,
-                        onClick = onOpenBatteryHistory
+                        inkPrimary = inkPrimary
                     )
                 }
             }
@@ -721,15 +713,12 @@ private fun HeroTelemetryBadge(
     @DrawableRes iconRes: Int,
     accent: Color,
     cardBg: Color,
-    inkPrimary: Color,
-    onClick: (() -> Unit)?
+    inkPrimary: Color
 ) {
-    val mod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Surface(
         shape = RoundedCornerShape(8.dp),
         color = cardBg.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
-        modifier = mod
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -1237,8 +1226,7 @@ private val PreviewMotorCallbacks = MotorCockpitCallbacks(
     onToggleVibration = {},
     onToggleSilence = {},
     onToggleKeyless = {},
-    onRequestPowerSave = {},
-    onOpenBatteryHistory = {}
+    onRequestPowerSave = {}
 )
 
 @Preview(

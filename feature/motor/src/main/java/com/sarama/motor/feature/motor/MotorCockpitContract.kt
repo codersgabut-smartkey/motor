@@ -52,6 +52,5 @@ data class MotorCockpitCallbacks(
     val onToggleVibration: () -> Unit,
     val onToggleSilence: () -> Unit,
     val onToggleKeyless: () -> Unit,
-    val onRequestPowerSave: () -> Unit = {},
-    val onOpenBatteryHistory: () -> Unit = {}
+    val onRequestPowerSave: () -> Unit = {}
 )

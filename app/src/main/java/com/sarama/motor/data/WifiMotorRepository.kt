@@ -667,20 +667,6 @@ class WifiMotorRepository(
         settingsStore.updateValetModeEnabled(enabled)
     }
 
-    suspend fun updateServiceReminder(oilDateMs: Long, intervalDays: Int, note: String) {
-        cachedSettings = cachedSettings?.copy(
-            serviceOilDateMs = oilDateMs,
-            serviceIntervalDays = intervalDays,
-            serviceNote = note
-        )
-        settingsStore.updateServiceReminder(oilDateMs, intervalDays, note)
-    }
-
-    suspend fun recordBatteryHistorySample(volts: Float) {
-        val updated = settingsStore.appendBatteryHistorySample(volts)
-        cachedSettings = cachedSettings?.copy(batteryHistoryCsv = updated)
-    }
-
     suspend fun updateKeepScreenOn(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(keepScreenOn = enabled)
         settingsStore.updateKeepScreenOn(enabled)

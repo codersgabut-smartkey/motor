@@ -1698,23 +1698,6 @@ class WifiMotorViewModel(
         }
     }
 
-    fun saveServiceReminder(intervalDays: Int, note: String) {
-        viewModelScope.launch {
-            repository.updateServiceReminder(
-                oilDateMs = System.currentTimeMillis(),
-                intervalDays = intervalDays.coerceIn(7, 365),
-                note = note.trim()
-            )
-        }
-    }
-
-    fun recordBatterySampleIfNeeded(volts: Float) {
-        if (volts !in 6.0f..18.0f) return
-        viewModelScope.launch {
-            repository.recordBatteryHistorySample(volts)
-        }
-    }
-
     fun toggleKeepScreenOn(enabled: Boolean) {
         if (uiState.value.settings.keepScreenOn == enabled) return
         viewModelScope.launch { repository.updateKeepScreenOn(enabled) }

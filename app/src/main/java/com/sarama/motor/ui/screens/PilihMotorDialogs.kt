@@ -25,22 +25,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -53,7 +49,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,11 +75,6 @@ import com.sarama.motor.data.rememberBundledDrawableBitmap
 import com.sarama.motor.data.rememberMotorPhotoBitmap
 import com.sarama.motor.network.NetworkValidator
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 
 @Composable
 internal fun ModuleCapabilityMiniBadge(
@@ -143,17 +133,6 @@ internal fun MotorEditorDialog(
     var showSerial by remember(motorKey) { mutableStateOf(false) }
     var hasSeatActuator by remember(motorKey) { mutableStateOf(initialMotor?.hasSeatActuator ?: false) }
     var isManualTransmission by remember(motorKey) { mutableStateOf(initialMotor?.isManualTransmission ?: false) }
-    var lastOilChangeDate by remember(motorKey) { mutableStateOf(initialMotor?.lastOilChangeDate ?: "") }
-    var showOilDatePicker by remember { mutableStateOf(false) }
-    var lastOilChangeKmText by remember(motorKey) {
-        mutableStateOf(
-            initialMotor?.lastOilChangeKm?.takeIf { it > 0 }?.toString() ?: ""
-        )
-    }
-    var oilIntervalKmText by remember(motorKey) {
-        mutableStateOf((initialMotor?.oilIntervalKm ?: 2000).toString())
-    }
-    var serviceNotes by remember(motorKey) { mutableStateOf(initialMotor?.serviceNotes ?: "") }
     val originalPhotoPath = remember(motorKey) { initialMotor?.photoPath ?: "" }
     var photoPath by remember(motorKey) { mutableStateOf(originalPhotoPath) }
     var isSavingPhoto by remember { mutableStateOf(false) }
@@ -558,93 +537,6 @@ internal fun MotorEditorDialog(
                     )
                 }
 
-                // Lightweight Oil Change & Service Log
-                Text(
-                    text = "Catatan Servis & Ganti Oli (Opsional)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = lastOilChangeKmText,
-                        onValueChange = { lastOilChangeKmText = it.filter { ch -> ch.isDigit() }.take(7) },
-                        label = { Text("KM Ganti Oli") },
-                        placeholder = { Text("12500") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_oil_km")
-                    )
-                    OutlinedTextField(
-                        value = oilIntervalKmText,
-                        onValueChange = { oilIntervalKmText = it.filter { ch -> ch.isDigit() }.take(5) },
-                        label = { Text("Interval KM") },
-                        placeholder = { Text("2000") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(0.9f)
-                            .testTag("input_oil_interval")
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = lastOilChangeDate,
-                        onValueChange = { lastOilChangeDate = it.take(20) },
-                        label = { Text("Tanggal Ganti Oli") },
-                        placeholder = { Text("Contoh: 23 Nov 2026") },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showOilDatePicker = true },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("btn_pick_oil_date")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CalendarMonth,
-                                    contentDescription = "Pilih tanggal dari kalender"
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_oil_date")
-                    )
-                    TextButton(
-                        onClick = {
-                            lastOilChangeDate = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID"))
-                                .format(Date())
-                        },
-                        modifier = Modifier.testTag("btn_oil_date_today")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Today,
-                            contentDescription = "Isi tanggal hari ini",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Hari Ini", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                OutlinedTextField(
-                    value = serviceNotes,
-                    onValueChange = { serviceNotes = it.take(120) },
-                    label = { Text("Catatan Servis") },
-                    placeholder = { Text("Oli MPX2, kampas rem depan...") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_service_notes")
-                )
                 if (!validationError.isNullOrBlank()) {
                     Text(
                         text = validationError.orEmpty(),
@@ -700,11 +592,7 @@ internal fun MotorEditorDialog(
                         hasSeatActuator = hasSeatActuator,
                         isManualTransmission = isManualTransmission,
                         hasAlarmModule = false,
-                        hasAutoStartModule = true,
-                        lastOilChangeDate = lastOilChangeDate.trim(),
-                        lastOilChangeKm = lastOilChangeKmText.toIntOrNull() ?: 0,
-                        oilIntervalKm = (oilIntervalKmText.toIntOrNull() ?: 2000).coerceIn(500, 20000),
-                        serviceNotes = serviceNotes.trim()
+                        hasAutoStartModule = true
                     )
                     onSave(saved)
                 },
@@ -719,46 +607,4 @@ internal fun MotorEditorDialog(
             }
         }
     )
-
-    if (showOilDatePicker) {
-        val localCal = remember { Calendar.getInstance() }
-        val initialUtcMillis = remember {
-            Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(
-                    localCal.get(Calendar.YEAR),
-                    localCal.get(Calendar.MONTH),
-                    localCal.get(Calendar.DAY_OF_MONTH)
-                )
-            }.timeInMillis
-        }
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialUtcMillis
-        )
-        DatePickerDialog(
-            onDismissRequest = { showOilDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            val fmt = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID")).apply {
-                                timeZone = TimeZone.getTimeZone("UTC")
-                            }
-                            lastOilChangeDate = fmt.format(Date(millis))
-                        }
-                        showOilDatePicker = false
-                    }
-                ) {
-                    Text("Pilih")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showOilDatePicker = false }) {
-                    Text("Batal")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
-    }
 }

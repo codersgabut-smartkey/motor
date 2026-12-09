@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,12 +44,10 @@ import androidx.compose.ui.unit.dp
 import com.sarama.motor.data.MotorAction
 import com.sarama.motor.data.MotorEntity
 import com.sarama.motor.network.DynamicFeatureItem
-import com.sarama.motor.ui.components.BatteryHealthHistoryDialog
 import com.sarama.motor.ui.components.GloveCockpitView
 import com.sarama.motor.ui.components.LowBatterySafeguardBanner
 import com.sarama.motor.ui.components.QuickMotorPickerSheet
 import com.sarama.motor.ui.components.QuickParkingSheet
-import com.sarama.motor.ui.components.ServiceReminderDialog
 import com.sarama.motor.ui.components.WalkAwayAlertBanner
 import com.sarama.motor.ui.components.WarmUpDurationSheet
 import com.sarama.motor.ui.theme.StatusWarning
@@ -106,20 +103,11 @@ fun DashboardScreen(
     onCycleThemeStyle: () -> Unit = {},
     onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
     onToggleValetMode: () -> Unit = {},
-    onSaveServiceReminder: (Int, String) -> Unit = { _, _ -> },
-    onRecordBatterySample: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             onStarterRelease()
-        }
-    }
-
-    LaunchedEffect(uiState.moduleBatteryVolts) {
-        val volts = uiState.moduleBatteryVolts
-        if (volts != null && volts > 5.0f) {
-            onRecordBatterySample(volts)
         }
     }
 
@@ -187,8 +175,6 @@ fun DashboardScreen(
     var showMotorPickerSheet by remember { mutableStateOf(false) }
     var showWarmUpSheet by remember { mutableStateOf(false) }
     var showParkingSheet by remember { mutableStateOf(false) }
-    var showServiceDialog by remember { mutableStateOf(false) }
-    var showBatteryHistoryDialog by remember { mutableStateOf(false) }
     var pendingManualStartLabel by remember { mutableStateOf<String?>(null) }
     var pendingManualStartAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var lastDockUiTapAtMs by remember { mutableStateOf(0L) }
@@ -326,7 +312,6 @@ fun DashboardScreen(
                         }
                     },
                     onSaveCarAuxConfig = onSaveCarAuxConfig,
-                    onOpenBatteryHistory = { showBatteryHistoryDialog = true },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
             }
@@ -465,14 +450,6 @@ fun DashboardScreen(
                         if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
                         onToggleValetMode()
                     },
-                    onOpenServiceDialog = {
-                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
-                        showServiceDialog = true
-                    },
-                    onOpenBatteryHistory = {
-                        if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
-                        showBatteryHistoryDialog = true
-                    },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
             }
@@ -507,29 +484,6 @@ fun DashboardScreen(
             onUpdateParkingNote = onUpdateParkingNote,
             onClearParkingSpot = onClearParkingSpot,
             onDismiss = { showParkingSheet = false }
-        )
-    }
-
-    if (showServiceDialog) {
-        ServiceReminderDialog(
-            isCarMode = uiState.isCarMode,
-            lastServiceMs = uiState.settings.serviceOilDateMs,
-            currentIntervalDays = uiState.settings.serviceIntervalDays,
-            currentNote = uiState.settings.serviceNote,
-            onSave = { days, note ->
-                onSaveServiceReminder(days, note)
-                showServiceDialog = false
-            },
-            onDismiss = { showServiceDialog = false }
-        )
-    }
-
-    if (showBatteryHistoryDialog) {
-        BatteryHealthHistoryDialog(
-            liveVolts = uiState.moduleBatteryVolts,
-            crankMinVolts = uiState.moduleCrankMinVolts,
-            historyCsv = uiState.settings.batteryHistoryCsv,
-            onDismiss = { showBatteryHistoryDialog = false }
         )
     }
 

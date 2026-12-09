@@ -110,10 +110,6 @@ data class AppSettings(
     val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
     val aux2Config: AuxChannelConfig = AuxChannelConfig.defaultAux2(),
     val valetModeEnabled: Boolean = false,
-    val serviceOilDateMs: Long = 0L,
-    val serviceIntervalDays: Int = 60,
-    val serviceNote: String = "",
-    val batteryHistoryCsv: String = "",
     val keepScreenOn: Boolean = false,
     val autoReconnectEnabled: Boolean = true,
     val backgroundDiscoveryEnabled: Boolean = true,
@@ -208,10 +204,6 @@ class SettingsDataStore(private val context: Context) {
         val AUX1_CONFIG_CSV = stringPreferencesKey("aux1_config_csv")
         val AUX2_CONFIG_CSV = stringPreferencesKey("aux2_config_csv")
         val VALET_MODE_ENABLED = booleanPreferencesKey("valet_mode_enabled")
-        val SERVICE_OIL_DATE_MS = longPreferencesKey("service_oil_date_ms")
-        val SERVICE_INTERVAL_DAYS = intPreferencesKey("service_interval_days")
-        val SERVICE_NOTE = stringPreferencesKey("service_note")
-        val BATTERY_HISTORY_CSV = stringPreferencesKey("battery_history_csv")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val AUTO_RECONNECT_ENABLED = booleanPreferencesKey("auto_reconnect_enabled")
         val BACKGROUND_DISCOVERY_ENABLED = booleanPreferencesKey("background_discovery_enabled")
@@ -307,10 +299,6 @@ class SettingsDataStore(private val context: Context) {
             aux1Config = AuxChannelConfig.fromStored(prefs[Keys.AUX1_CONFIG_CSV], AuxChannelConfig.defaultAux1()),
             aux2Config = AuxChannelConfig.fromStored(prefs[Keys.AUX2_CONFIG_CSV], AuxChannelConfig.defaultAux2()),
             valetModeEnabled = prefs[Keys.VALET_MODE_ENABLED] ?: false,
-            serviceOilDateMs = (prefs[Keys.SERVICE_OIL_DATE_MS] ?: 0L).coerceAtLeast(0L),
-            serviceIntervalDays = (prefs[Keys.SERVICE_INTERVAL_DAYS] ?: 60).coerceIn(7, 365),
-            serviceNote = prefs[Keys.SERVICE_NOTE] ?: "",
-            batteryHistoryCsv = prefs[Keys.BATTERY_HISTORY_CSV] ?: "",
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             autoReconnectEnabled = prefs[Keys.AUTO_RECONNECT_ENABLED] ?: true,
             backgroundDiscoveryEnabled = prefs[Keys.BACKGROUND_DISCOVERY_ENABLED] ?: true,
@@ -580,32 +568,6 @@ class SettingsDataStore(private val context: Context) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.VALET_MODE_ENABLED] = enabled
         }
-    }
-
-    suspend fun updateServiceReminder(oilDateMs: Long, intervalDays: Int, note: String) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.SERVICE_OIL_DATE_MS] = oilDateMs
-            prefs[Keys.SERVICE_INTERVAL_DAYS] = intervalDays.coerceIn(7, 365)
-            prefs[Keys.SERVICE_NOTE] = note
-        }
-    }
-
-    suspend fun appendBatteryHistorySample(volts: Float): String {
-        val formatted = String.format(java.util.Locale.US, "%.1f", volts)
-        var result = formatted
-        context.wifiMotorDataStore.edit { prefs ->
-            val existing = prefs[Keys.BATTERY_HISTORY_CSV].orEmpty()
-                .split(',')
-                .filter { it.isNotBlank() }
-                .toMutableList()
-            if (existing.lastOrNull() != formatted) {
-                existing.add(formatted)
-                while (existing.size > 12) existing.removeAt(0)
-            }
-            result = existing.joinToString(",")
-            prefs[Keys.BATTERY_HISTORY_CSV] = result
-        }
-        return result
     }
 
     suspend fun updateKeepScreenOn(enabled: Boolean) {
