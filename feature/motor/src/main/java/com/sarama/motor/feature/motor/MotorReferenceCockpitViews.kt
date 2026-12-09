@@ -30,8 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -315,21 +313,20 @@ fun MotorReferenceCockpitSection(
             }
 
             // ================================================================
-            // 3. GRID 2x2 TOMBOL BEVEL BERLAPIS (BARIS 1 PEAKED, BARIS 2 OKTAGON)
+            // 3. GRID 2x2 TOMBOL BEVEL BERLAPIS (RINGKAS, HANYA JUDUL UTAMA)
             // ================================================================
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(controlsAlpha),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     ArmoredBevelCardButton(
                         title = "CARI MOTOR",
-                        subtitle = "Bunyi & Sein",
                         iconRes = BikoraActionIcons.FindBike,
                         isPeakedTop = true,
                         active = false,
@@ -337,13 +334,11 @@ fun MotorReferenceCockpitSection(
                         isDark = isDark,
                         glassRim = glassRim,
                         inkPrimary = inkPrimary,
-                        inkMuted = inkMuted,
                         onClick = callbacks.onFindMotor,
                         modifier = Modifier.weight(1f)
                     )
                     ArmoredBevelCardButton(
                         title = "BUKA JOK",
-                        subtitle = if (state.hasSeatActuator) "Aktuator Jok" else "Perintah Jok",
                         iconRes = BikoraActionIcons.Seat,
                         isPeakedTop = true,
                         active = false,
@@ -351,7 +346,6 @@ fun MotorReferenceCockpitSection(
                         isDark = isDark,
                         glassRim = glassRim,
                         inkPrimary = inkPrimary,
-                        inkMuted = inkMuted,
                         onClick = callbacks.onOpenSeat,
                         modifier = Modifier.weight(1f)
                     )
@@ -359,11 +353,10 @@ fun MotorReferenceCockpitSection(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     ArmoredBevelCardButton(
                         title = "SENSOR GETAR",
-                        subtitle = if (state.vibrationSensorOn) "AKTIF" else "NONAKTIF",
                         iconRes = BikoraActionIcons.Shock,
                         isPeakedTop = false,
                         active = state.vibrationSensorOn,
@@ -371,13 +364,11 @@ fun MotorReferenceCockpitSection(
                         isDark = isDark,
                         glassRim = glassRim,
                         inkPrimary = inkPrimary,
-                        inkMuted = inkMuted,
                         onClick = callbacks.onToggleVibration,
                         modifier = Modifier.weight(1f)
                     )
                     ArmoredBevelCardButton(
                         title = "MODE SENYAP",
-                        subtitle = if (state.silenceModeOn) "AKTIF" else "SUARA ON",
                         iconRes = BikoraActionIcons.Silent,
                         isPeakedTop = false,
                         active = state.silenceModeOn,
@@ -385,7 +376,6 @@ fun MotorReferenceCockpitSection(
                         isDark = isDark,
                         glassRim = glassRim,
                         inkPrimary = inkPrimary,
-                        inkMuted = inkMuted,
                         onClick = callbacks.onToggleSilence,
                         modifier = Modifier.weight(1f)
                     )
@@ -393,83 +383,73 @@ fun MotorReferenceCockpitSection(
             }
 
             // ================================================================
-            // 4. BARIS BAWAH: AUTO-START & HEMAT AKI (NONAKTIF SAAT MESIN ON)
+            // 4. BARIS BAWAH: AUTO-START & HEMAT AKI (RINGKAS, TANPA TOGGLE)
             // ================================================================
             val autoStartEditable = !state.engineStartedInCycle
+            val autoStartLit = state.keylessAutoStartOn && autoStartEditable
             val powerSaveAllowed = !state.ignitionOn && !state.engineStartedInCycle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(controlsAlpha),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Kiri: Auto-Start glass strip
+                // Kiri: Auto-Start (ikon kecil + judul utama + titik indikator aktif)
                 Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = glassBg.copy(alpha = if (isDark) 0.92f else 0.96f),
+                    onClick = callbacks.onToggleKeyless,
+                    enabled = autoStartEditable,
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (autoStartLit) {
+                        cyanGlow.copy(alpha = if (isDark) 0.16f else 0.12f)
+                    } else {
+                        glassBg.copy(alpha = if (isDark) 0.92f else 0.96f)
+                    },
                     border = BorderStroke(
                         1.dp,
-                        if (state.keylessAutoStartOn && autoStartEditable) cyanGlow.copy(alpha = 0.65f) else glassRim
+                        if (autoStartLit) cyanGlow.copy(alpha = 0.78f) else glassRim
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 54.dp)
-                        .alpha(if (autoStartEditable) 1f else 0.55f)
-                        .clickable(enabled = autoStartEditable) { callbacks.onToggleKeyless() }
+                        .heightIn(min = 42.dp)
+                        .alpha(if (autoStartEditable) 1f else 0.48f)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Icon(
                             painter = painterResource(id = BikoraActionIcons.AutoStart),
                             contentDescription = "Auto-Start",
-                            tint = if (state.keylessAutoStartOn && autoStartEditable) cyanGlow else inkMuted,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (autoStartLit) cyanGlow else inkMuted,
+                            modifier = Modifier.size(16.dp)
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "AUTO-START",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = inkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = when {
-                                    !autoStartEditable -> "Mesin ON"
-                                    state.keylessAutoStartOn -> "(AKTIF)"
-                                    else -> "(NONAKTIF)"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.keylessAutoStartOn && autoStartEditable) cyanGlow else inkMuted,
-                                maxLines = 1
-                            )
-                        }
-                        Switch(
-                            checked = state.keylessAutoStartOn,
-                            enabled = autoStartEditable,
-                            onCheckedChange = { callbacks.onToggleKeyless() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = cyanGlow,
-                                uncheckedThumbColor = inkMuted,
-                                uncheckedTrackColor = glassRim.copy(alpha = 0.5f)
-                            )
+                        Text(
+                            text = "AUTO-START",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (autoStartLit) cyanGlow else inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (autoStartLit) cyanGlow else inkMuted.copy(alpha = 0.35f))
                         )
                     }
                 }
 
-                // Kanan: Hemat Aki glass strip dengan aksen grid diagonal halus
+                // Kanan: Hemat Aki (ikon kecil + judul utama, nonaktif saat mesin ON)
                 Surface(
                     onClick = callbacks.onRequestPowerSave,
                     enabled = powerSaveAllowed,
-                    shape = RoundedCornerShape(11.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = glassBg.copy(alpha = if (isDark) 0.92f else 0.96f),
                     border = BorderStroke(
                         1.dp,
@@ -477,50 +457,41 @@ fun MotorReferenceCockpitSection(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 54.dp)
-                        .alpha(if (powerSaveAllowed) 1f else 0.55f)
+                        .heightIn(min = 42.dp)
+                        .alpha(if (powerSaveAllowed) 1f else 0.48f)
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Canvas(
                             modifier = Modifier
                                 .matchParentSize()
-                                .clip(RoundedCornerShape(11.dp))
+                                .clip(RoundedCornerShape(10.dp))
                         ) {
-                            val gridTint = if (isDark) cyanGlow.copy(alpha = 0.08f) else cyanGlow.copy(alpha = 0.06f)
-                            val startX = size.width * 0.58f
+                            val gridTint = cyanGlow.copy(alpha = if (isDark) 0.08f else 0.06f)
+                            val startX = size.width * 0.60f
                             drawLine(gridTint, Offset(startX, 0f), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-                            drawLine(gridTint, Offset(startX + 18.dp.toPx(), 0f), Offset(size.width, size.height * 0.65f), strokeWidth = 1.dp.toPx())
-                            drawLine(gridTint, Offset(size.width * 0.72f, size.height), Offset(size.width, size.height * 0.25f), strokeWidth = 1.dp.toPx())
+                            drawLine(gridTint, Offset(startX + 16.dp.toPx(), 0f), Offset(size.width, size.height * 0.65f), strokeWidth = 1.dp.toPx())
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "HEMAT AKI",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = inkPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (powerSaveAllowed) "Tidurkan Modul" else "Matikan mesin dulu",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (powerSaveAllowed) inkMuted else amberGlow,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                             Icon(
                                 painter = painterResource(id = BikoraActionIcons.BatterySaver),
                                 contentDescription = "Hemat Aki",
                                 tint = if (powerSaveAllowed) crimsonGlow else inkMuted,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "HEMAT AKI",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -528,13 +499,13 @@ fun MotorReferenceCockpitSection(
             }
 
             // ================================================================
-            // 5. MODUL AKSES CEPAT: PEMANASAN & MODE STANG
+            // 5. MODUL AKSES CEPAT: PEMANASAN & MODE STANG (RINGKAS)
             // ================================================================
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(controlsAlpha),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 SlimGlassPillButton(
                     label = if (state.warmUpRunning) "PEMANASAN • ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
@@ -970,12 +941,6 @@ private fun MotorChromeDialWingConsole(
         state.ignitionOn -> "STARTER"
         else -> "KONTAK"
     }
-    val dialSub = when {
-        engineRunning -> "Tahan 1 dtk"
-        starterLocked -> "Mode Aman"
-        state.ignitionOn -> "Ketuk: Start"
-        else -> "Ketuk • Tahan"
-    }
     val dialIconRes = when {
         engineRunning -> BikoraDialIcons.EngineStop
         state.ignitionOn -> BikoraDialIcons.Starter
@@ -985,7 +950,7 @@ private fun MotorChromeDialWingConsole(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(186.dp)
+            .height(172.dp)
             .alpha(controlsAlpha),
         contentAlignment = Alignment.Center
     ) {
@@ -993,7 +958,7 @@ private fun MotorChromeDialWingConsole(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(166.dp)
+                .height(152.dp)
         ) {
             val w = size.width
             val h = size.height
@@ -1090,10 +1055,10 @@ private fun MotorChromeDialWingConsole(
             )
         }
 
-        // 3D Brushed-Chrome Central Metallic Dial (172dp)
+        // 3D Brushed-Chrome Central Metallic Dial (158dp)
         Box(
             modifier = Modifier
-                .size(172.dp)
+                .size(158.dp)
                 .clip(CircleShape)
                 .combinedClickable(
                     onClick = onDialClick,
@@ -1219,15 +1184,15 @@ private fun MotorChromeDialWingConsole(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = 14.dp)
             ) {
                 Icon(
                     painter = painterResource(id = dialIconRes),
                     contentDescription = dialTitle,
                     tint = dialAccent,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(25.dp)
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = dialTitle,
                     style = MaterialTheme.typography.labelLarge.copy(
@@ -1238,15 +1203,6 @@ private fun MotorChromeDialWingConsole(
                     color = Color.White,
                     textAlign = TextAlign.Center,
                     maxLines = 2
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = dialSub,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    color = Color(0xFFB5C7DA),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1267,8 +1223,8 @@ private fun CurvedGlowingWingButton(
     val clipShape = if (isLeft) LeftWingClipShape else RightWingClipShape
     Box(
         modifier = Modifier
-            .width(104.dp)
-            .height(136.dp)
+            .width(98.dp)
+            .height(124.dp)
             .clip(clipShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -1325,37 +1281,36 @@ private fun CurvedGlowingWingButton(
 
         Column(
             modifier = Modifier.padding(
-                start = if (isLeft) 0.dp else 12.dp,
-                end = if (isLeft) 12.dp else 0.dp
+                start = if (isLeft) 0.dp else 10.dp,
+                end = if (isLeft) 10.dp else 0.dp
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = label.replace("\n", " "),
                 tint = accentColor,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(21.dp)
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (active) accentColor else inkPrimary,
                 textAlign = TextAlign.Center,
-                lineHeight = 14.sp
+                lineHeight = 13.sp
             )
         }
     }
 }
 
 // ============================================================================
-// SUB-COMPONENT 3: ARMORED DOUBLE-BEVEL ACTION CARDS (PEAKED ROW 1 & OCTAGON ROW 2)
+// SUB-COMPONENT 3: ARMORED DOUBLE-BEVEL ACTION CARDS (RINGKAS, JUDUL UTAMA SAJA)
 // ============================================================================
 @Composable
 private fun ArmoredBevelCardButton(
     title: String,
-    subtitle: String,
     @DrawableRes iconRes: Int,
     isPeakedTop: Boolean,
     active: Boolean,
@@ -1363,14 +1318,13 @@ private fun ArmoredBevelCardButton(
     isDark: Boolean,
     glassRim: Color,
     inkPrimary: Color,
-    inkMuted: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val clipShape = if (isPeakedTop) PeakedHoodClipShape else OctagonalPlateClipShape
     Box(
         modifier = modifier
-            .heightIn(min = 78.dp)
+            .heightIn(min = 48.dp)
             .clip(clipShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -1384,9 +1338,9 @@ private fun ArmoredBevelCardButton(
                 buildOctagonalPlatePath(w, h, inset = 1.5.dp.toPx())
             }
             val innerPath = if (isPeakedTop) {
-                buildPeakedHoodPath(w, h, inset = 5.5.dp.toPx())
+                buildPeakedHoodPath(w, h, inset = 5.dp.toPx())
             } else {
-                buildOctagonalPlatePath(w, h, inset = 5.5.dp.toPx())
+                buildOctagonalPlatePath(w, h, inset = 5.dp.toPx())
             }
 
             // Metallic recessed card gradient fill
@@ -1410,7 +1364,7 @@ private fun ArmoredBevelCardButton(
                 }
             )
 
-            // Active neon side-glow bars & outer bloom (matching reference crimson active plate)
+            // Active neon side-glow bars & outer bloom
             if (active) {
                 drawPath(
                     path = outerPath,
@@ -1419,16 +1373,16 @@ private fun ArmoredBevelCardButton(
                 )
                 drawLine(
                     color = accentColor,
-                    start = Offset(2.dp.toPx(), h * 0.30f),
-                    end = Offset(2.dp.toPx(), h * 0.70f),
-                    strokeWidth = 3.2.dp.toPx(),
+                    start = Offset(2.dp.toPx(), h * 0.28f),
+                    end = Offset(2.dp.toPx(), h * 0.72f),
+                    strokeWidth = 3.dp.toPx(),
                     cap = StrokeCap.Round
                 )
                 drawLine(
                     color = accentColor,
-                    start = Offset(w - 2.dp.toPx(), h * 0.30f),
-                    end = Offset(w - 2.dp.toPx(), h * 0.70f),
-                    strokeWidth = 3.2.dp.toPx(),
+                    start = Offset(w - 2.dp.toPx(), h * 0.28f),
+                    end = Offset(w - 2.dp.toPx(), h * 0.72f),
+                    strokeWidth = 3.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
@@ -1452,34 +1406,28 @@ private fun ArmoredBevelCardButton(
             )
         }
 
-        Column(
+        Row(
             modifier = Modifier.padding(
                 start = 10.dp,
                 end = 10.dp,
-                top = if (isPeakedTop) 13.dp else 10.dp,
-                bottom = 9.dp
+                top = if (isPeakedTop) 10.dp else 7.dp,
+                bottom = 7.dp
             ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
                 tint = if (active) accentColor else inkPrimary.copy(alpha = 0.90f),
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(18.dp)
             )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = if (active) accentColor else inkMuted,
+                color = if (active) accentColor else inkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1504,12 +1452,12 @@ private fun SlimGlassPillButton(
         shape = RoundedCornerShape(10.dp),
         color = if (active) accent.copy(alpha = 0.18f) else glassBg,
         border = BorderStroke(1.dp, if (active) accent else glassRim),
-        modifier = modifier.heightIn(min = 42.dp)
+        modifier = modifier.heightIn(min = 38.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1517,7 +1465,7 @@ private fun SlimGlassPillButton(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
                 tint = if (active) accent else inkPrimary.copy(alpha = 0.82f),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
