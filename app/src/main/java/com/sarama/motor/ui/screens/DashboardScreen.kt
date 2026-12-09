@@ -65,8 +65,6 @@ import com.sarama.motor.data.MotorAction
 import com.sarama.motor.data.MotorEntity
 import com.sarama.motor.network.DynamicFeatureItem
 import com.sarama.motor.ui.components.BatteryHealthHistoryDialog
-import com.sarama.motor.ui.components.CompactDockIconItem
-import com.sarama.motor.ui.components.DynamicEspSection
 import com.sarama.motor.ui.components.GloveCockpitView
 import com.sarama.motor.ui.components.LowBatterySafeguardBanner
 import com.sarama.motor.ui.components.QuickMotorPickerSheet

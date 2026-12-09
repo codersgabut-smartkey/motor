@@ -400,6 +400,27 @@ fun ProgrammableAuxConfigDialog(
                     }
                 }
 
+                if (activeChannel == 2) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "Catatan Hardware (V4.3 X3): Pin 6 (AUX 2 / GPIO21) memiliki pulsa boot singkat ±50 ms saat modul menyala. Untuk beban sensitif pulsa singkat seperti solenoid bagasi, disarankan gunakan AUX 1 (Pin 5).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+
                 // Preset 1-Klik
                 Text(
                     text = "Preset 1-Klik (Rekomendasi)",

@@ -381,7 +381,11 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Goyang HP",
-                                subtitle = "Goyang HP 2x cepat untuk menghidupkan motor saat mati, atau mematikan saat hidup (nonaktif saat Mode Stang)",
+                                subtitle = if (isCar) {
+                                    "Goyang HP 2x cepat untuk menghidupkan mesin mobil saat mati, atau mematikan saat hidup"
+                                } else {
+                                    "Goyang HP 2x cepat untuk menghidupkan motor saat mati, atau mematikan saat hidup (nonaktif saat Mode Stang)"
+                                },
                                 icon = Icons.Filled.Vibration,
                                 iconTint = onlineTint,
                                 checked = settings.shakeToControlEnabled,
@@ -458,7 +462,11 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsNavRow(
                                 title = "Tombol Pintas Panel Notifikasi",
-                                subtitle = "Tambahkan pintasan kontrol motor di panel cepat HP",
+                                subtitle = if (isCar) {
+                                    "Tambahkan pintasan kontrol mobil di panel cepat HP"
+                                } else {
+                                    "Tambahkan pintasan kontrol motor di panel cepat HP"
+                                },
                                 icon = Icons.Filled.DashboardCustomize,
                                 iconTint = connectionTint,
                                 testTag = "tile_add_quick_settings",
@@ -789,10 +797,14 @@ fun SettingsHubScreen(
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 SettingsSwitchRow(
-                                    title = "Sensor Getar Motor",
+                                    title = if (isCar) "Sensor Getar Mobil" else "Sensor Getar Motor",
                                     subtitle = when {
                                         !uiState.isModuleConnected ->
-                                            "Sambungkan ke perangkat motor untuk mengubah pengaturan ini."
+                                            if (isCar) {
+                                                "Sambungkan ke perangkat mobil untuk mengubah pengaturan ini."
+                                            } else {
+                                                "Sambungkan ke perangkat motor untuk mengubah pengaturan ini."
+                                            }
                                         settings.vibrationSensorEnabled ->
                                             "Aktif di Mode Aman — matikan sementara saat parkir di tempat ramai"
                                         else ->
@@ -1182,7 +1194,11 @@ fun SettingsHubScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsSwitchRow(
                                 title = "Getaran Sentuhan",
-                                subtitle = "Getar ringan singkat saat tombol ditekan (bunyi penanda tetap dari motor)",
+                                subtitle = if (isCar) {
+                                    "Getar ringan singkat saat tombol ditekan (bunyi penanda tetap dari mobil)"
+                                } else {
+                                    "Getar ringan singkat saat tombol ditekan (bunyi penanda tetap dari motor)"
+                                },
                                 icon = Icons.Filled.Vibration,
                                 iconTint = appearanceTint,
                                 checked = settings.hapticEnabled,

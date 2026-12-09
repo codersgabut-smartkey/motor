@@ -50,7 +50,7 @@ val MotorCockpitLexicon = CockpitLexicon(
     securityUnlockLabel = "Mode Normal",
     secondaryUtilityLabel = "Buka Jok",
     hazardLabel = "Mode Senyap",
-    hornSirenLabel = "Cari Motor",
+    hornSirenLabel = "Sirine / Klakson",
     locatorLabel = "Cari Motor",
     warmUpLabel = "Timer Pemanasan",
     batteryGuardLabel = "Mode Hemat Aki",
@@ -72,7 +72,7 @@ val CarCockpitLexicon = CockpitLexicon(
     warmUpLabel = "Timer Pemanasan",
     batteryGuardLabel = "Mode Aman",
     remoteRfLabel = "Remote RF",
-    specialModeLabel = "Auto Proximity"
+    specialModeLabel = "Buka Bagasi"
 )
 
 // ============================================================================

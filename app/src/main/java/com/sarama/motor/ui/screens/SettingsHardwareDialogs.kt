@@ -1,0 +1,777 @@
+package com.sarama.motor.ui.screens
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.SettingsRemote
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.sarama.motor.network.HapticHelper
+import com.sarama.motor.ui.theme.StatusDanger
+import com.sarama.motor.ui.theme.StatusDangerLight
+import com.sarama.motor.ui.theme.StatusInfo
+import com.sarama.motor.ui.theme.StatusInfoLight
+import com.sarama.motor.ui.theme.StatusOnline
+import com.sarama.motor.ui.theme.StatusOnlineLight
+import com.sarama.motor.ui.theme.StatusWarning
+import com.sarama.motor.ui.theme.StatusWarningLight
+import com.sarama.motor.ui.theme.isCockpitDarkTheme
+import androidx.compose.runtime.mutableIntStateOf
+import com.sarama.motor.data.AppLockMethod
+import com.sarama.motor.data.AppSettings
+import com.sarama.motor.ui.components.PatternLockPad
+import com.sarama.motor.ui.components.PatternPadFeedback
+import com.sarama.motor.viewmodel.OtaUpdateUiState
+import com.sarama.motor.viewmodel.RfPairingUiState
+import com.sarama.motor.viewmodel.StarterCalibrationUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+@Composable
+internal fun RfRemotePairingDialog(
+    isModuleConnected: Boolean,
+    lockModeAman: Boolean,
+    ignitionOn: Boolean,
+    activeIp: String,
+    rfState: RfPairingUiState,
+    onRefreshState: (Boolean) -> Unit,
+    onStartLearnSlot: (Int) -> Unit,
+    onCancelLearn: () -> Unit,
+    onClearAllCodes: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isDark = isCockpitDarkTheme()
+    val onlineTint = if (isDark) StatusOnline else StatusOnlineLight
+    val dangerTint = if (isDark) StatusDanger else StatusDangerLight
+    val warningTint = if (isDark) StatusWarning else StatusWarningLight
+    val infoTint = if (isDark) StatusInfo else StatusInfoLight
+
+    var confirmClearAll by remember { mutableStateOf(false) }
+    val snap = rfState.snapshot
+    val effectiveModeAman = lockModeAman || snap.modeAman
+    val effectiveKontakOn = ignitionOn || snap.kontakOn
+    val canModifyRf = isModuleConnected && !effectiveModeAman && !effectiveKontakOn
+
+    LaunchedEffect(isModuleConnected) {
+        if (!isModuleConnected) return@LaunchedEffect
+        onRefreshState(false)
+        while (true) {
+            delay(850L)
+            onRefreshState(true)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (snap.learningSlot in 1..4) {
+                onCancelLearn()
+            }
+            onDismiss()
+        },
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.SettingsRemote,
+                contentDescription = "Daftarkan Remote Fisik",
+                tint = if (snap.learningSlot in 1..4) warningTint else MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text("Daftarkan 4 Tombol Remote") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Daftarkan 4 tombol remote fisik langsung ke perangkat motor. Pendaftaran otomatis berhenti dalam 15 detik demi keamanan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (snap.learningSlot in 1..4) {
+                        warningTint.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        val slotTitle = when (snap.learningSlot) {
+                            1 -> "1. Kunci (Mode Aman)"
+                            2 -> "2. Buka (Mode Normal)"
+                            3 -> "3. Cari Motor"
+                            4 -> "4. Hidup / Matikan Mesin"
+                            else -> null
+                        }
+                        if (slotTitle != null) {
+                            val secLeft = snap.learnRemainingSec.coerceIn(0, 15)
+                            Text(
+                                text = "MENUNGGU (${if (secLeft > 0) "$secLeft dtk" else "..."}): Tekan tombol \"$slotTitle\" pada remote fisik sekarang...",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = warningTint
+                            )
+                            LinearProgressIndicator(
+                                progress = { (secLeft / 15f).coerceIn(0f, 1f) },
+                                color = warningTint,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Text(
+                                text = if (isModuleConnected) "• Koneksi Perangkat: Terhubung" else "• Koneksi Perangkat: Terputus (aktifkan Hotspot HP dulu)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isModuleConnected) onlineTint else dangerTint
+                            )
+                            Text(
+                                text = if (!effectiveModeAman) "• Status Keamanan: Mode Normal (Siap)" else "• Status Keamanan: Mode Aman aktif (Buka ke Mode Normal dulu)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (!effectiveModeAman) onlineTint else dangerTint
+                            )
+                            Text(
+                                text = if (!effectiveKontakOn) "• Kontak Motor: Mati (Siap)" else "• Kontak Motor: Menyala (Matikan mesin/kontak dulu)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (!effectiveKontakOn) onlineTint else dangerTint
+                            )
+                            if (isModuleConnected) {
+                                Text(
+                                    text = if (snap.remoteOn) "• Remote Fisik: Aktif" else "• Remote Fisik: Nonaktif (aktifkan di Beranda)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (snap.remoteOn) onlineTint else warningTint
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4 Slot Rows matching physical remote buttons 1..4
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RfLearnSlotRow(
+                            slotNumber = 1,
+                            title = "1. Kunci (Mode Aman)",
+                            subtitle = "Tekan 1x = Kunci Mode Aman • Tahan 2–3 dtk = Hemat Aki",
+                            isRecorded = snap.codeLockAman > 0L,
+                            isLearningThis = snap.learningSlot == 1,
+                            enabled = canModifyRf,
+                            recordedTint = infoTint,
+                            onLearnClick = { onStartLearnSlot(1) }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        RfLearnSlotRow(
+                            slotNumber = 2,
+                            title = "2. Buka (Mode Normal)",
+                            subtitle = "Tekan 1x = Mode Normal • Tahan 2–3 dtk = Aktifkan Koneksi HP",
+                            isRecorded = snap.codeUnlockNormal > 0L,
+                            isLearningThis = snap.learningSlot == 2,
+                            enabled = canModifyRf,
+                            recordedTint = infoTint,
+                            onLearnClick = { onStartLearnSlot(2) }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        RfLearnSlotRow(
+                            slotNumber = 3,
+                            title = "3. Cari Motor",
+                            subtitle = "Bunyikan suara penanda untuk mencari posisi motor di parkiran",
+                            isRecorded = snap.codeFinderBeep > 0L,
+                            isLearningThis = snap.learningSlot == 3,
+                            enabled = canModifyRf,
+                            recordedTint = infoTint,
+                            onLearnClick = { onStartLearnSlot(3) }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        RfLearnSlotRow(
+                            slotNumber = 4,
+                            title = "4. Hidup / Matikan Mesin",
+                            subtitle = "Tahan 2–3 dtk = Hidup/Mati • 3x cepat + 1x tahan = Ganti HP",
+                            isRecorded = snap.codeStartStop > 0L,
+                            isLearningThis = snap.learningSlot == 4,
+                            enabled = canModifyRf,
+                            recordedTint = infoTint,
+                            onLearnClick = { onStartLearnSlot(4) }
+                        )
+                    }
+                }
+
+                if (snap.learningSlot in 1..4) {
+                    OutlinedButton(
+                        onClick = onCancelLearn,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_rf_cancel_learn")
+                    ) {
+                        Text("Batal Rekam")
+                    }
+                } else if (canModifyRf) {
+                    if (!confirmClearAll) {
+                        OutlinedButton(
+                            onClick = { confirmClearAll = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_rf_clear_prompt")
+                        ) {
+                            Text("Hapus Semua Kode Remote", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    confirmClearAll = false
+                                    onClearAllCodes()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("btn_rf_clear_confirm")
+                            ) {
+                                Text("Ya, Hapus Semua")
+                            }
+                            OutlinedButton(
+                                onClick = { confirmClearAll = false },
+                                modifier = Modifier
+                                    .weight(0.8f)
+                                    .minimumInteractiveComponentSize()
+                            ) {
+                                Text("Batal")
+                            }
+                        }
+                    }
+                }
+
+                if (!rfState.statusMessage.isNullOrBlank()) {
+                    Text(
+                        text = rfState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (rfState.isError) dangerTint else onlineTint
+                    )
+                }
+
+                Text(
+                    text = "Data remote tersimpan permanen di perangkat motor meskipun aki dilepas.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (snap.learningSlot in 1..4) {
+                        onCancelLearn()
+                    }
+                    onDismiss()
+                },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_close_rf_dialog")
+            ) {
+                Text("Tutup")
+            }
+        }
+    )
+}
+
+@Composable
+private fun RfLearnSlotRow(
+    slotNumber: Int,
+    title: String,
+    subtitle: String,
+    isRecorded: Boolean,
+    isLearningThis: Boolean,
+    enabled: Boolean,
+    recordedTint: Color,
+    onLearnClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = if (isRecorded) "Status: Tersimpan (Terkunci)" else "Status: Belum direkam",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isRecorded) recordedTint else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        FilledTonalButton(
+            onClick = onLearnClick,
+            enabled = enabled && !isLearningThis,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("btn_rf_learn_slot_$slotNumber")
+        ) {
+            Text(
+                text = if (isLearningThis) "Menunggu..." else "Rekam",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+private data class StarterBrandPreset(
+    val id: String,
+    val label: String,
+    val caption: String,
+    val crankMs: Int,
+    val pumpDelayMs: Int
+)
+
+private val StarterBrandPresets = listOf(
+    StarterBrandPreset(
+        id = "yamaha_smg",
+        label = "Yamaha SMG",
+        caption = "0,5 dtk • Pompa 3,5 dtk",
+        crankMs = 500,
+        pumpDelayMs = 3500
+    ),
+    StarterBrandPreset(
+        id = "honda_acg",
+        label = "Honda ACG",
+        caption = "0,7 dtk • Pompa 2,5 dtk",
+        crankMs = 700,
+        pumpDelayMs = 2500
+    ),
+    StarterBrandPreset(
+        id = "yamaha",
+        label = "Injeksi Umum",
+        caption = "1,0 dtk • Pompa 2,5 dtk",
+        crankMs = 1000,
+        pumpDelayMs = 2500
+    ),
+    StarterBrandPreset(
+        id = "karbu",
+        label = "Karburator",
+        caption = "1,3 dtk • Tanpa Jeda",
+        crankMs = 1300,
+        pumpDelayMs = 0
+    )
+)
+
+internal fun formatSecondsShort(ms: Int): String {
+    val tenths = (ms / 100f).roundToInt()
+    return "${tenths / 10},${tenths % 10} dtk"
+}
+
+@Composable
+internal fun StarterCalibrationDialog(
+    isModuleConnected: Boolean,
+    initialCrankMs: Int,
+    initialPumpDelayMs: Int,
+    calibrationState: StarterCalibrationUiState,
+    onSave: (crankMs: Int, pumpDelayMs: Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isDark = isCockpitDarkTheme()
+    val onlineTint = if (isDark) StatusOnline else StatusOnlineLight
+    val dangerTint = if (isDark) StatusDanger else StatusDangerLight
+
+    var crankMs by remember(initialCrankMs) {
+        mutableIntStateOf(
+            ((initialCrankMs.coerceIn(AppSettings.MIN_STARTER_CRANK_MS, AppSettings.MAX_STARTER_CRANK_MS) + 50) / 100) * 100
+        )
+    }
+    var pumpDelayMs by remember(initialPumpDelayMs) {
+        mutableIntStateOf(
+            ((initialPumpDelayMs.coerceIn(AppSettings.MIN_FUEL_PUMP_DELAY_MS, AppSettings.MAX_FUEL_PUMP_DELAY_MS) + 250) / 500) * 500
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!calibrationState.isSaving) onDismiss()
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !calibrationState.isSaving,
+            dismissOnClickOutside = !calibrationState.isSaving
+        ),
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Tune,
+                contentDescription = "Setelan Starter & Pompa Bensin",
+                tint = if (calibrationState.savedSuccess) onlineTint else MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text("Setelan Starter & Pompa") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = (if (isModuleConnected) onlineTint else dangerTint).copy(alpha = 0.30f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isModuleConnected) {
+                            "• Motor Terhubung — siap menyimpan setelan ke perangkat"
+                        } else {
+                            "• Belum Terhubung — nyalakan Hotspot HP terlebih dahulu"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isModuleConnected) onlineTint else dangerTint,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+
+                // Quick motor presets (modern 2x2 card grid)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Pilih Cepat Sesuai Jenis Motor",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    StarterBrandPresets.chunked(2).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val isSelected = crankMs == preset.crankMs && pumpDelayMs == preset.pumpDelayMs
+                                val cardShape = RoundedCornerShape(14.dp)
+                                Surface(
+                                    shape = cardShape,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(cardShape)
+                                        .clickable(enabled = !calibrationState.isSaving) {
+                                            HapticHelper.vibrateTick(context, strong = false)
+                                            crankMs = preset.crankMs
+                                            pumpDelayMs = preset.pumpDelayMs
+                                        }
+                                        .testTag("btn_preset_${preset.id}")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = preset.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CheckCircle,
+                                                    contentDescription = "Terpilih",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = preset.caption,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Slider 1: Durasi Starter (0.4 - 2.5 dtk, step 0.1 dtk)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Lama Tekan Starter",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = formatSecondsShort(crankMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Slider(
+                        value = crankMs.toFloat(),
+                        onValueChange = { raw ->
+                            val snapped = ((raw / 100f).roundToInt() * 100)
+                                .coerceIn(AppSettings.MIN_STARTER_CRANK_MS, AppSettings.MAX_STARTER_CRANK_MS)
+                            if (snapped != crankMs) {
+                                crankMs = snapped
+                            }
+                        },
+                        valueRange = AppSettings.MIN_STARTER_CRANK_MS.toFloat()..AppSettings.MAX_STARTER_CRANK_MS.toFloat(),
+                        steps = 20,
+                        enabled = !calibrationState.isSaving,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("slider_starter_crank_ms")
+                    )
+                    Text(
+                        text = "Atur lama starter otomatis saat menghidupkan mesin lewat Aplikasi, Widget, atau Remote Fisik.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Slider 2: Jeda Pompa Bensin (0.0 - 4.0 dtk, step 0.5 dtk)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Jeda Pompa Bensin",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = if (pumpDelayMs == 0) "Langsung (Karburator)" else formatSecondsShort(pumpDelayMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Slider(
+                        value = pumpDelayMs.toFloat(),
+                        onValueChange = { raw ->
+                            val snapped = ((raw / 500f).roundToInt() * 500)
+                                .coerceIn(AppSettings.MIN_FUEL_PUMP_DELAY_MS, AppSettings.MAX_FUEL_PUMP_DELAY_MS)
+                            if (snapped != pumpDelayMs) {
+                                pumpDelayMs = snapped
+                            }
+                        },
+                        valueRange = AppSettings.MIN_FUEL_PUMP_DELAY_MS.toFloat()..AppSettings.MAX_FUEL_PUMP_DELAY_MS.toFloat(),
+                        steps = 7,
+                        enabled = !calibrationState.isSaving,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("slider_fuel_pump_delay_ms")
+                    )
+                    Text(
+                        text = "Geser ke 0 detik untuk motor karburator agar langsung starter tanpa jeda.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (calibrationState.isSaving) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                if (!calibrationState.statusMessage.isNullOrBlank()) {
+                    Text(
+                        text = calibrationState.statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = when {
+                            calibrationState.isError -> dangerTint
+                            calibrationState.savedSuccess -> onlineTint
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+
+                Text(
+                    text = "Tombol starter di setang menyesuaikan otomatis dengan motor Anda. Setelan ini berlaku sama untuk Aplikasi, Widget, dan Remote Fisik.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    HapticHelper.vibrateTick(context, strong = true)
+                    onSave(crankMs, pumpDelayMs)
+                },
+                enabled = isModuleConnected && !calibrationState.isSaving,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_save_starter_calibration")
+            ) {
+                Text(if (calibrationState.isSaving) "Menyimpan..." else "Simpan Setelan")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !calibrationState.isSaving,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("btn_close_starter_calibration")
+            ) {
+                Text("Tutup")
+            }
+        }
+    )
+}

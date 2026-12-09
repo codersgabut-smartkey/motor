@@ -23,7 +23,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SaramaSecurityAndLivenessTest {
+class SaramaSecurityProtocolTest {
 
     @Test
     fun `LocalCryptoHelper hashes PIN and Pattern with unique salts and verifies accurately`() {

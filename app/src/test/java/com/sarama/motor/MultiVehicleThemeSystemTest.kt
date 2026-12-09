@@ -64,6 +64,13 @@ class MultiVehicleThemeSystemTest {
         assertFalse(CockpitControlId.MOTOR_SEAT_OPEN in carIds)
         assertFalse(CockpitControlId.MOTOR_GLOVE_MODE in carIds)
         assertFalse(CockpitControlId.MOTOR_SHAKE_CONTROL in carIds)
+
+        assertEquals(motorFull.size, motorFull.map { it.label }.toSet().size)
+        assertEquals(carFull.size, carFull.map { it.label }.toSet().size)
+        assertEquals(
+            "Buka Bagasi",
+            carFull.first { it.id == CockpitControlId.CAR_TRUNK_OPEN }.label
+        )
     }
 
     @Test

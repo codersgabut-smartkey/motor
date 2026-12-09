@@ -357,16 +357,16 @@ fun SaramaVehicleThemeSelectorStrip(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Gaya Tampilan Menu",
+                text = "Tema & Tata Letak Kokpit",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = if (isCarMode) {
-                    "6 Tema Kabin Mobil • Auto Terang & Gelap"
+                    "6 Tema Kabin Mobil • Warna & Tata Letak Tombol"
                 } else {
-                    "6 Tema Kokpit Motor • Auto Terang & Gelap"
+                    "6 Tema Kokpit Motor • Warna & Tata Letak Tombol"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -380,6 +380,14 @@ fun SaramaVehicleThemeSelectorStrip(
                 ) {
                     rowItems.forEach { theme ->
                         val selected = theme == selectedMotorTheme
+                        val layoutTag = when (theme) {
+                            com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN -> "Layout 3-Ring Klasik"
+                            com.sarama.motor.ui.theme.MotorCockpitTheme.BIKORA_RACING_AMBER -> "Layout Sayap Tengah"
+                            com.sarama.motor.ui.theme.MotorCockpitTheme.NMAX_TOURING_SLATE -> "Layout Radar HUD"
+                            com.sarama.motor.ui.theme.MotorCockpitTheme.STEALTH_NIGHT_OPS -> "Layout Segitiga Apex"
+                            com.sarama.motor.ui.theme.MotorCockpitTheme.GLOVE_TACTILE_HIGH_VIS -> "Layout Neon Pill"
+                            com.sarama.motor.ui.theme.MotorCockpitTheme.RETRO_STREET_VOLT -> "Layout Utilitas Atas"
+                        }
                         Surface(
                             onClick = { onSelectMotorTheme(theme) },
                             shape = MaterialTheme.shapes.medium,
@@ -410,7 +418,7 @@ fun SaramaVehicleThemeSelectorStrip(
                                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = theme.defaultDensity.label,
+                                        text = layoutTag,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -430,6 +438,14 @@ fun SaramaVehicleThemeSelectorStrip(
                 ) {
                     rowItems.forEach { theme ->
                         val selected = theme == selectedCarTheme
+                        val layoutTag = when (theme) {
+                            com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> "Layout Orbital 6-Pod"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.GT_GRAND_TOURER -> "Layout Sayap Tengah"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.NORDIC_CABIN_MIST -> "Layout 3-Ring Klasik"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.URBAN_EV_MINIMAL -> "Layout Neon Pill"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.MIDNIGHT_LOUNGE -> "Layout Utilitas Atas"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.DAYLIGHT_CRYSTAL -> "Layout Segitiga Apex"
+                        }
                         Surface(
                             onClick = { onSelectCarTheme(theme) },
                             shape = MaterialTheme.shapes.medium,
@@ -460,7 +476,7 @@ fun SaramaVehicleThemeSelectorStrip(
                                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = theme.defaultDensity.label,
+                                        text = layoutTag,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,

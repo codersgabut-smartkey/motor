@@ -646,12 +646,12 @@ class WifiMotorRepository(
     }
 
     suspend fun updateMotorTheme(theme: com.sarama.motor.ui.theme.MotorCockpitTheme) {
-        cachedSettings = cachedSettings?.copy(motorTheme = theme)
+        cachedSettings = cachedSettings?.copy(motorTheme = theme, accentTheme = AccentTheme.DYNAMIC)
         settingsStore.updateMotorTheme(theme)
     }
 
     suspend fun updateCarTheme(theme: com.sarama.motor.ui.theme.CarCockpitTheme) {
-        cachedSettings = cachedSettings?.copy(carTheme = theme)
+        cachedSettings = cachedSettings?.copy(carTheme = theme, accentTheme = AccentTheme.DYNAMIC)
         settingsStore.updateCarTheme(theme)
     }
 

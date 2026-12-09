@@ -245,6 +245,9 @@ jobs:
               firmware/Sarama_CarSmartKey_ESP32C3/config.h
           fi
 
+      - name: Verify ESP32-C3 Protocol & Production Flag Sync
+        run: bash firmware/verify_protocol_sync.sh
+
       - name: Extract ESP32-C3 Firmware Version
         id: fw_meta
         run: |

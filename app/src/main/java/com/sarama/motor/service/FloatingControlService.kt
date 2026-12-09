@@ -95,10 +95,16 @@ class FloatingControlService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (rootFrame != null) {
+            val isCar = currentSettings.vehicleMode == com.sarama.motor.data.VehicleMode.CAR ||
+                (currentSettings.vehicleMode == com.sarama.motor.data.VehicleMode.AUTO &&
+                    com.sarama.motor.data.VehicleMode.isCarSerial(currentSettings.deviceSerial))
             val nextPalette = resolveFloatingMaterialPalette(
                 context = this,
                 darkTheme = currentSettings.resolvedDarkTheme(isSystemNightMode(newConfig)),
-                accentTheme = currentSettings.accentTheme
+                accentTheme = currentSettings.accentTheme,
+                isCarMode = isCar,
+                motorTheme = currentSettings.motorTheme,
+                carTheme = currentSettings.carTheme
             )
             if (nextPalette != currentPalette) {
                 currentPalette = nextPalette
@@ -152,11 +158,7 @@ class FloatingControlService : Service() {
                     val repo = (application as WifiMotorApp).repository
                     val initialSettings = runCatching { repo.getSettingsOnce() }.getOrDefault(AppSettings())
                     currentSettings = initialSettings
-                    val palette = resolveFloatingMaterialPalette(
-                        context = this@FloatingControlService,
-                        darkTheme = initialSettings.resolvedDarkTheme(isSystemNightMode()),
-                        accentTheme = initialSettings.accentTheme
-                    )
+                    val palette = resolveOverlayPalette(initialSettings)
                     if (rootFrame == null && !isDismissing) {
                         currentPalette = palette
                         showOverlayControl(palette)
@@ -189,11 +191,7 @@ class FloatingControlService : Service() {
         settingsSyncJob = serviceScope.launch {
             repo.settingsFlow.collect { settings ->
                 currentSettings = settings
-                val nextPalette = resolveFloatingMaterialPalette(
-                    context = this@FloatingControlService,
-                    darkTheme = settings.resolvedDarkTheme(isSystemNightMode()),
-                    accentTheme = settings.accentTheme
-                )
+                val nextPalette = resolveOverlayPalette(settings)
                 if (nextPalette != currentPalette) {
                     currentPalette = nextPalette
                     refreshOverlayTheme()
@@ -202,12 +200,25 @@ class FloatingControlService : Service() {
         }
     }
 
-    private fun activePalette(): FloatingMaterialPalette {
-        return currentPalette ?: resolveFloatingMaterialPalette(
+    private fun resolveOverlayPalette(
+        settings: AppSettings,
+        config: Configuration = resources.configuration
+    ): FloatingMaterialPalette {
+        val isCar = settings.vehicleMode == com.sarama.motor.data.VehicleMode.CAR ||
+            (settings.vehicleMode == com.sarama.motor.data.VehicleMode.AUTO &&
+                com.sarama.motor.data.VehicleMode.isCarSerial(settings.deviceSerial))
+        return resolveFloatingMaterialPalette(
             context = this,
-            darkTheme = currentSettings.resolvedDarkTheme(isSystemNightMode()),
-            accentTheme = currentSettings.accentTheme
-        ).also { currentPalette = it }
+            darkTheme = settings.resolvedDarkTheme(isSystemNightMode(config)),
+            accentTheme = settings.accentTheme,
+            isCarMode = isCar,
+            motorTheme = settings.motorTheme,
+            carTheme = settings.carTheme
+        )
+    }
+
+    private fun activePalette(): FloatingMaterialPalette {
+        return currentPalette ?: resolveOverlayPalette(currentSettings).also { currentPalette = it }
     }
 
     private fun resolvePodFromSnapshot(snapshot: LiveMotorButtonSnapshot): HudPodId? {

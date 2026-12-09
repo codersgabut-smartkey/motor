@@ -704,12 +704,14 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateMotorTheme(theme: com.sarama.motor.ui.theme.MotorCockpitTheme) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.MOTOR_THEME] = theme.name
+            prefs[Keys.ACCENT_THEME] = AccentTheme.DYNAMIC.name
         }
     }
 
     suspend fun updateCarTheme(theme: com.sarama.motor.ui.theme.CarCockpitTheme) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.CAR_THEME] = theme.name
+            prefs[Keys.ACCENT_THEME] = AccentTheme.DYNAMIC.name
         }
     }
 

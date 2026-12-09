@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -341,7 +342,7 @@ private fun buildPrimaryControls(
                 onClick = { onExecuteAction(MotorAction.MODE_NORMAL) }
             ),
             PrimaryControlSpec(
-                label = if (engineOn) "Matikan" else "Kontak / Stater",
+                label = if (engineOn) "Matikan" else "Kontak / Starter",
                 subtitle = if (engineOn) "MESIN HIDUP" else "Tahan 2 dtk",
                 iconRes = R.drawable.ic_motor_start,
                 glowColor = palette.neonRed,
@@ -413,24 +414,22 @@ private fun buildSecondaryPills(
                 onClick = { onExecuteAction(MotorAction.FIND_MOTOR) }
             )
         )
-        add(
-            SecondaryPillSpec(
-                label = if (engineOn) "Matikan" else "Stater",
-                iconRes = R.drawable.ic_motor_start,
-                glowColor = palette.neonRed,
-                isActive = engineOn,
-                onClick = {
-                    onExecuteAction(
-                        if (engineOn) MotorAction.IGNITION_OFF else MotorAction.DIRECT_START
-                    )
-                }
+        if (!engineOn) {
+            add(
+                SecondaryPillSpec(
+                    label = "Starter",
+                    iconRes = R.drawable.ic_motor_start,
+                    glowColor = palette.neonRed,
+                    isActive = false,
+                    onClick = { onExecuteAction(MotorAction.DIRECT_START) }
+                )
             )
-        )
+        }
     }
 } else {
     listOf(
         SecondaryPillSpec(
-            label = if (uiState.carAcOn) "AC & Audio" else "AC & Audio",
+            label = if (uiState.carAcOn) "AC & Audio ON" else "AC & Audio",
             iconRes = R.drawable.ic_car_climate,
             glowColor = palette.neonAmber,
             isActive = uiState.carAcOn,
@@ -972,9 +971,7 @@ private fun CockpitPrimaryUtilityGrid(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(drawerShape)
-                    .background(
-                        if (palette.isDark) Color(0xFF101822) else Color(0xFFF8FAFC)
-                    )
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(
                         width = 1.dp,
                         color = if (showCarExtras) palette.themeAccent.copy(alpha = 0.65f) else palette.cardBorder,
@@ -1188,7 +1185,7 @@ fun ThemedCockpitUtilityDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(dockDrawerShape)
-                    .background(if (palette.isDark) Color(0xFF101822) else Color(0xFFF8FAFC))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(
                         width = 1.dp,
                         color = if (showMoreUtilities || valetOn || serviceDueSoon) {
@@ -1331,18 +1328,18 @@ fun ThemedCockpitUtilityDock(
                         )
                     }
 
-                    CockpitCompactUtilityCard(
-                        title = "Riwayat Kesehatan Aki",
-                        subtitle = uiState.moduleBatteryVolts?.let {
-                            String.format(Locale.US, "Saat ini %.1fV • Lihat Tren", it)
-                        } ?: "Lihat Grafik Tegangan Aki",
-                        iconRes = R.drawable.ic_btn_battery_saver,
-                        accent = palette.neonGreen,
-                        isActive = false,
-                        palette = palette,
-                        onClick = onOpenBatteryHistory,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (uiState.moduleBatteryVolts == null) {
+                        CockpitCompactUtilityCard(
+                            title = "Riwayat Kesehatan Aki",
+                            subtitle = "Lihat Grafik Tegangan Aki",
+                            iconRes = R.drawable.ic_btn_battery_saver,
+                            accent = palette.neonGreen,
+                            isActive = false,
+                            palette = palette,
+                            onClick = onOpenBatteryHistory,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 
