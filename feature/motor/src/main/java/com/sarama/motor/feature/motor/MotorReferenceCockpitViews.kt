@@ -57,10 +57,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sarama.motor.core.designsystem.R
+import com.sarama.motor.ui.icons.BikoraActionIcons
+import com.sarama.motor.ui.icons.BikoraDialIcons
+import com.sarama.motor.ui.icons.BikoraModeIcons
+import com.sarama.motor.ui.icons.BikoraProTelemetryIcons
+import com.sarama.motor.ui.icons.BikoraQuickIcons
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.MotorCockpitTheme
 import com.sarama.motor.ui.theme.WifiMotorTheme
@@ -114,15 +118,10 @@ private val LeftWingShape = leftCurvedWingShape()
 private val RightWingShape = rightCurvedWingShape()
 
 /**
- * Kokpit OEM Cyber-Dial Khusus Mode Motor (100% mengikuti referensi visual user).
+ * Kokpit Cyber-Dial Khusus Mode Motor (Profil "Bikora" & "Bikora Pro").
  *
- * Fitur & Pengaman:
- * - Panggung motor dengan cincin cahaya radar cyan & busur HUD kiri-kanan.
- * - Auto-deteksi ESP32-C3 vs Wemos D1 Mini (telemetri Aki/Suhu/Crank & BLE muncul otomatis di ESP32-C3).
- * - Dial krom tengah 3-tahap: Kontak -> Starter -> Matikan Mesin (wajib Tahan 1 dtk agar aman).
- * - Sayap melengkung kiri (MODE AMAN, amber) & kanan (MODE NORMAL, cyan) di atas latar karbon diagonal.
- * - Grid 2x2 tombol chamfered bevel: Cari Motor, Buka Jok, Sensor Getar, Mode Senyap.
- * - Baris bawah: Toggle Auto-Start + Kartu Hemat Aki (nonaktif saat mesin ON) + akses cepat Pemanasan & Mode Stang.
+ * Seluruh ikon memakai 5 modul vektor outline terpisah dari BikoraIconModules:
+ * - BikoraDialIcons, BikoraModeIcons, BikoraActionIcons, BikoraQuickIcons, BikoraProTelemetryIcons.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -171,7 +170,7 @@ fun MotorReferenceCockpitSection(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // ================================================================
-            // 1. PANGGUNG MOTOR + RADAR CYAN + BADGE TELEMETRI & STATUS
+            // 1. PANGGUNG MOTOR + RADAR CYAN + BADGE TELEMETRI (BIKORA PRO)
             // ================================================================
             MotorCyberHeroStage(
                 state = state,
@@ -197,7 +196,6 @@ fun MotorReferenceCockpitSection(
                 amberGlow = amberGlow,
                 crimsonGlow = crimsonGlow,
                 inkPrimary = inkPrimary,
-                inkMuted = inkMuted,
                 controlsAlpha = controlsAlpha,
                 onModeAman = callbacks.onModeAman,
                 onModeNormal = callbacks.onModeNormal,
@@ -239,7 +237,7 @@ fun MotorReferenceCockpitSection(
             }
 
             // ================================================================
-            // 3. GRID 2x2 TOMBOL CHAMFERED BEVEL (100% FUNGSI NYATA MOTOR)
+            // 3. GRID 2x2 TOMBOL CHAMFERED BEVEL (MODUL AKSI)
             // ================================================================
             Column(
                 modifier = Modifier
@@ -254,7 +252,7 @@ fun MotorReferenceCockpitSection(
                     CyberBevelActionButton(
                         title = "CARI MOTOR",
                         subtitle = "Bunyi & Sein",
-                        iconRes = R.drawable.ic_motor_radar,
+                        iconRes = BikoraActionIcons.FindBike,
                         active = false,
                         accentColor = cyanGlow,
                         isDark = isDark,
@@ -268,7 +266,7 @@ fun MotorReferenceCockpitSection(
                     CyberBevelActionButton(
                         title = "BUKA JOK",
                         subtitle = if (state.hasSeatActuator) "Aktuator Jok" else "Perintah Jok",
-                        iconRes = R.drawable.ic_motor_seat_open,
+                        iconRes = BikoraActionIcons.Seat,
                         active = false,
                         accentColor = cyanGlow,
                         isDark = isDark,
@@ -288,7 +286,7 @@ fun MotorReferenceCockpitSection(
                     CyberBevelActionButton(
                         title = "SENSOR GETAR",
                         subtitle = if (state.vibrationSensorOn) "AKTIF" else "NONAKTIF",
-                        iconRes = R.drawable.ic_motor_shake,
+                        iconRes = BikoraActionIcons.Shock,
                         active = state.vibrationSensorOn,
                         accentColor = amberGlow,
                         isDark = isDark,
@@ -302,7 +300,7 @@ fun MotorReferenceCockpitSection(
                     CyberBevelActionButton(
                         title = "MODE SENYAP",
                         subtitle = if (state.silenceModeOn) "AKTIF" else "SUARA ON",
-                        iconRes = R.drawable.ic_motor_notif,
+                        iconRes = BikoraActionIcons.Silent,
                         active = state.silenceModeOn,
                         accentColor = crimsonGlow,
                         isDark = isDark,
@@ -317,8 +315,9 @@ fun MotorReferenceCockpitSection(
             }
 
             // ================================================================
-            // 4. BARIS BAWAH: TOGGLE AUTO-START + KARTU HEMAT AKI
+            // 4. BARIS BAWAH: AUTO-START & HEMAT AKI (NONAKTIF SAAT MESIN ON)
             // ================================================================
+            val autoStartEditable = !state.engineStartedInCycle
             val powerSaveAllowed = !state.ignitionOn && !state.engineStartedInCycle
             Row(
                 modifier = Modifier
@@ -327,26 +326,33 @@ fun MotorReferenceCockpitSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Kiri: Toggle Auto-Start (persis kartu Mode Keyless di referensi)
+                // Kiri: Auto-Start (nonaktif saat mesin ON)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = cardBg,
                     border = BorderStroke(
                         1.dp,
-                        if (state.keylessAutoStartOn) cyanGlow.copy(alpha = 0.65f) else cardBorder
+                        if (state.keylessAutoStartOn && autoStartEditable) cyanGlow.copy(alpha = 0.65f) else cardBorder
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 56.dp)
-                        .clickable { callbacks.onToggleKeyless() }
+                        .alpha(if (autoStartEditable) 1f else 0.55f)
+                        .clickable(enabled = autoStartEditable) { callbacks.onToggleKeyless() }
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Icon(
+                            painter = painterResource(id = BikoraActionIcons.AutoStart),
+                            contentDescription = "Auto-Start",
+                            tint = if (state.keylessAutoStartOn && autoStartEditable) cyanGlow else inkMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "AUTO-START",
@@ -357,14 +363,19 @@ fun MotorReferenceCockpitSection(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (state.keylessAutoStartOn) "(AKTIF)" else "(NONAKTIF)",
+                                text = when {
+                                    !autoStartEditable -> "Mesin ON"
+                                    state.keylessAutoStartOn -> "(AKTIF)"
+                                    else -> "(NONAKTIF)"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (state.keylessAutoStartOn) cyanGlow else inkMuted,
+                                color = if (state.keylessAutoStartOn && autoStartEditable) cyanGlow else inkMuted,
                                 maxLines = 1
                             )
                         }
                         Switch(
                             checked = state.keylessAutoStartOn,
+                            enabled = autoStartEditable,
                             onCheckedChange = { callbacks.onToggleKeyless() },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
@@ -376,7 +387,7 @@ fun MotorReferenceCockpitSection(
                     }
                 }
 
-                // Kanan: Kartu Hemat Aki (nonaktif saat mesin/kontak ON)
+                // Kanan: Hemat Aki (nonaktif saat kontak/mesin ON)
                 Surface(
                     onClick = callbacks.onRequestPowerSave,
                     enabled = powerSaveAllowed,
@@ -416,7 +427,7 @@ fun MotorReferenceCockpitSection(
                             )
                         }
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_btn_battery_saver),
+                            painter = painterResource(id = BikoraActionIcons.BatterySaver),
                             contentDescription = "Hemat Aki",
                             tint = if (powerSaveAllowed) crimsonGlow else inkMuted,
                             modifier = Modifier.size(20.dp)
@@ -426,7 +437,7 @@ fun MotorReferenceCockpitSection(
             }
 
             // ================================================================
-            // 5. AKSES CEPAT RINGKAS: PEMANASAN & MODE STANG (ZERO LOST FEATURES)
+            // 5. MODUL AKSES CEPAT: PEMANASAN & MODE STANG
             // ================================================================
             Row(
                 modifier = Modifier
@@ -436,7 +447,7 @@ fun MotorReferenceCockpitSection(
             ) {
                 SlimGlassPillButton(
                     label = if (state.warmUpRunning) "PEMANASAN • ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
-                    iconRes = R.drawable.ic_cockpit_warmup,
+                    iconRes = BikoraQuickIcons.WarmUp,
                     accent = amberGlow,
                     active = state.warmUpRunning,
                     cardBg = cardBg,
@@ -447,7 +458,7 @@ fun MotorReferenceCockpitSection(
                 )
                 SlimGlassPillButton(
                     label = "MODE STANG",
-                    iconRes = R.drawable.ic_motor_glove,
+                    iconRes = BikoraQuickIcons.Handlebar,
                     accent = cyanGlow,
                     active = false,
                     cardBg = cardBg,
@@ -462,7 +473,7 @@ fun MotorReferenceCockpitSection(
 }
 
 // ============================================================================
-// SUB-COMPONENT 1: HERO MOTOR STAGE + CYAN RADAR + HUD ARCS + REAL TELEMETRY
+// SUB-COMPONENT 1: HERO MOTOR STAGE + RADAR CYAN + TELEMETRI BIKORA PRO
 // ============================================================================
 @Composable
 private fun MotorCyberHeroStage(
@@ -506,7 +517,6 @@ private fun MotorCyberHeroStage(
             val cx = w * 0.5f
             val baseCy = h * 0.80f
 
-            // Soft cyan radial glow underneath motorcycle
             drawOval(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -520,7 +530,6 @@ private fun MotorCyberHeroStage(
                 size = Size(w * 0.84f, h * 0.32f)
             )
 
-            // Concentric radar ellipses under wheels
             val ringRadii = listOf(0.36f to 0.10f, 0.28f to 0.075f, 0.20f to 0.052f)
             ringRadii.forEachIndexed { idx, (rxFrac, ryFrac) ->
                 val rx = w * rxFrac
@@ -533,7 +542,6 @@ private fun MotorCyberHeroStage(
                 )
             }
 
-            // Left & right futuristic HUD arcs with tick marks
             val arcSize = Size(w * 0.66f, h * 0.72f)
             val arcTopLeft = Offset(cx - arcSize.width / 2f, h * 0.16f)
             drawArc(
@@ -556,7 +564,7 @@ private fun MotorCyberHeroStage(
             )
         }
 
-        // Motorcycle Hero Illustration (local lightweight WebP in :core:designsystem)
+        // Ilustrasi Motor Lokal
         Image(
             painter = painterResource(
                 id = if (isDark) R.drawable.hero_motor_dark else R.drawable.hero_motor_pearl
@@ -570,8 +578,8 @@ private fun MotorCyberHeroStage(
                 .fillMaxWidth(0.76f)
         )
 
-        // Top-Left: Real ESP32-C3 Telemetry Badges (auto-hidden on Wemos D1 Mini)
-        if (state.isEsp32Motor) {
+        // Kiri Atas: Badge Telemetri Khusus Profil Bikora Pro (bersih di Bikora)
+        if (state.isBikoraPro) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -579,41 +587,69 @@ private fun MotorCyberHeroStage(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (state.battV != null) {
+                    val isAlert = state.battLow || state.battHigh
                     val battColor = when {
                         state.battLow -> crimsonGlow
                         state.battHigh -> amberGlow
                         else -> cyanGlow
                     }
-                    HeroGlassChip(
+                    HeroTelemetryBadge(
                         text = String.format(Locale.US, "Aki: %.1fV", state.battV),
+                        iconRes = if (isAlert) BikoraProTelemetryIcons.VoltAlert else BikoraProTelemetryIcons.Battery,
                         accent = battColor,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         inkPrimary = inkPrimary,
                         onClick = onOpenBatteryHistory
                     )
                 }
-                val secondLine = when {
-                    state.battLow -> "Aki Lemah!"
-                    state.battHigh -> "Overcharge!"
-                    state.tempC != null -> String.format(Locale.US, "Suhu: %.1f°C", state.tempC)
-                    state.crankMinV != null -> String.format(Locale.US, "Crank: %.1fV", state.crankMinV)
-                    else -> null
-                }
-                if (secondLine != null) {
-                    HeroGlassChip(
-                        text = secondLine,
-                        accent = if (state.battLow) crimsonGlow else if (state.battHigh) amberGlow else emeraldGlow,
+                when {
+                    state.battLow -> HeroTelemetryBadge(
+                        text = "Aki Lemah",
+                        iconRes = BikoraProTelemetryIcons.VoltAlert,
+                        accent = crimsonGlow,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         inkPrimary = inkPrimary,
-                        onClick = if (state.battLow || state.battHigh || state.crankMinV != null) onOpenBatteryHistory else null
+                        onClick = onOpenBatteryHistory
+                    )
+                    state.battHigh -> HeroTelemetryBadge(
+                        text = "Overcharge",
+                        iconRes = BikoraProTelemetryIcons.VoltAlert,
+                        accent = amberGlow,
+                        cardBg = cardBg,
+                        inkPrimary = inkPrimary,
+                        onClick = onOpenBatteryHistory
+                    )
+                    state.tempC != null -> HeroTelemetryBadge(
+                        text = String.format(Locale.US, "%.1f°C", state.tempC),
+                        iconRes = BikoraProTelemetryIcons.Temp,
+                        accent = emeraldGlow,
+                        cardBg = cardBg,
+                        inkPrimary = inkPrimary,
+                        onClick = null
+                    )
+                    state.crankMinV != null -> HeroTelemetryBadge(
+                        text = String.format(Locale.US, "Crank: %.1fV", state.crankMinV),
+                        iconRes = BikoraProTelemetryIcons.Crank,
+                        accent = cyanGlow,
+                        cardBg = cardBg,
+                        inkPrimary = inkPrimary,
+                        onClick = onOpenBatteryHistory
+                    )
+                }
+                if (state.crankMinV != null && state.tempC != null && !state.battLow && !state.battHigh) {
+                    HeroTelemetryBadge(
+                        text = String.format(Locale.US, "Crank: %.1fV", state.crankMinV),
+                        iconRes = BikoraProTelemetryIcons.Crank,
+                        accent = cyanGlow,
+                        cardBg = cardBg,
+                        inkPrimary = inkPrimary,
+                        onClick = onOpenBatteryHistory
                     )
                 }
             }
         }
 
-        // Top-Right: Status Glass Card + Hardware Mode Pill (ESP32-C3 • BLE / Wemos • WiFi)
+        // Kanan Atas: Status Card + Identitas Profil (Bikora Pro / Bikora)
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -646,52 +682,65 @@ private fun MotorCyberHeroStage(
             }
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = if (state.isEsp32Motor) cyanGlow.copy(alpha = 0.18f) else cardBg.copy(alpha = 0.8f),
-                border = BorderStroke(1.dp, if (state.isEsp32Motor) cyanGlow.copy(alpha = 0.5f) else cardBorder)
+                color = if (state.isBikoraPro) cyanGlow.copy(alpha = 0.18f) else cardBg.copy(alpha = 0.8f),
+                border = BorderStroke(1.dp, if (state.isBikoraPro) cyanGlow.copy(alpha = 0.5f) else cardBorder)
             ) {
-                Text(
-                    text = when {
-                        state.isEsp32Motor && state.bleActive -> "ESP32-C3 • BLE"
-                        state.isEsp32Motor -> "ESP32-C3 • WiFi"
-                        else -> "Wemos • WiFi"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = if (state.isEsp32Motor) cyanGlow else inkMuted,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (state.isBikoraPro && state.bleActive) {
+                        Icon(
+                            painter = painterResource(id = BikoraProTelemetryIcons.Ble),
+                            contentDescription = "BLE",
+                            tint = cyanGlow,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                    Text(
+                        text = when {
+                            state.isBikoraPro && state.bleActive -> "Bikora Pro • BLE"
+                            state.isBikoraPro -> "Bikora Pro"
+                            else -> "Bikora"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = if (state.isBikoraPro) cyanGlow else inkMuted
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HeroGlassChip(
+private fun HeroTelemetryBadge(
     text: String,
+    @DrawableRes iconRes: Int,
     accent: Color,
     cardBg: Color,
-    cardBorder: Color,
     inkPrimary: Color,
     onClick: (() -> Unit)?
 ) {
     val mod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = cardBg.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        color = cardBg.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
         modifier = mod
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(accent)
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = text,
+                tint = accent,
+                modifier = Modifier.size(13.dp)
             )
             Text(
                 text = text,
@@ -717,7 +766,6 @@ private fun MotorChromeDialWingConsole(
     amberGlow: Color,
     crimsonGlow: Color,
     inkPrimary: Color,
-    inkMuted: Color,
     controlsAlpha: Float,
     onModeAman: () -> Unit,
     onModeNormal: () -> Unit,
@@ -750,9 +798,9 @@ private fun MotorChromeDialWingConsole(
         else -> "Ketuk • Tahan"
     }
     val dialIconRes = when {
-        engineRunning -> R.drawable.ic_hud_power_off
-        state.ignitionOn -> R.drawable.ic_motor_start
-        else -> R.drawable.ic_motor_ignition
+        engineRunning -> BikoraDialIcons.EngineStop
+        state.ignitionOn -> BikoraDialIcons.Starter
+        else -> BikoraDialIcons.Contact
     }
 
     Box(
@@ -762,7 +810,6 @@ private fun MotorChromeDialWingConsole(
             .alpha(controlsAlpha),
         contentAlignment = Alignment.Center
     ) {
-        // Carbon-fiber diagonal stripe plate with top/bottom metallic trim curves
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -780,7 +827,6 @@ private fun MotorChromeDialWingConsole(
                     }
                 )
             )
-            // Subtle carbon diagonal lines
             val stripeColor = if (isDark) Color.White.copy(alpha = 0.045f) else Color.Black.copy(alpha = 0.04f)
             val step = 12.dp.toPx()
             var x = -h
@@ -793,7 +839,6 @@ private fun MotorChromeDialWingConsole(
                 )
                 x += step
             }
-            // Top & bottom metallic silver trim lines
             val trimColor = if (isDark) Color(0xFF8AA2BA).copy(alpha = 0.55f) else Color(0xFF6B85A0).copy(alpha = 0.55f)
             val topArc = Path().apply {
                 moveTo(0f, 4.dp.toPx())
@@ -807,7 +852,6 @@ private fun MotorChromeDialWingConsole(
             drawPath(botArc, trimColor, style = Stroke(width = 2.dp.toPx()))
         }
 
-        // Left & Right Curved Wings flanking the Center Dial
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -815,7 +859,7 @@ private fun MotorChromeDialWingConsole(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Wing: MODE AMAN (Amber Glow)
+            // Sayap Kiri: MODE AMAN (Amber)
             val amanActive = state.lockModeAman
             Box(
                 modifier = Modifier
@@ -848,7 +892,7 @@ private fun MotorChromeDialWingConsole(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_motor_antitheft),
+                        painter = painterResource(id = BikoraModeIcons.Safe),
                         contentDescription = "Mode Aman",
                         tint = amberGlow,
                         modifier = Modifier.size(24.dp)
@@ -864,7 +908,7 @@ private fun MotorChromeDialWingConsole(
                 }
             }
 
-            // Right Wing: MODE NORMAL (Cyan Glow)
+            // Sayap Kanan: MODE NORMAL (Cyan)
             val normalActive = !state.lockModeAman
             Box(
                 modifier = Modifier
@@ -897,7 +941,7 @@ private fun MotorChromeDialWingConsole(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        painter = painterResource(id = R.drawable.ic_motor_ignition),
+                        painter = painterResource(id = BikoraModeIcons.Normal),
                         contentDescription = "Mode Normal",
                         tint = cyanGlow,
                         modifier = Modifier.size(24.dp)
@@ -914,7 +958,7 @@ private fun MotorChromeDialWingConsole(
             }
         }
 
-        // Center Metallic Chrome Dial with 36 Tick-Marks & Glowing Inner Ring
+        // Dial Krom Metalik Tengah
         Box(
             modifier = Modifier
                 .size(164.dp)
@@ -929,7 +973,6 @@ private fun MotorChromeDialWingConsole(
                 val r = size.minDimension / 2f
                 val center = Offset(r, r)
 
-                // Outer brushed metallic chrome bezel
                 drawCircle(
                     brush = Brush.sweepGradient(
                         colors = if (isDark) {
@@ -948,13 +991,11 @@ private fun MotorChromeDialWingConsole(
                     radius = r
                 )
 
-                // Recessed dark dial track
                 drawCircle(
                     color = if (isDark) Color(0xFF0A121F) else Color(0xFF1A283A),
                     radius = r * 0.89f
                 )
 
-                // 36 radial tick-marks (cyan left, amber/crimson right)
                 val tickOuter = r * 0.84f
                 val tickInner = r * 0.75f
                 for (i in 0 until 36) {
@@ -984,7 +1025,6 @@ private fun MotorChromeDialWingConsole(
                     )
                 }
 
-                // Inner chrome ring + glowing halo
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(dialAccent.copy(alpha = 0.45f), Color.Transparent),
@@ -1164,11 +1204,11 @@ private fun SlimGlassPillButton(
 }
 
 // ============================================================================
-// PREVIEWS: MODE GELAP & MODE TERANG (ESP32-C3 MOTOR)
+// PREVIEWS: MODE GELAP (BIKORA PRO) & MODE TERANG (BIKORA)
 // ============================================================================
-private val PreviewMotorState = MotorCockpitState(
+private val PreviewBikoraProState = MotorCockpitState(
     isConnected = true,
-    isEsp32Motor = true,
+    isBikoraPro = true,
     hasSeatActuator = true,
     ignitionOn = false,
     engineStartedInCycle = false,
@@ -1202,7 +1242,7 @@ private val PreviewMotorCallbacks = MotorCockpitCallbacks(
 )
 
 @Preview(
-    name = "Cyber Motor Cockpit - Dark",
+    name = "Bikora Pro Cockpit - Dark",
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true
 )
@@ -1213,7 +1253,7 @@ private fun MotorCockpitDarkPreview() {
             Box(modifier = Modifier.padding(10.dp)) {
                 MotorReferenceCockpitSection(
                     motorTheme = MotorCockpitTheme.DEFAULT,
-                    state = PreviewMotorState,
+                    state = PreviewBikoraProState,
                     palette = MotorCockpitPalette(
                         isDark = true,
                         neonCyan = Color(0xFF00E5FF),
@@ -1230,7 +1270,7 @@ private fun MotorCockpitDarkPreview() {
 }
 
 @Preview(
-    name = "Cyber Motor Cockpit - Light",
+    name = "Bikora Cockpit - Light",
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     showBackground = true
 )
@@ -1241,7 +1281,8 @@ private fun MotorCockpitLightPreview() {
             Box(modifier = Modifier.padding(10.dp)) {
                 MotorReferenceCockpitSection(
                     motorTheme = MotorCockpitTheme.DEFAULT,
-                    state = PreviewMotorState.copy(
+                    state = PreviewBikoraProState.copy(
+                        isBikoraPro = false,
                         lockModeAman = false,
                         ignitionOn = true,
                         engineStartedInCycle = true

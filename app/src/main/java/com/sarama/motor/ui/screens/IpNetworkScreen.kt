@@ -190,14 +190,14 @@ fun IpNetworkScreen(
                 )
             }
 
-            // Kontrol WiFi On-Demand khusus ESP32-C3 Motor (BLE-utama + Hotspot HP saat butuh OTA)
-            val isEsp32MotorDetected = !isCar && (
+            // Kontrol WiFi On-Demand khusus profil Bikora Pro (BLE-utama + Hotspot HP saat butuh OTA)
+            val isBikoraProDetected = !isCar && (
                 uiState.isBleActive ||
                     uiState.resolvedConnectedOtaVariant == com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR ||
                     uiState.moduleBatteryVolts != null
                 )
-            if (isEsp32MotorDetected) {
-                item(key = "esp32_wifi_on_demand") {
+            if (isBikoraProDetected) {
+                item(key = "bikora_pro_wifi_on_demand") {
                     SaramaSurfaceCard(
                         highlighted = uiState.isBleActive && !uiState.isWebSocketConnected,
                         contentPadding = 14.dp,
@@ -205,13 +205,13 @@ fun IpNetworkScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Radio WiFi ESP32-C3 (Hemat Aki)",
+                                text = "Radio WiFi Bikora Pro (Hemat Aki)",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "BLE 5.0 aktif untuk harian. Bangunkan WiFi 3 menit saat menyalakan Hotspot HP atau Update OTA.",
+                                text = "BLE aktif untuk harian. Bangunkan WiFi 3 menit saat menyalakan Hotspot HP atau Update OTA.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -223,16 +223,24 @@ fun IpNetworkScreen(
                             Button(
                                 onClick = { onExecuteAction(com.sarama.motor.data.MotorAction.WIFI_ON) },
                                 modifier = Modifier
-                                    .weight(1.2f)
-                                    .testTag("btn_esp32_wifi_on")
+                                    .weight(1.25f)
+                                    .testTag("btn_bikora_pro_wifi_on")
                             ) {
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(
+                                        id = com.sarama.motor.ui.icons.BikoraUtilityIcons.WifiOta
+                                    ),
+                                    contentDescription = "Bangunkan WiFi (OTA)",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Bangunkan WiFi (OTA)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { onExecuteAction(com.sarama.motor.data.MotorAction.WIFI_OFF) },
                                 modifier = Modifier
-                                    .weight(0.8f)
-                                    .testTag("btn_esp32_wifi_off")
+                                    .weight(0.75f)
+                                    .testTag("btn_bikora_pro_wifi_off")
                             ) {
                                 Text("Matikan WiFi", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }

@@ -4,14 +4,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Decoupled immutable state contract for :feature:motor cockpit screens.
- * Supports both ESP32-C3 (BLE + full battery/temp telemetry) and Wemos D1 Mini / ESP8266 (WiFi).
- * Completely isolated from :app ViewModel and :feature:car.
+ * Kontrak state terisolasi untuk kokpit :feature:motor.
+ * - Profil standar ("Bikora"): kontrol inti & utilitas penuh, badge telemetri tetap bersih.
+ * - Profil tingkat lanjut ("Bikora Pro"): mengaktifkan badge telemetri & kanal koneksi dekat.
  */
 @Immutable
 data class MotorCockpitState(
     val isConnected: Boolean = false,
-    val isEsp32Motor: Boolean = false,
+    val isBikoraPro: Boolean = false,
     val hasSeatActuator: Boolean = false,
     val ignitionOn: Boolean = false,
     val engineStartedInCycle: Boolean = false,

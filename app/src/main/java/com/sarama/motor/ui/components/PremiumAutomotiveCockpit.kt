@@ -155,13 +155,13 @@ fun PremiumAutomotiveCockpit(
         // Motor Cockpit (:feature:motor) vs Car Cockpit (:feature:car — untouched)
         if (!uiState.isCarMode) {
             val battV = uiState.moduleBatteryVolts
-            val isEsp32Motor = uiState.resolvedConnectedOtaVariant == com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR ||
+            val isBikoraPro = uiState.resolvedConnectedOtaVariant == com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR ||
                 uiState.isBleActive || battV != null || uiState.moduleTempC != null
             com.sarama.motor.feature.motor.MotorReferenceCockpitSection(
                 motorTheme = tokens.motorTheme,
                 state = com.sarama.motor.feature.motor.MotorCockpitState(
                     isConnected = uiState.isModuleConnected,
-                    isEsp32Motor = isEsp32Motor,
+                    isBikoraPro = isBikoraPro,
                     hasSeatActuator = uiState.selectedMotor?.hasSeatActuator ?: false,
                     ignitionOn = uiState.ignitionOn,
                     engineStartedInCycle = uiState.engineStartedInCycle,
@@ -343,12 +343,24 @@ fun ThemedCockpitUtilityDock(
                             onClick = onOpenParkingSheet,
                             modifier = Modifier.weight(1f)
                         ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Parking),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(if (hasSavedParking) "Parkir: Ada" else "Lokasi Parkir", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = onToggleFloating,
                             modifier = Modifier.weight(1f)
                         ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Floating),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(if (floatingRunning) "Melayang: ON" else "Tombol Melayang", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -361,6 +373,12 @@ fun ThemedCockpitUtilityDock(
                             onClick = onToggleRemoteFisik,
                             modifier = Modifier.weight(1f)
                         ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Rf),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(if (uiState.remoteFisikOn) "Remote RF: ON" else "Remote RF: OFF", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (uiState.isCarMode) {
@@ -375,6 +393,12 @@ fun ThemedCockpitUtilityDock(
                                 onClick = onOpenBatteryHistory,
                                 modifier = Modifier.weight(1f)
                             ) {
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraProTelemetryIcons.Battery),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text("Riwayat Aki", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -388,12 +412,24 @@ fun ThemedCockpitUtilityDock(
                             onClick = onToggleValetMode,
                             modifier = Modifier.weight(1f)
                         ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Workshop),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(if (valetOn) "Bengkel: ON" else "Mode Bengkel", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = onOpenServiceDialog,
                             modifier = Modifier.weight(1f)
                         ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Oil),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when {
                                     serviceDays == null -> "Jadwal Oli"
@@ -422,7 +458,7 @@ fun ThemedCockpitUtilityDock(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Mic,
+                    painter = androidx.compose.ui.res.painterResource(id = com.sarama.motor.ui.icons.BikoraUtilityIcons.Sound),
                     contentDescription = "Perintah Suara",
                     modifier = Modifier.size(18.dp)
                 )
