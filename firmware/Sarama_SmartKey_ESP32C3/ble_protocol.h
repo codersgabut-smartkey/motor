@@ -148,6 +148,8 @@ void startBleService() {
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(BIKORA_BLE_SERVICE_UUID);
   adv->setName(bleName);
+  adv->setMinInterval(160); // 100 ms (0.625 ms * 160) — koneksi instan namun hemat aki
+  adv->setMaxInterval(320); // 200 ms (0.625 ms * 320)
   adv->start();
 
   Serial.print(F("[BLE] BLE 5.0 aktif & mengiklankan diri sebagai: "));

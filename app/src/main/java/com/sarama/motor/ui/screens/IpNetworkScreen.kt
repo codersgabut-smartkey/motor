@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +75,7 @@ import com.sarama.motor.ui.components.SaramaSectionLabel
 import com.sarama.motor.ui.components.SaramaSurfaceCard
 import com.sarama.motor.ui.components.openAndroidHotspotSettings
 import com.sarama.motor.ui.components.openAndroidWifiSettings
+import androidx.compose.ui.text.style.TextOverflow
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.StatusDanger
 import com.sarama.motor.ui.theme.StatusDangerLight
@@ -104,6 +104,7 @@ fun IpNetworkScreen(
     onToggleAutoReconnect: (Boolean) -> Unit = {},
     onToggleBackgroundDiscovery: (Boolean) -> Unit = {},
     onTriggerBackgroundScanNow: () -> Unit = {},
+    onExecuteAction: (com.sarama.motor.data.MotorAction) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -182,11 +183,62 @@ fun IpNetworkScreen(
                     subtitle = if (isCar) {
                         "Hotspot HP, Bluetooth dekat, dan pemasangan unit AUTORA PRO."
                     } else {
-                        "Hotspot HP, sambung otomatis, dan pemasangan unit SmartKey."
+                        "BLE 5.0 harian, Hotspot HP (OTA), dan pemasangan unit SmartKey."
                     },
                     isCarMode = isCar,
                     isConnected = uiState.isModuleConnected
                 )
+            }
+
+            // Kontrol WiFi On-Demand khusus ESP32-C3 Motor (BLE-utama + Hotspot HP saat butuh OTA)
+            val isEsp32MotorDetected = !isCar && (
+                uiState.isBleActive ||
+                    uiState.resolvedConnectedOtaVariant == com.sarama.motor.network.FirmwareHardwareVariant.ESP32C3_MOTOR ||
+                    uiState.moduleBatteryVolts != null
+                )
+            if (isEsp32MotorDetected) {
+                item(key = "esp32_wifi_on_demand") {
+                    SaramaSurfaceCard(
+                        highlighted = uiState.isBleActive && !uiState.isWebSocketConnected,
+                        contentPadding = 14.dp,
+                        contentSpacing = 10.dp
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Radio WiFi ESP32-C3 (Hemat Aki)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "BLE 5.0 aktif untuk harian. Bangunkan WiFi 3 menit saat menyalakan Hotspot HP atau Update OTA.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onExecuteAction(com.sarama.motor.data.MotorAction.WIFI_ON) },
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .testTag("btn_esp32_wifi_on")
+                            ) {
+                                Text("Bangunkan WiFi (OTA)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = { onExecuteAction(com.sarama.motor.data.MotorAction.WIFI_OFF) },
+                                modifier = Modifier
+                                    .weight(0.8f)
+                                    .testTag("btn_esp32_wifi_off")
+                            ) {
+                                Text("Matikan WiFi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
             }
 
             // Unified Telemetry Connection Card

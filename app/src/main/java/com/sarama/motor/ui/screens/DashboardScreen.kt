@@ -1,8 +1,5 @@
 package com.sarama.motor.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,33 +13,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoMode
-import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.filled.SettingsRemote
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -60,7 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.sarama.motor.R
 import com.sarama.motor.data.MotorAction
 import com.sarama.motor.data.MotorEntity
 import com.sarama.motor.network.DynamicFeatureItem
@@ -70,19 +51,11 @@ import com.sarama.motor.ui.components.LowBatterySafeguardBanner
 import com.sarama.motor.ui.components.QuickMotorPickerSheet
 import com.sarama.motor.ui.components.QuickParkingSheet
 import com.sarama.motor.ui.components.ServiceReminderDialog
-import com.sarama.motor.ui.components.SmartVoiceAssistantBanner
 import com.sarama.motor.ui.components.WalkAwayAlertBanner
 import com.sarama.motor.ui.components.WarmUpDurationSheet
-import com.sarama.motor.ui.components.openAndroidHotspotSettings
-import com.sarama.motor.ui.components.resolveWsSignalStatus
-import com.sarama.motor.ui.theme.StatusInfo
-import com.sarama.motor.ui.theme.StatusInfoLight
-import com.sarama.motor.ui.theme.StatusOnline
-import com.sarama.motor.ui.theme.StatusOnlineLight
 import com.sarama.motor.ui.theme.StatusWarning
 import com.sarama.motor.ui.theme.StatusWarningLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
-import com.sarama.motor.viewmodel.ConnectionBannerState
 import com.sarama.motor.viewmodel.WifiMotorUiState
 
 private val DashboardBannerShape = RoundedCornerShape(20.dp)
@@ -329,6 +302,14 @@ fun DashboardScreen(
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
                     onToggleGloveMode = onToggleGloveMode,
+                    onRequestSleepMode = {
+                        if (!uiState.isModuleConnected) {
+                            onPromptOffline()
+                            return@PremiumAutomotiveCockpit
+                        }
+                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                        showSleepDialog = true
+                    },
                     onOpenWarmUpSheet = {
                         runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
                             showWarmUpSheet = true

@@ -17,10 +17,7 @@ import org.junit.Test
 class MultiVehicleThemeSystemTest {
 
     @Test
-    fun allSixMotorAndSixCarThemesHaveDistinctDarkAndLightLuminance() {
-        assertEquals(6, MotorCockpitTheme.entries.size)
-        assertEquals(6, CarCockpitTheme.entries.size)
-
+    fun cleanMaterialPalettesHaveDistinctDarkAndLightLuminance() {
         MotorCockpitTheme.entries.forEach { theme ->
             val p = motorPaletteFor(theme)
             assertTrue("Motor ${theme.name} dark bg must be dark", p.dark.background.luminance() < 0.20f)
@@ -75,10 +72,10 @@ class MultiVehicleThemeSystemTest {
 
     @Test
     fun heroDrawablesAndLexiconAdaptToVehicleAndLightDarkMode() {
-        val motorDark = buildCockpitDesignTokens(false, true, MotorCockpitTheme.MOTOSPORT_CYAN, CarCockpitTheme.EXECUTIVE_CHAMPAGNE)
-        val motorLight = buildCockpitDesignTokens(false, false, MotorCockpitTheme.MOTOSPORT_CYAN, CarCockpitTheme.EXECUTIVE_CHAMPAGNE)
-        val carDark = buildCockpitDesignTokens(true, true, MotorCockpitTheme.MOTOSPORT_CYAN, CarCockpitTheme.EXECUTIVE_CHAMPAGNE)
-        val carLight = buildCockpitDesignTokens(true, false, MotorCockpitTheme.MOTOSPORT_CYAN, CarCockpitTheme.EXECUTIVE_CHAMPAGNE)
+        val motorDark = buildCockpitDesignTokens(false, true, MotorCockpitTheme.DEFAULT, CarCockpitTheme.DEFAULT)
+        val motorLight = buildCockpitDesignTokens(false, false, MotorCockpitTheme.DEFAULT, CarCockpitTheme.DEFAULT)
+        val carDark = buildCockpitDesignTokens(true, true, MotorCockpitTheme.DEFAULT, CarCockpitTheme.DEFAULT)
+        val carLight = buildCockpitDesignTokens(true, false, MotorCockpitTheme.DEFAULT, CarCockpitTheme.DEFAULT)
 
         assertEquals(com.sarama.motor.core.designsystem.R.drawable.hero_motor_dark, motorDark.heroDrawableRes)
         assertEquals(com.sarama.motor.core.designsystem.R.drawable.hero_motor_pearl, motorLight.heroDrawableRes)

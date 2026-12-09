@@ -42,9 +42,9 @@ data class CockpitLexicon(
 )
 
 val MotorCockpitLexicon = CockpitLexicon(
-    vehicleBadge = "MOTOR / SKUTIK",
-    primaryIgnitionLabel = "Kontak ON/OFF",
-    engineStartLabel = "Starter Cepat",
+    vehicleBadge = "MOTOR",
+    primaryIgnitionLabel = "Kontak",
+    engineStartLabel = "Starter",
     engineStopLabel = "Matikan Mesin",
     securityLockLabel = "Mode Aman",
     securityUnlockLabel = "Mode Normal",
@@ -52,8 +52,8 @@ val MotorCockpitLexicon = CockpitLexicon(
     hazardLabel = "Mode Senyap",
     hornSirenLabel = "Sirine / Klakson",
     locatorLabel = "Cari Motor",
-    warmUpLabel = "Timer Pemanasan",
-    batteryGuardLabel = "Mode Hemat Aki",
+    warmUpLabel = "Pemanasan",
+    batteryGuardLabel = "Hemat Aki",
     remoteRfLabel = "Remote RF",
     specialModeLabel = "Mode Stang"
 )
@@ -79,7 +79,6 @@ val CarCockpitLexicon = CockpitLexicon(
 // 2. ADAPTIVE BUTTON COMPOSITION (BASED ON REAL MOTOR vs CAR FIRMWARE FEATURES)
 // ============================================================================
 enum class CockpitControlId {
-    // Shared core
     ENGINE_START,
     ENGINE_STOP,
     HAZARD,
@@ -88,13 +87,11 @@ enum class CockpitControlId {
     WARM_UP,
     BATTERY_SAFEGUARD,
     REMOTE_RF,
-    // Motor-only (motor_actions.h + Glove + Shake)
     MOTOR_IGNITION,
     MOTOR_ANTI_THEFT,
     MOTOR_SEAT_OPEN,
     MOTOR_GLOVE_MODE,
     MOTOR_SHAKE_CONTROL,
-    // Car-only (car_actions.h V4.3 X3)
     CAR_CENTRAL_LOCK,
     CAR_CENTRAL_UNLOCK,
     CAR_CLIMATE_AC,
@@ -109,12 +106,6 @@ data class CockpitControlButtonSpec(
     val isPrimaryAction: Boolean = false
 )
 
-/**
- * Returns the exact adaptive control button list for Motor vs Car & selected density.
- * Strict separation:
- * - Motor NEVER receives Central Lock / AC & Fan / Trunk buttons.
- * - Car NEVER receives Seat Open / Glove Mode / Shake Control buttons.
- */
 fun resolveCockpitControls(
     isCarMode: Boolean,
     density: CockpitDensity
@@ -171,7 +162,7 @@ fun resolveCockpitControls(
 }
 
 // ============================================================================
-// 3. COMPOSITION LOCAL DESIGN TOKENS
+// 3. COMPOSITION LOCAL DESIGN TOKENS (CLEAN MATERIAL 3)
 // ============================================================================
 @Immutable
 data class CockpitDesignTokens(
@@ -192,11 +183,10 @@ data class CockpitDesignTokens(
 fun buildCockpitDesignTokens(
     isCarMode: Boolean,
     darkTheme: Boolean,
-    motorTheme: MotorCockpitTheme,
-    carTheme: CarCockpitTheme
+    motorTheme: MotorCockpitTheme = MotorCockpitTheme.DEFAULT,
+    carTheme: CarCockpitTheme = CarCockpitTheme.DEFAULT
 ): CockpitDesignTokens {
     val pair = if (isCarMode) carPaletteFor(carTheme) else motorPaletteFor(motorTheme)
-    val isHighVisGlove = !isCarMode && motorTheme == MotorCockpitTheme.GLOVE_TACTILE_HIGH_VIS
     val heroRes = when {
         isCarMode && darkTheme -> R.drawable.hero_car_dark
         isCarMode -> R.drawable.hero_car_pearl
@@ -208,25 +198,13 @@ fun buildCockpitDesignTokens(
         isDark = darkTheme,
         motorTheme = motorTheme,
         carTheme = carTheme,
-        activeThemeTitle = if (isCarMode) carTheme.title else motorTheme.title,
-        density = if (isCarMode) carTheme.defaultDensity else motorTheme.defaultDensity,
+        activeThemeTitle = "Standar Polos",
+        density = CockpitDensity.STANDARD,
         lexicon = if (isCarMode) CarCockpitLexicon else MotorCockpitLexicon,
         accentGlow = if (darkTheme) pair.accentGlowDark else pair.accentGlowLight,
-        borderStrokeDp = when {
-            isHighVisGlove -> 2.dp
-            isCarMode -> 1.dp
-            else -> 1.25.dp
-        },
-        minTouchTargetDp = when {
-            isHighVisGlove -> 64.dp
-            isCarMode -> 52.dp
-            else -> 56.dp
-        },
-        iconSizeDp = when {
-            isHighVisGlove -> 28.dp
-            isCarMode -> 22.dp
-            else -> 24.dp
-        },
+        borderStrokeDp = 1.dp,
+        minTouchTargetDp = 48.dp,
+        iconSizeDp = 24.dp,
         heroDrawableRes = heroRes
     )
 }
@@ -235,35 +213,20 @@ val LocalCockpitDesignTokens = staticCompositionLocalOf {
     buildCockpitDesignTokens(
         isCarMode = false,
         darkTheme = true,
-        motorTheme = MotorCockpitTheme.MOTOSPORT_CYAN,
-        carTheme = CarCockpitTheme.EXECUTIVE_CHAMPAGNE
+        motorTheme = MotorCockpitTheme.DEFAULT,
+        carTheme = CarCockpitTheme.DEFAULT
     )
 }
 
-// ============================================================================
-// 4. LEGACY ACCENT MIGRATION HELPER & MAIN COMPOSE THEME ENTRY POINT
-// ============================================================================
-fun AccentTheme.toMotorCockpitTheme(): MotorCockpitTheme = when (this) {
-    AccentTheme.CYAN, AccentTheme.DYNAMIC -> MotorCockpitTheme.MOTOSPORT_CYAN
-    AccentTheme.AMBER -> MotorCockpitTheme.BIKORA_RACING_AMBER
-    AccentTheme.BLUE -> MotorCockpitTheme.NMAX_TOURING_SLATE
-    AccentTheme.GREEN -> MotorCockpitTheme.STEALTH_NIGHT_OPS
-    AccentTheme.RED -> MotorCockpitTheme.RETRO_STREET_VOLT
-}
+fun AccentTheme.toMotorCockpitTheme(): MotorCockpitTheme = MotorCockpitTheme.DEFAULT
 
-fun AccentTheme.toCarCockpitTheme(): CarCockpitTheme = when (this) {
-    AccentTheme.AMBER, AccentTheme.DYNAMIC -> CarCockpitTheme.EXECUTIVE_CHAMPAGNE
-    AccentTheme.BLUE -> CarCockpitTheme.NORDIC_CABIN_MIST
-    AccentTheme.GREEN -> CarCockpitTheme.GT_GRAND_TOURER
-    AccentTheme.RED -> CarCockpitTheme.MIDNIGHT_LOUNGE
-    AccentTheme.CYAN -> CarCockpitTheme.URBAN_EV_MINIMAL
-}
+fun AccentTheme.toCarCockpitTheme(): CarCockpitTheme = CarCockpitTheme.DEFAULT
 
 fun resolveCockpitColorScheme(
     isCarMode: Boolean,
     darkTheme: Boolean,
-    motorTheme: MotorCockpitTheme,
-    carTheme: CarCockpitTheme
+    motorTheme: MotorCockpitTheme = MotorCockpitTheme.DEFAULT,
+    carTheme: CarCockpitTheme = CarCockpitTheme.DEFAULT
 ): ColorScheme {
     val pair = if (isCarMode) carPaletteFor(carTheme) else motorPaletteFor(motorTheme)
     return if (darkTheme) pair.dark else pair.light
@@ -273,65 +236,43 @@ fun resolveCockpitColorScheme(
 fun WifiMotorTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     isCarMode: Boolean = false,
-    motorTheme: MotorCockpitTheme = MotorCockpitTheme.MOTOSPORT_CYAN,
-    carTheme: CarCockpitTheme = CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
-    accentTheme: AccentTheme? = null,
+    motorTheme: MotorCockpitTheme = MotorCockpitTheme.DEFAULT,
+    carTheme: CarCockpitTheme = CarCockpitTheme.DEFAULT,
+    @Suppress("UNUSED_PARAMETER") accentTheme: AccentTheme? = null,
     content: @Composable () -> Unit
 ) {
-    val resolvedMotorTheme = if (accentTheme != null && motorTheme == MotorCockpitTheme.MOTOSPORT_CYAN && accentTheme != AccentTheme.DYNAMIC) {
-        accentTheme.toMotorCockpitTheme()
-    } else {
-        motorTheme
-    }
-    val resolvedCarTheme = if (accentTheme != null && carTheme == CarCockpitTheme.EXECUTIVE_CHAMPAGNE && accentTheme != AccentTheme.DYNAMIC) {
-        accentTheme.toCarCockpitTheme()
-    } else {
-        carTheme
-    }
-
-    val colorScheme = remember(isCarMode, darkTheme, resolvedMotorTheme, resolvedCarTheme) {
+    val colorScheme = remember(isCarMode, darkTheme, motorTheme, carTheme) {
         resolveCockpitColorScheme(
             isCarMode = isCarMode,
             darkTheme = darkTheme,
-            motorTheme = resolvedMotorTheme,
-            carTheme = resolvedCarTheme
+            motorTheme = motorTheme,
+            carTheme = carTheme
         )
     }
 
-    val tokens = remember(isCarMode, darkTheme, resolvedMotorTheme, resolvedCarTheme) {
+    val tokens = remember(isCarMode, darkTheme, motorTheme, carTheme) {
         buildCockpitDesignTokens(
             isCarMode = isCarMode,
             darkTheme = darkTheme,
-            motorTheme = resolvedMotorTheme,
-            carTheme = resolvedCarTheme
+            motorTheme = motorTheme,
+            carTheme = carTheme
         )
     }
 
-    val highVisBoost = !isCarMode && (
-        resolvedMotorTheme == MotorCockpitTheme.GLOVE_TACTILE_HIGH_VIS ||
-            resolvedMotorTheme == MotorCockpitTheme.RETRO_STREET_VOLT
-        )
-    val typography = remember(isCarMode, highVisBoost) {
-        buildCockpitTypography(isCarMode = isCarMode, highVisBoost = highVisBoost)
+    val typography = remember(isCarMode) {
+        buildCockpitTypography(isCarMode = isCarMode, highVisBoost = false)
     }
-    val shapes = remember(isCarMode, resolvedMotorTheme) {
-        when {
-            isCarMode -> CarCabinShapes
-            resolvedMotorTheme == MotorCockpitTheme.GLOVE_TACTILE_HIGH_VIS -> MotorGloveHighVisShapes
-            else -> MotorSportShapes
-        }
+    val shapes = remember(isCarMode) {
+        if (isCarMode) CarCabinShapes else WifiMotorShapes
     }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
-                }
-            }
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !darkTheme
+            insetsController.isAppearanceLightNavigationBars = !darkTheme
         }
     }
 

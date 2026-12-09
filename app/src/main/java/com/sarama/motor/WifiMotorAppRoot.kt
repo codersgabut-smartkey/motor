@@ -67,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -102,7 +101,6 @@ import com.sarama.motor.ui.screens.SettingsHubScreen
 import com.sarama.motor.viewmodel.WifiMotorViewModel
 import com.sarama.motor.voice.VoiceAppAction
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -961,17 +959,7 @@ internal fun WifiMotorAppRoot(
                                 hasLocationPermission = hasLocationPermission,
                                 onSelectMotor = viewModel::selectMotor,
                                 onUpdateVehicleMode = viewModel::setVehicleMode,
-                                onCycleThemeStyle = {
-                                    if (uiState.isCarMode) {
-                                        val allCar = com.sarama.motor.ui.theme.CarCockpitTheme.entries
-                                        val nextIndex = (allCar.indexOf(uiState.settings.carTheme) + 1) % allCar.size
-                                        viewModel.setCarTheme(allCar[nextIndex])
-                                    } else {
-                                        val allMotor = com.sarama.motor.ui.theme.MotorCockpitTheme.entries
-                                        val nextIndex = (allMotor.indexOf(uiState.settings.motorTheme) + 1) % allMotor.size
-                                        viewModel.setMotorTheme(allMotor[nextIndex])
-                                    }
-                                },
+                                onCycleThemeStyle = {},
                                 onToggleIgnition = viewModel::toggleIgnition,
                                 onStarterPressDown = viewModel::onStarterPressDown,
                                 onStarterRelease = viewModel::onStarterRelease,
@@ -1050,7 +1038,8 @@ internal fun WifiMotorAppRoot(
                                 onConsumeOpenWifiProvisioning = viewModel::consumeOpenWifiProvisioning,
                                 onToggleAutoReconnect = viewModel::toggleAutoReconnect,
                                 onToggleBackgroundDiscovery = onToggleBgDiscoveryStable,
-                                onTriggerBackgroundScanNow = onTriggerBgScanNow
+                                onTriggerBackgroundScanNow = onTriggerBgScanNow,
+                                onExecuteAction = viewModel::executeAction
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_SETTINGS) {

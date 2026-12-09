@@ -86,7 +86,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sarama.motor.network.DiscoveredHost
-import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.StatusDanger
 import com.sarama.motor.ui.theme.StatusDangerLight
 import com.sarama.motor.ui.theme.StatusInfo

@@ -3,7 +3,6 @@
     <color name="widget_surface">#F3EDF7</color>
     <color name="widget_surface_high">#ECE6F0</color>
     <color name="widget_tile_surface">#E6E0E9</color>
-    <color name="widget_outline_subtle">#CAC4D0</color>
     <color name="widget_on_surface">#1D1B20</color>
     <color name="widget_on_surface_variant">#49454F</color>
     <color name="widget_primary">#6750A4</color>

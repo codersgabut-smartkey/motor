@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.sarama.motor.data.MotorEntity
 import com.sarama.motor.data.ParkingSpot
 import com.sarama.motor.network.NetworkValidator
-import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

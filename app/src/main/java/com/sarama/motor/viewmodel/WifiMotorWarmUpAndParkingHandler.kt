@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.sarama.motor.data.MotorAction
 import com.sarama.motor.network.MotorCommandResult
 import com.sarama.motor.network.ParkingCaptureResult
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 

@@ -15,7 +15,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -38,7 +37,6 @@ import androidx.core.content.ContextCompat
 import com.sarama.motor.MainActivity
 import com.sarama.motor.R
 import com.sarama.motor.WifiMotorApp
-import com.sarama.motor.data.AccentTheme
 import com.sarama.motor.data.AppSettings
 import com.sarama.motor.data.LiveMotorButtonSnapshot
 import com.sarama.motor.data.MotorAction
@@ -439,9 +437,10 @@ class FloatingControlService : Service() {
             clipToPadding = false
         }
 
+        val isCarInit = isCarModeActive()
         val hidupPod = createMaterialYouPod(
             id = HudPodId.HIDUP,
-            label = "HIDUP",
+            label = if (isCarInit) "HIDUP" else "STARTER",
             iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_start,
             weight = 1.05f,
             marginEndDp = 8
@@ -451,14 +450,14 @@ class FloatingControlService : Service() {
             sendFloatingCommand(
                 podId = HudPodId.HIDUP,
                 action = if (isCar) MotorAction.CAR_ENGINE_START else MotorAction.DIRECT_START,
-                sendingDetail = "Menghidupkan mesin $vName...",
+                sendingDetail = if (isCar) "Menghidupkan mesin mobil..." else "Starter mesin motor...",
                 successDetail = "Mesin $vName aktif"
             )
         }
 
         val matiPod = createMaterialYouPod(
             id = HudPodId.MATI,
-            label = "MATI",
+            label = if (isCarInit) "MATI" else "MATIKAN",
             iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_power_off,
             weight = 1f,
             marginEndDp = 8

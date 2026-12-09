@@ -2,13 +2,17 @@ package com.sarama.motor.feature.motor
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.sarama.motor.ui.theme.CockpitDensity
 
 /**
  * Decoupled immutable state contract for :feature:motor cockpit screens.
+ * Supports both ESP32-C3 (BLE + full battery/temp telemetry) and Wemos D1 Mini / ESP8266 (WiFi).
  * Completely isolated from :app ViewModel and :feature:car.
  */
 @Immutable
 data class MotorCockpitState(
+    val isConnected: Boolean = false,
+    val isEsp32Motor: Boolean = false,
     val hasSeatActuator: Boolean = false,
     val ignitionOn: Boolean = false,
     val engineStartedInCycle: Boolean = false,
@@ -17,7 +21,14 @@ data class MotorCockpitState(
     val vibrationSensorOn: Boolean = true,
     val silenceModeOn: Boolean = false,
     val warmUpRunning: Boolean = false,
-    val warmUpRemainingSeconds: Int = 0
+    val warmUpRemainingSeconds: Int = 0,
+    val battV: Float? = null,
+    val crankMinV: Float? = null,
+    val tempC: Float? = null,
+    val battLow: Boolean = false,
+    val battHigh: Boolean = false,
+    val bleActive: Boolean = false,
+    val initialDensity: CockpitDensity = CockpitDensity.STANDARD
 )
 
 @Immutable
@@ -42,5 +53,7 @@ data class MotorCockpitCallbacks(
     val onOpenWarmUp: () -> Unit,
     val onToggleVibration: () -> Unit,
     val onToggleSilence: () -> Unit,
-    val onToggleKeyless: () -> Unit
+    val onToggleKeyless: () -> Unit,
+    val onRequestPowerSave: () -> Unit = {},
+    val onOpenBatteryHistory: () -> Unit = {}
 )

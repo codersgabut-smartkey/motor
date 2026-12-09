@@ -377,6 +377,8 @@ bool executeModuleCommandToken(String cmd, uint8_t wsClientNum, bool fromWebSock
   else if (cmd.equalsIgnoreCase("fitur/getar/on"))         { actionGetarOn(); }
   else if (cmd.equalsIgnoreCase("fitur/getar/off"))        { actionGetarOff(); }
   else if (cmd.equalsIgnoreCase("pencarian/bunyi"))        { actionCariMotor(); }
+  else if (cmd.equalsIgnoreCase("wifi/on"))                { wakeWifiRadioOnDemand(millis()); }
+  else if (cmd.equalsIgnoreCase("wifi/off"))               { parkWifiRadioForBlePowerSave(); }
   else if (startsWithIgnoreCase(cmd, "startercal ")) {
     String args = cmd.substring(11);
     args.trim();

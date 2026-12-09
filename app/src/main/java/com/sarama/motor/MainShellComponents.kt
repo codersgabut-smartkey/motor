@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sarama.motor.network.HapticHelper
 import com.sarama.motor.ui.navigation.WifiMotorRoutes
-import com.sarama.motor.ui.navigation.topLevelDestinations
 import com.sarama.motor.ui.theme.StatusDanger
 import com.sarama.motor.ui.theme.StatusDangerLight
 import com.sarama.motor.ui.theme.StatusOnline
