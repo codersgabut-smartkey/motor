@@ -804,7 +804,7 @@ class MotorDiscoveryService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle(getString(R.string.notif_discovery_title))
             .setContentText(contentText)
             .setOngoing(true)

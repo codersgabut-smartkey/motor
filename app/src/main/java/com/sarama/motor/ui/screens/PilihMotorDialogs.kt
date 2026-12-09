@@ -168,10 +168,10 @@ internal fun MotorEditorDialog(
     val isCarSelected = com.sarama.motor.ui.components.SaramaDesignTokens.isCarCategory(category)
     val isDarkDialog = com.sarama.motor.ui.theme.isCockpitDarkTheme()
     val defaultHeroRes = when {
-        isCarSelected && isDarkDialog -> R.drawable.hero_car_dark
-        isCarSelected -> R.drawable.hero_car_pearl
-        isDarkDialog -> R.drawable.hero_motor_dark
-        else -> R.drawable.hero_motor_pearl
+        isCarSelected && isDarkDialog -> com.sarama.motor.core.designsystem.R.drawable.hero_car_dark
+        isCarSelected -> com.sarama.motor.core.designsystem.R.drawable.hero_car_pearl
+        isDarkDialog -> com.sarama.motor.core.designsystem.R.drawable.hero_motor_dark
+        else -> com.sarama.motor.core.designsystem.R.drawable.hero_motor_pearl
     }
     val previewBitmap by rememberMotorPhotoBitmap(
         photoPath = photoPath,

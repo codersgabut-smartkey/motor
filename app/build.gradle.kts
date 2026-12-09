@@ -12,8 +12,8 @@ android {
     applicationId = "com.sarama.motor"
     minSdk = 26
     targetSdk = 36
-    versionCode = 44
-    versionName = "2.6.22"
+    versionCode = 45
+    versionName = "2.6.23"
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -78,6 +78,10 @@ android {
 }
 
 dependencies {
+  implementation(project(":core:model"))
+  implementation(project(":core:designsystem"))
+  implementation(project(":feature:motor"))
+  implementation(project(":feature:car"))
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)

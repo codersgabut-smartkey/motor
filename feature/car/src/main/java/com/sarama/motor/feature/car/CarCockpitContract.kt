@@ -1,0 +1,47 @@
+package com.sarama.motor.feature.car
+
+import androidx.compose.runtime.Immutable
+import com.sarama.motor.data.AuxChannelConfig
+
+/**
+ * Decoupled immutable state contract for :feature:car cabin cockpit.
+ * Completely isolated from :app ViewModel and :feature:motor.
+ */
+@Immutable
+data class CarCockpitState(
+    val ignitionOn: Boolean = false,
+    val engineStartedInCycle: Boolean = false,
+    val acOn: Boolean = false,
+    val doorsLocked: Boolean = true,
+    val hazardOn: Boolean = false,
+    val lockModeAman: Boolean = true,
+    val handbrakeOn: Boolean = false,
+    val autoLockRemOn: Boolean = false,
+    val aux1On: Boolean = false,
+    val aux2On: Boolean = false,
+    val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
+    val aux2Config: AuxChannelConfig = AuxChannelConfig.defaultAux2(),
+    val batteryVolts: Float? = null,
+    val warmUpRunning: Boolean = false,
+    val warmUpRemainingSeconds: Int = 0,
+    val silenceModeOn: Boolean = false,
+    val keylessAutoStartOn: Boolean = false
+)
+
+data class CarCockpitCallbacks(
+    val onLockDoors: () -> Unit,
+    val onUnlockDoors: () -> Unit,
+    val onToggleAcc: () -> Unit,
+    val onToggleKontakOn: () -> Unit,
+    val onStartEngine: () -> Unit,
+    val onStopEngine: () -> Unit,
+    val onToggleHazard: () -> Unit,
+    val onSirenOn: () -> Unit,
+    val onToggleModeAman: () -> Unit,
+    val onTriggerAux1: () -> Unit,
+    val onTriggerAux2: () -> Unit,
+    val onOpenAuxConfig: () -> Unit,
+    val onOpenWarmUp: () -> Unit,
+    val onToggleSilence: () -> Unit,
+    val onToggleKeyless: () -> Unit
+)

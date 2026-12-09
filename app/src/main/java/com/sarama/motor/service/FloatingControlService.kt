@@ -258,7 +258,7 @@ class FloatingControlService : Service() {
         )
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle(getString(R.string.notif_floating_title))
             .setContentText(getString(R.string.notif_floating_text))
             .setOngoing(true)
@@ -442,7 +442,7 @@ class FloatingControlService : Service() {
         val hidupPod = createMaterialYouPod(
             id = HudPodId.HIDUP,
             label = "HIDUP",
-            iconRes = R.drawable.ic_hud_start,
+            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_start,
             weight = 1.05f,
             marginEndDp = 8
         ) {
@@ -459,7 +459,7 @@ class FloatingControlService : Service() {
         val matiPod = createMaterialYouPod(
             id = HudPodId.MATI,
             label = "MATI",
-            iconRes = R.drawable.ic_hud_power_off,
+            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_power_off,
             weight = 1f,
             marginEndDp = 8
         ) {
@@ -476,7 +476,7 @@ class FloatingControlService : Service() {
         val kontakPod = createMaterialYouPod(
             id = HudPodId.KONTAK,
             label = "KONTAK",
-            iconRes = R.drawable.ic_hud_key,
+            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_key,
             weight = 1.05f,
             marginEndDp = 0
         ) {

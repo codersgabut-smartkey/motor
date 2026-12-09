@@ -154,7 +154,7 @@ object MotorAlertNotifier {
         val soundUri = BikoraBuiltinSoundPlayer.getSoundUri(context, R.raw.bikora_alarm)
 
         val notification = NotificationCompat.Builder(context, ALARM_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle("Peringatan Mode Aman: $motorName")
             .setContentText("Terdeteksi getaran atau upaya paksa kunci kontak saat Mode Aman aktif! Ketuk untuk memeriksa.")
             .setStyle(
@@ -204,7 +204,7 @@ object MotorAlertNotifier {
         }
 
         val notification = NotificationCompat.Builder(context, WARMUP_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -266,7 +266,7 @@ object MotorAlertNotifier {
         val reminderUri = BikoraBuiltinSoundPlayer.getSoundUri(context, R.raw.bikora_reminder)
 
         val notification = NotificationCompat.Builder(context, WALKAWAY_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle("Peringatan Anti-Lupa: $motorName")
             .setContentText(reason)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$reason Segera periksa motor Anda."))
@@ -340,7 +340,7 @@ object MotorAlertNotifier {
         }
 
         val notification = NotificationCompat.Builder(context, AUTOSTART_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -413,7 +413,7 @@ object MotorAlertNotifier {
         }
 
         val builder = NotificationCompat.Builder(context, LOW_BATTERY_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_motor_notif)
+            .setSmallIcon(com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -440,7 +440,7 @@ object MotorAlertNotifier {
                 )
             }
             builder.addAction(
-                R.drawable.ic_motor_notif,
+                com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif,
                 if (requireAppLock) "Buka Aplikasi (Jok)" else "Buka Jok Sekarang",
                 seatPendingIntent
             )

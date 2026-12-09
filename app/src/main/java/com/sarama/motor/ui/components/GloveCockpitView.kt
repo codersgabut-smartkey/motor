@@ -1061,7 +1061,7 @@ private fun GloveActionTilesSection(
                             )
                             Spacer(modifier = Modifier.height(if (isCompactTiles) 4.dp else 8.dp))
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_motor_seat),
+                                painter = painterResource(id = com.sarama.motor.core.designsystem.R.drawable.ic_motor_seat),
                                 contentDescription = "Buka Jok",
                                 tint = if (seatHighlighted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(tileIconSize)

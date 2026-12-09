@@ -593,7 +593,7 @@ private fun MotorProfileCard(
                         label = "AUTORA PRO • Kunci Sentral"
                     )
                 } else if (motor.hasSeatActuator) {
-                    ModuleCapabilityMiniBadge(iconRes = R.drawable.ic_motor_seat, label = "Buka Jok")
+                    ModuleCapabilityMiniBadge(iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_seat, label = "Buka Jok")
                 }
             }
 

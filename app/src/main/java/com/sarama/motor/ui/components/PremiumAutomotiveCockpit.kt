@@ -157,11 +157,52 @@ fun PremiumAutomotiveCockpit(
             )
 
             AnimatedContent(
-                targetState = Triple(layout, uiState.isCarMode, palette.isDark),
+                targetState = Triple(
+                    if (uiState.isCarMode) layout else tokens.motorTheme,
+                    uiState.isCarMode,
+                    palette.isDark
+                ),
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
                 label = "glowing_cockpit_layout"
-            ) { (activeLayout, isCar, _) ->
-                if (activeLayout == GlowingCockpitLayout.RADIAL_ORBITAL_6_POD) {
+            ) { (_, isCar, _) ->
+                if (!isCar) {
+                    com.sarama.motor.feature.motor.MotorReferenceCockpitSection(
+                        motorTheme = tokens.motorTheme,
+                        state = com.sarama.motor.feature.motor.MotorCockpitState(
+                            hasSeatActuator = uiState.selectedMotor?.hasSeatActuator ?: false,
+                            ignitionOn = uiState.ignitionOn,
+                            engineStartedInCycle = uiState.engineStartedInCycle,
+                            lockModeAman = uiState.lockModeAman,
+                            keylessAutoStartOn = uiState.settings.autoStartEnabled,
+                            vibrationSensorOn = uiState.settings.vibrationSensorEnabled,
+                            silenceModeOn = uiState.settings.silenceMode,
+                            warmUpRunning = uiState.warmUpTimer.isRunning,
+                            warmUpRemainingSeconds = uiState.warmUpTimer.remainingSeconds
+                        ),
+                        palette = com.sarama.motor.feature.motor.MotorCockpitPalette(
+                            isDark = palette.isDark,
+                            neonCyan = palette.neonCyan,
+                            neonAmber = palette.neonAmber,
+                            neonGreen = palette.neonGreen,
+                            neonRed = palette.neonRed,
+                            neonGold = palette.neonGold
+                        ),
+                        callbacks = com.sarama.motor.feature.motor.MotorCockpitCallbacks(
+                            onModeAman = { onExecuteAction(MotorAction.MODE_AMAN) },
+                            onModeNormal = { onExecuteAction(MotorAction.MODE_NORMAL) },
+                            onToggleIgnition = onToggleIgnition,
+                            onDirectStart = { onExecuteAction(MotorAction.DIRECT_START) },
+                            onIgnitionOff = { onExecuteAction(MotorAction.IGNITION_OFF) },
+                            onFindMotor = { onExecuteAction(MotorAction.FIND_MOTOR) },
+                            onOpenSeat = { onExecuteAction(MotorAction.SEAT) },
+                            onToggleGloveMode = onToggleGloveMode,
+                            onOpenWarmUp = onOpenWarmUpSheet,
+                            onToggleVibration = onToggleVibrationSensor,
+                            onToggleSilence = onToggleSilence,
+                            onToggleKeyless = onToggleAutoStart
+                        )
+                    )
+                } else if (layout == GlowingCockpitLayout.RADIAL_ORBITAL_6_POD) {
                     CarRadialOrbitalSection(
                         uiState = uiState,
                         palette = palette,
@@ -173,6 +214,7 @@ fun PremiumAutomotiveCockpit(
                         onOpenAuxConfigDialog = { showAuxConfigDialog = true }
                     )
                 } else {
+                    val activeLayout = layout
                     val primaryControls = buildPrimaryControls(
                         uiState = uiState,
                         isCar = isCar,
@@ -330,7 +372,7 @@ private fun buildPrimaryControls(
             PrimaryControlSpec(
                 label = "Mode Aman",
                 subtitle = if (uiState.lockModeAman) "AKTIF" else null,
-                iconRes = R.drawable.ic_motor_antitheft,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_antitheft,
                 glowColor = palette.neonGreen,
                 isActive = uiState.lockModeAman,
                 onClick = { onExecuteAction(MotorAction.MODE_AMAN) }
@@ -338,7 +380,7 @@ private fun buildPrimaryControls(
             PrimaryControlSpec(
                 label = "Mode Normal",
                 subtitle = if (!uiState.lockModeAman) "SIAP" else null,
-                iconRes = R.drawable.ic_motor_ignition,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_ignition,
                 glowColor = palette.neonCyan,
                 isActive = !uiState.lockModeAman,
                 onClick = { onExecuteAction(MotorAction.MODE_NORMAL) }
@@ -355,9 +397,9 @@ private fun buildPrimaryControls(
                     else -> "Mati"
                 },
                 iconRes = when {
-                    engineStarted -> R.drawable.ic_hud_power_off
-                    ignitionOn -> R.drawable.ic_motor_start
-                    else -> R.drawable.ic_motor_ignition
+                    engineStarted -> com.sarama.motor.core.designsystem.R.drawable.ic_hud_power_off
+                    ignitionOn -> com.sarama.motor.core.designsystem.R.drawable.ic_motor_start
+                    else -> com.sarama.motor.core.designsystem.R.drawable.ic_motor_ignition
                 },
                 glowColor = palette.neonRed,
                 isActive = engineOn,
@@ -380,7 +422,7 @@ private fun buildPrimaryControls(
             PrimaryControlSpec(
                 label = "Kunci Pintu",
                 subtitle = if (uiState.carDoorsLocked) "TERKUNCI" else null,
-                iconRes = R.drawable.ic_car_lock,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_lock,
                 glowColor = palette.neonGreen,
                 isActive = uiState.carDoorsLocked,
                 onClick = { onExecuteAction(MotorAction.CAR_LOCK) }
@@ -388,7 +430,7 @@ private fun buildPrimaryControls(
             PrimaryControlSpec(
                 label = "Buka Pintu",
                 subtitle = if (!uiState.carDoorsLocked) "TERBUKA" else null,
-                iconRes = R.drawable.ic_car_unlock,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_unlock,
                 glowColor = palette.neonCyan,
                 isActive = !uiState.carDoorsLocked,
                 onClick = { onExecuteAction(MotorAction.CAR_UNLOCK) }
@@ -400,7 +442,7 @@ private fun buildPrimaryControls(
                     ignitionOn -> "Siap"
                     else -> "Mati"
                 },
-                iconRes = R.drawable.ic_car_start,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_start,
                 glowColor = palette.neonRed,
                 isActive = engineStarted,
                 onClick = {
@@ -425,7 +467,7 @@ private fun buildSecondaryPills(
             add(
                 SecondaryPillSpec(
                     label = "Buka Jok",
-                    iconRes = R.drawable.ic_motor_seat_open,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_seat_open,
                     glowColor = palette.neonAmber,
                     isActive = false,
                     onClick = { onExecuteAction(MotorAction.SEAT) }
@@ -435,7 +477,7 @@ private fun buildSecondaryPills(
         add(
             SecondaryPillSpec(
                 label = "Cari Motor",
-                iconRes = R.drawable.ic_motor_radar,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_radar,
                 glowColor = palette.neonGold,
                 isActive = false,
                 onClick = { onExecuteAction(MotorAction.FIND_MOTOR) }
@@ -446,7 +488,7 @@ private fun buildSecondaryPills(
     listOf(
         SecondaryPillSpec(
             label = "ACC",
-            iconRes = R.drawable.ic_car_climate,
+            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_climate,
             glowColor = palette.neonAmber,
             isActive = uiState.carAcOn,
             onClick = {
@@ -455,14 +497,14 @@ private fun buildSecondaryPills(
         ),
         SecondaryPillSpec(
             label = if (uiState.carHazardOn) "Hazard ON" else "Hazard",
-            iconRes = R.drawable.ic_car_hazard,
+            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_hazard,
             glowColor = palette.neonGold,
             isActive = uiState.carHazardOn,
             onClick = { onExecuteAction(MotorAction.CAR_HAZARD_TOGGLE) }
         ),
         SecondaryPillSpec(
             label = "Sirine",
-            iconRes = R.drawable.ic_car_siren,
+            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_siren,
             glowColor = palette.neonRed,
             isActive = false,
             onClick = { onExecuteAction(MotorAction.CAR_SIRINE_ON) }
@@ -769,7 +811,7 @@ private fun CarRadialOrbitalSection(
                 ignitionOn -> "SIAP"
                 else -> "MATI"
             },
-            centerIconRes = R.drawable.ic_car_start,
+            centerIconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_start,
             centerActive = engineStarted,
             topArcText = battLabel,
             bottomArcText = alarmLabel,
@@ -784,14 +826,14 @@ private fun CarRadialOrbitalSection(
             leftPods = listOf(
                 OrbitalPodSpec(
                     label = "Kunci Pintu",
-                    iconRes = R.drawable.ic_car_lock,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_lock,
                     glowColor = palette.neonGreen,
                     isActive = uiState.carDoorsLocked,
                     onClick = { onExecuteAction(MotorAction.CAR_LOCK) }
                 ),
                 OrbitalPodSpec(
                     label = "ACC",
-                    iconRes = R.drawable.ic_car_climate,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_climate,
                     glowColor = palette.neonAmber,
                     isActive = uiState.carAcOn,
                     onClick = {
@@ -800,7 +842,7 @@ private fun CarRadialOrbitalSection(
                 ),
                 OrbitalPodSpec(
                     label = "Sirine",
-                    iconRes = R.drawable.ic_car_siren,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_siren,
                     glowColor = palette.neonRed,
                     isActive = false,
                     onClick = { onExecuteAction(MotorAction.CAR_SIRINE_ON) }
@@ -809,21 +851,21 @@ private fun CarRadialOrbitalSection(
             rightPods = listOf(
                 OrbitalPodSpec(
                     label = "Buka Pintu",
-                    iconRes = R.drawable.ic_car_unlock,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_unlock,
                     glowColor = palette.neonCyan,
                     isActive = !uiState.carDoorsLocked,
                     onClick = { onExecuteAction(MotorAction.CAR_UNLOCK) }
                 ),
                 OrbitalPodSpec(
                     label = "Hazard",
-                    iconRes = R.drawable.ic_car_hazard,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_hazard,
                     glowColor = palette.neonGold,
                     isActive = uiState.carHazardOn,
                     onClick = { onExecuteAction(MotorAction.CAR_HAZARD_TOGGLE) }
                 ),
                 OrbitalPodSpec(
                     label = "Mode Aman",
-                    iconRes = R.drawable.ic_motor_antitheft,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_antitheft,
                     glowColor = palette.neonGreen,
                     isActive = uiState.lockModeAman,
                     onClick = {
@@ -879,7 +921,7 @@ private fun CockpitPrimaryUtilityGrid(
                 } else {
                     "Atur Waktu"
                 },
-                iconRes = R.drawable.ic_cockpit_warmup,
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_cockpit_warmup,
                 accent = palette.neonAmber,
                 isActive = uiState.warmUpTimer.isRunning,
                 palette = palette,
@@ -890,7 +932,7 @@ private fun CockpitPrimaryUtilityGrid(
                 CockpitCompactUtilityCard(
                     title = "Kontak ON",
                     subtitle = if (uiState.ignitionOn) "Nyala" else "Mati",
-                    iconRes = R.drawable.ic_motor_ignition,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = uiState.ignitionOn,
                     palette = palette,
@@ -905,7 +947,7 @@ private fun CockpitPrimaryUtilityGrid(
                 CockpitCompactUtilityCard(
                     title = "Sensor Dekat",
                     subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
-                    iconRes = R.drawable.ic_motor_radar,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_radar,
                     accent = palette.neonCyan,
                     isActive = uiState.settings.autoStartEnabled,
                     palette = palette,
@@ -923,7 +965,7 @@ private fun CockpitPrimaryUtilityGrid(
                 CockpitCompactUtilityCard(
                     title = "Sensor Getar",
                     subtitle = if (uiState.settings.vibrationSensorEnabled) "Aktif" else "Nonaktif",
-                    iconRes = R.drawable.ic_motor_shake,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_shake,
                     accent = palette.neonGold,
                     isActive = uiState.settings.vibrationSensorEnabled,
                     palette = palette,
@@ -933,7 +975,7 @@ private fun CockpitPrimaryUtilityGrid(
                 CockpitCompactUtilityCard(
                     title = "Mode Senyap",
                     subtitle = if (uiState.settings.silenceMode) "Senyap" else "Bersuara",
-                    iconRes = R.drawable.ic_car_siren,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_siren,
                     accent = palette.neonGreen,
                     isActive = uiState.settings.silenceMode,
                     palette = palette,
@@ -944,7 +986,7 @@ private fun CockpitPrimaryUtilityGrid(
                 CockpitCompactUtilityCard(
                     title = "Mode Senyap",
                     subtitle = if (uiState.settings.silenceMode) "Senyap" else "Bersuara",
-                    iconRes = R.drawable.ic_car_siren,
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_siren,
                     accent = palette.neonGold,
                     isActive = uiState.settings.silenceMode,
                     palette = palette,
@@ -955,7 +997,7 @@ private fun CockpitPrimaryUtilityGrid(
                     CockpitCompactUtilityCard(
                         title = "Mode Aman",
                         subtitle = if (uiState.lockModeAman) "Aktif • Terkunci" else "Normal",
-                        iconRes = R.drawable.ic_motor_antitheft,
+                        iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_antitheft,
                         accent = palette.neonGreen,
                         isActive = uiState.lockModeAman,
                         palette = palette,
@@ -970,7 +1012,7 @@ private fun CockpitPrimaryUtilityGrid(
                     CockpitCompactUtilityCard(
                         title = "Sensor Dekat",
                         subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
-                        iconRes = R.drawable.ic_motor_radar,
+                        iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_radar,
                         accent = palette.neonGreen,
                         isActive = uiState.settings.autoStartEnabled,
                         palette = palette,
@@ -1045,7 +1087,7 @@ private fun CockpitPrimaryUtilityGrid(
                         CockpitCompactUtilityCard(
                             title = "Kunci Rem",
                             subtitle = if (uiState.carAutoLockRemOn) "Aktif • Otomatis" else "Nonaktif",
-                            iconRes = R.drawable.ic_car_lock,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_lock,
                             accent = palette.neonGreen,
                             isActive = uiState.carAutoLockRemOn,
                             palette = palette,
@@ -1059,7 +1101,7 @@ private fun CockpitPrimaryUtilityGrid(
                         CockpitCompactUtilityCard(
                             title = "Alarm Rem",
                             subtitle = if (uiState.carAlarmBrake) "Aktif • Siaga" else "Nonaktif",
-                            iconRes = R.drawable.ic_car_hazard,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_hazard,
                             accent = palette.neonRed,
                             isActive = uiState.carAlarmBrake,
                             palette = palette,
@@ -1085,7 +1127,7 @@ private fun CockpitPrimaryUtilityGrid(
                                 CockpitCompactUtilityCard(
                                     title = aux1.label.ifBlank { "AUX 1" },
                                     subtitle = if (uiState.carAux1On) "AUX1 • AKTIF / NYALA" else aux1.summarySubtitle("AUX1"),
-                                    iconRes = R.drawable.ic_car_trunk,
+                                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_trunk,
                                     accent = if (uiState.carAux1On) palette.neonGreen else palette.neonAmber,
                                     isActive = uiState.carAux1On,
                                     palette = palette,
@@ -1097,7 +1139,7 @@ private fun CockpitPrimaryUtilityGrid(
                                 CockpitCompactUtilityCard(
                                     title = aux2.label.ifBlank { "AUX 2" },
                                     subtitle = if (uiState.carAux2On) "AUX2 • AKTIF / NYALA" else aux2.summarySubtitle("AUX2"),
-                                    iconRes = R.drawable.ic_car_climate,
+                                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_climate,
                                     accent = if (uiState.carAux2On) palette.neonGreen else palette.neonGold,
                                     isActive = uiState.carAux2On,
                                     palette = palette,
@@ -1143,7 +1185,7 @@ private fun CockpitPrimaryUtilityGrid(
                         CockpitCompactUtilityCard(
                             title = "Sensor Dekat",
                             subtitle = if (uiState.settings.autoStartEnabled) "Aktif Otomatis" else "Manual",
-                            iconRes = R.drawable.ic_motor_radar,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_radar,
                             accent = palette.neonCyan,
                             isActive = uiState.settings.autoStartEnabled,
                             palette = palette,
@@ -1265,7 +1307,7 @@ fun ThemedCockpitUtilityDock(
                         CockpitCompactUtilityCard(
                             title = "Lokasi Parkir",
                             subtitle = if (hasSavedParking) "Tersimpan" else "Catat GPS",
-                            iconRes = R.drawable.ic_btn_parking_pin,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin,
                             accent = palette.neonCyan,
                             isActive = hasSavedParking,
                             palette = palette,
@@ -1275,7 +1317,7 @@ fun ThemedCockpitUtilityDock(
                         CockpitCompactUtilityCard(
                             title = "Tombol Melayang",
                             subtitle = if (floatingRunning) "Aktif" else "Nonaktif",
-                            iconRes = R.drawable.ic_btn_floating_widget,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_floating_widget,
                             accent = palette.neonGreen,
                             isActive = floatingRunning,
                             palette = palette,
@@ -1291,7 +1333,7 @@ fun ThemedCockpitUtilityDock(
                         CockpitCompactUtilityCard(
                             title = "Remote Fisik",
                             subtitle = if (uiState.remoteFisikOn) "Aktif" else "Terkunci",
-                            iconRes = R.drawable.ic_btn_remote_rf,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_remote_rf,
                             accent = palette.neonAmber,
                             isActive = uiState.remoteFisikOn,
                             palette = palette,
@@ -1302,7 +1344,7 @@ fun ThemedCockpitUtilityDock(
                             CockpitCompactUtilityCard(
                                 title = "Matikan Sirine",
                                 subtitle = "Hentikan Alarm",
-                                iconRes = R.drawable.ic_car_siren,
+                                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_car_siren,
                                 accent = palette.neonRed,
                                 isActive = uiState.carAlarmDoor || uiState.carAlarmBrake,
                                 palette = palette,
@@ -1313,7 +1355,7 @@ fun ThemedCockpitUtilityDock(
                             CockpitCompactUtilityCard(
                                 title = "Mode Hemat Aki",
                                 subtitle = "Tidurkan WiFi",
-                                iconRes = R.drawable.ic_btn_battery_saver,
+                                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_battery_saver,
                                 accent = palette.neonRed,
                                 isActive = false,
                                 palette = palette,
@@ -1330,7 +1372,7 @@ fun ThemedCockpitUtilityDock(
                         CockpitCompactUtilityCard(
                             title = "Mode Bengkel",
                             subtitle = if (valetOn) "Aktif • Tanpa Alarm" else "Cuci / Servis",
-                            iconRes = R.drawable.ic_motor_antitheft,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_motor_antitheft,
                             accent = palette.neonAmber,
                             isActive = valetOn,
                             palette = palette,
@@ -1344,7 +1386,7 @@ fun ThemedCockpitUtilityDock(
                                 serviceDays <= 0 -> "Waktunya Servis!"
                                 else -> "Sisa $serviceDays hari"
                             },
-                            iconRes = R.drawable.ic_cockpit_warmup,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_cockpit_warmup,
                             accent = if (serviceDueSoon) palette.neonRed else palette.neonCyan,
                             isActive = serviceDueSoon,
                             palette = palette,
@@ -1357,7 +1399,7 @@ fun ThemedCockpitUtilityDock(
                         CockpitCompactUtilityCard(
                             title = "Riwayat Kesehatan Aki",
                             subtitle = "Lihat Grafik Tegangan Aki",
-                            iconRes = R.drawable.ic_btn_battery_saver,
+                            iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_battery_saver,
                             accent = palette.neonGreen,
                             isActive = false,
                             palette = palette,

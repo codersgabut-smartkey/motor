@@ -590,7 +590,7 @@ internal fun WifiMotorAppRoot(
             statusBarManager?.requestAddTileService(
                 ComponentName(context, MotorQuickTileService::class.java),
                 context.getString(R.string.app_name),
-                AndroidIcon.createWithResource(context, R.drawable.ic_motor_notif),
+                AndroidIcon.createWithResource(context, com.sarama.motor.core.designsystem.R.drawable.ic_motor_notif),
                 ContextCompat.getMainExecutor(context)
             ) { _ -> }
         }

@@ -24,4 +24,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "Bikora"
 
+include(":core:model")
+include(":core:designsystem")
+include(":feature:motor")
+include(":feature:car")
 include(":app")
