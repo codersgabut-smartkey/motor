@@ -228,6 +228,7 @@ private fun noopCarCallbacks() = CarCockpitCallbacks(
     onUnlockDoors = {},
     onToggleAcc = {},
     onToggleKontakOn = {},
+    onKontakOff = {},
     onStartEngine = {},
     onStopEngine = {},
     onToggleHazard = {},

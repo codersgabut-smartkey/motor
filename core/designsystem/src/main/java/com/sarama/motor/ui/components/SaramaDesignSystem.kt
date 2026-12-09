@@ -439,12 +439,12 @@ fun SaramaVehicleThemeSelectorStrip(
                     rowItems.forEach { theme ->
                         val selected = theme == selectedCarTheme
                         val layoutTag = when (theme) {
-                            com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> "Layout Orbital 6-Pod"
-                            com.sarama.motor.ui.theme.CarCockpitTheme.GT_GRAND_TOURER -> "Layout Sayap Tengah"
-                            com.sarama.motor.ui.theme.CarCockpitTheme.NORDIC_CABIN_MIST -> "Layout 3-Ring Klasik"
-                            com.sarama.motor.ui.theme.CarCockpitTheme.URBAN_EV_MINIMAL -> "Layout Neon Pill"
-                            com.sarama.motor.ui.theme.CarCockpitTheme.MIDNIGHT_LOUNGE -> "Layout Utilitas Atas"
-                            com.sarama.motor.ui.theme.CarCockpitTheme.DAYLIGHT_CRYSTAL -> "Layout Segitiga Apex"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> "4-Kuadran Dial Krom"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.GT_GRAND_TOURER -> "Sayap Turbin + Hex"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.NORDIC_CABIN_MIST -> "6-Petal Radial Hub"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.URBAN_EV_MINIMAL -> "Konsol Dasbor 3-Pod"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.MIDNIGHT_LOUNGE -> "Busur Ganda HUD"
+                            com.sarama.motor.ui.theme.CarCockpitTheme.DAYLIGHT_CRYSTAL -> "Perisai Neon Lega"
                         }
                         Surface(
                             onClick = { onSelectCarTheme(theme) },

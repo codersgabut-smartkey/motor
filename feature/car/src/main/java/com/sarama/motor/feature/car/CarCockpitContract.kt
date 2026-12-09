@@ -1,6 +1,7 @@
 package com.sarama.motor.feature.car
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import com.sarama.motor.data.AuxChannelConfig
 
 /**
@@ -17,6 +18,7 @@ data class CarCockpitState(
     val lockModeAman: Boolean = true,
     val handbrakeOn: Boolean = false,
     val autoLockRemOn: Boolean = false,
+    val alarmBrakeOn: Boolean = false,
     val aux1On: Boolean = false,
     val aux2On: Boolean = false,
     val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
@@ -28,11 +30,22 @@ data class CarCockpitState(
     val keylessAutoStartOn: Boolean = false
 )
 
+@Immutable
+data class CarCockpitPalette(
+    val isDark: Boolean,
+    val neonCyan: Color,
+    val neonAmber: Color,
+    val neonGreen: Color,
+    val neonRed: Color,
+    val neonGold: Color
+)
+
 data class CarCockpitCallbacks(
     val onLockDoors: () -> Unit,
     val onUnlockDoors: () -> Unit,
     val onToggleAcc: () -> Unit,
     val onToggleKontakOn: () -> Unit,
+    val onKontakOff: () -> Unit,
     val onStartEngine: () -> Unit,
     val onStopEngine: () -> Unit,
     val onToggleHazard: () -> Unit,

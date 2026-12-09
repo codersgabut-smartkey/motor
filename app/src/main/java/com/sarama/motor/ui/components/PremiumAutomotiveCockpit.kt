@@ -202,124 +202,62 @@ fun PremiumAutomotiveCockpit(
                             onToggleKeyless = onToggleAutoStart
                         )
                     )
-                } else if (layout == GlowingCockpitLayout.RADIAL_ORBITAL_6_POD) {
-                    CarRadialOrbitalSection(
-                        uiState = uiState,
-                        palette = palette,
-                        onExecuteAction = onExecuteAction,
-                        onOpenWarmUpSheet = onOpenWarmUpSheet,
-                        onToggleAutoStart = onToggleAutoStart,
-                        onToggleSilence = onToggleSilence,
-                        onToggleVibrationSensor = onToggleVibrationSensor,
-                        onOpenAuxConfigDialog = { showAuxConfigDialog = true }
-                    )
                 } else {
-                    val activeLayout = layout
-                    val primaryControls = buildPrimaryControls(
-                        uiState = uiState,
-                        isCar = isCar,
-                        palette = palette,
-                        onExecuteAction = onExecuteAction,
-                        onToggleIgnition = onToggleIgnition
+                    com.sarama.motor.feature.car.CarReferenceCockpitSection(
+                        carTheme = tokens.carTheme,
+                        state = com.sarama.motor.feature.car.CarCockpitState(
+                            ignitionOn = uiState.ignitionOn,
+                            engineStartedInCycle = uiState.engineStartedInCycle,
+                            acOn = uiState.carAcOn,
+                            doorsLocked = uiState.carDoorsLocked,
+                            hazardOn = uiState.carHazardOn,
+                            lockModeAman = uiState.lockModeAman,
+                            handbrakeOn = uiState.carHandbrakeOn,
+                            autoLockRemOn = uiState.carAutoLockRemOn,
+                            alarmBrakeOn = uiState.carAlarmBrake,
+                            aux1On = uiState.carAux1On,
+                            aux2On = uiState.carAux2On,
+                            aux1Config = uiState.settings.aux1Config,
+                            aux2Config = uiState.settings.aux2Config,
+                            batteryVolts = uiState.moduleBatteryVolts,
+                            warmUpRunning = uiState.warmUpTimer.isRunning,
+                            warmUpRemainingSeconds = uiState.warmUpTimer.remainingSeconds,
+                            silenceModeOn = uiState.settings.silenceMode,
+                            keylessAutoStartOn = uiState.settings.autoStartEnabled
+                        ),
+                        palette = com.sarama.motor.feature.car.CarCockpitPalette(
+                            isDark = palette.isDark,
+                            neonCyan = palette.neonCyan,
+                            neonAmber = palette.neonAmber,
+                            neonGreen = palette.neonGreen,
+                            neonRed = palette.neonRed,
+                            neonGold = palette.neonGold
+                        ),
+                        callbacks = com.sarama.motor.feature.car.CarCockpitCallbacks(
+                            onLockDoors = { onExecuteAction(MotorAction.CAR_LOCK) },
+                            onUnlockDoors = { onExecuteAction(MotorAction.CAR_UNLOCK) },
+                            onToggleAcc = {
+                                onExecuteAction(if (uiState.carAcOn) MotorAction.CAR_AC_OFF else MotorAction.CAR_AC_ON)
+                            },
+                            onToggleKontakOn = {
+                                onExecuteAction(if (uiState.ignitionOn) MotorAction.CAR_KONTAK_OFF else MotorAction.CAR_KONTAK_ON)
+                            },
+                            onKontakOff = { onExecuteAction(MotorAction.CAR_KONTAK_OFF) },
+                            onStartEngine = { onExecuteAction(MotorAction.CAR_ENGINE_START) },
+                            onStopEngine = { onExecuteAction(MotorAction.CAR_ENGINE_STOP) },
+                            onToggleHazard = { onExecuteAction(MotorAction.CAR_HAZARD_TOGGLE) },
+                            onSirenOn = { onExecuteAction(MotorAction.CAR_SIRINE_ON) },
+                            onToggleModeAman = {
+                                onExecuteAction(if (uiState.lockModeAman) MotorAction.CAR_MODE_NORMAL else MotorAction.CAR_MODE_AMAN)
+                            },
+                            onTriggerAux1 = { onExecuteAction(MotorAction.CAR_AUX1_TRIGGER) },
+                            onTriggerAux2 = { onExecuteAction(MotorAction.CAR_AUX2_TRIGGER) },
+                            onOpenAuxConfig = { showAuxConfigDialog = true },
+                            onOpenWarmUp = onOpenWarmUpSheet,
+                            onToggleSilence = onToggleSilence,
+                            onToggleKeyless = onToggleAutoStart
+                        )
                     )
-                    val secondaryPills = buildSecondaryPills(
-                        uiState = uiState,
-                        isCar = isCar,
-                        palette = palette,
-                        onExecuteAction = onExecuteAction
-                    )
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(11.dp)
-                    ) {
-                        if (activeLayout == GlowingCockpitLayout.UTILITY_TOP_CONSOLE) {
-                            CockpitPrimaryUtilityGrid(
-                                uiState = uiState,
-                                isCar = isCar,
-                                palette = palette,
-                                onOpenWarmUpSheet = onOpenWarmUpSheet,
-                                onToggleAutoStart = onToggleAutoStart,
-                                onToggleSilence = onToggleSilence,
-                                onToggleVibrationSensor = onToggleVibrationSensor,
-                                onExecuteAction = onExecuteAction,
-                                onOpenAuxConfigDialog = { showAuxConfigDialog = true }
-                            )
-                        }
-
-                        when (activeLayout) {
-                            GlowingCockpitLayout.CLASSIC_3_RING,
-                            GlowingCockpitLayout.UTILITY_TOP_CONSOLE -> {
-                                FramedThreeRingRow(
-                                    controls = primaryControls,
-                                    palette = palette,
-                                    framed = activeLayout == GlowingCockpitLayout.UTILITY_TOP_CONSOLE
-                                )
-                            }
-
-                            GlowingCockpitLayout.WING_CENTER_START -> {
-                                WingCenterHeroThreeRing(
-                                    controls = primaryControls,
-                                    palette = palette
-                                )
-                            }
-
-                            GlowingCockpitLayout.RADAR_HUD_RING -> {
-                                RadarCurvedThreeRing(
-                                    controls = primaryControls,
-                                    palette = palette
-                                )
-                            }
-
-                            GlowingCockpitLayout.APEX_TRIANGLE_3_RING -> {
-                                ApexTriangleThreeRing(
-                                    controls = primaryControls,
-                                    palette = palette
-                                )
-                            }
-
-                            GlowingCockpitLayout.NEON_PILL_CONSOLE -> {
-                                NeonPillPrimaryConsole(
-                                    controls = primaryControls,
-                                    palette = palette
-                                )
-                            }
-
-                            GlowingCockpitLayout.RADIAL_ORBITAL_6_POD -> Unit
-                        }
-
-                        // Secondary 3 colored neon pills (Buka Jok/AC, Cari Motor/Mobil, Sirine/Panik)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            secondaryPills.forEach { pill ->
-                                GlowingNeonPillButton(
-                                    label = pill.label,
-                                    iconRes = pill.iconRes,
-                                    glowColor = pill.glowColor,
-                                    palette = palette,
-                                    isActive = pill.isActive,
-                                    onClick = pill.onClick,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        if (activeLayout != GlowingCockpitLayout.UTILITY_TOP_CONSOLE) {
-                            CockpitPrimaryUtilityGrid(
-                                uiState = uiState,
-                                isCar = isCar,
-                                palette = palette,
-                                onOpenWarmUpSheet = onOpenWarmUpSheet,
-                                onToggleAutoStart = onToggleAutoStart,
-                                onToggleSilence = onToggleSilence,
-                                onToggleVibrationSensor = onToggleVibrationSensor,
-                                onExecuteAction = onExecuteAction,
-                                onOpenAuxConfigDialog = { showAuxConfigDialog = true }
-                            )
-                        }
-                    }
                 }
             }
         }
