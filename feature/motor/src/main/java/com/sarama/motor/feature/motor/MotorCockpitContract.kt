@@ -2,7 +2,6 @@ package com.sarama.motor.feature.motor
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import com.sarama.motor.ui.theme.CockpitDensity
 
 /**
  * Decoupled immutable state contract for :feature:motor cockpit screens.
@@ -27,8 +26,7 @@ data class MotorCockpitState(
     val tempC: Float? = null,
     val battLow: Boolean = false,
     val battHigh: Boolean = false,
-    val bleActive: Boolean = false,
-    val initialDensity: CockpitDensity = CockpitDensity.STANDARD
+    val bleActive: Boolean = false
 )
 
 @Immutable

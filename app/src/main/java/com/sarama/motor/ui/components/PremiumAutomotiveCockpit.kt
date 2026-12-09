@@ -74,13 +74,13 @@ fun PremiumAutomotiveCockpit(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Plain Material 3 Header Card
+        // Compact Header Bar (Vehicle Mode + Picker + Refresh)
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
@@ -110,15 +110,17 @@ fun PremiumAutomotiveCockpit(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = if (uiState.isModuleConnected) "Terhubung" else "Offline",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (uiState.isModuleConnected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
+                        if (uiState.isCarMode) {
+                            Text(
+                                text = if (uiState.isModuleConnected) "Terhubung" else "Offline",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (uiState.isModuleConnected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onOpenVehiclePicker) {
@@ -370,10 +372,10 @@ fun ThemedCockpitUtilityDock(
                             }
                         } else {
                             OutlinedButton(
-                                onClick = onRequestSleepMode,
+                                onClick = onOpenBatteryHistory,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Hemat Aki", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Riwayat Aki", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -404,7 +406,7 @@ fun ThemedCockpitUtilityDock(
                         }
                     }
 
-                    if (uiState.moduleBatteryVolts == null) {
+                    if (uiState.isCarMode && uiState.moduleBatteryVolts == null) {
                         OutlinedButton(
                             onClick = onOpenBatteryHistory,
                             modifier = Modifier.fillMaxWidth()
