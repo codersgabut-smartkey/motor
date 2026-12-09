@@ -1088,6 +1088,21 @@ fun SettingsHubScreen(
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            com.sarama.motor.ui.components.SaramaVehicleThemeSelectorStrip(
+                                isCarMode = uiState.isCarMode,
+                                selectedMotorTheme = settings.motorTheme,
+                                selectedCarTheme = settings.carTheme,
+                                onSelectMotorTheme = { theme ->
+                                    HapticHelper.vibrateTick(context, strong = false)
+                                    onSelectMotorTheme(theme)
+                                },
+                                onSelectCarTheme = { theme ->
+                                    HapticHelper.vibrateTick(context, strong = false)
+                                    onSelectCarTheme(theme)
+                                },
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()

@@ -1,15 +1,13 @@
 package com.sarama.motor.feature.motor
 
-import android.content.res.Configuration
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,1478 +27,1598 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sarama.motor.core.designsystem.R
-import com.sarama.motor.ui.icons.BikoraActionIcons
-import com.sarama.motor.ui.icons.BikoraDialIcons
-import com.sarama.motor.ui.icons.BikoraModeIcons
-import com.sarama.motor.ui.icons.BikoraProTelemetryIcons
-import com.sarama.motor.ui.icons.BikoraQuickIcons
-import com.sarama.motor.ui.theme.JetBrainsMonoFamily
+import com.sarama.motor.ui.theme.ChakraPetchFamily
 import com.sarama.motor.ui.theme.MotorCockpitTheme
-import com.sarama.motor.ui.theme.WifiMotorTheme
-import com.sarama.motor.ui.theme.isCockpitDarkTheme
-import kotlinx.coroutines.delay
-import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 // ============================================================================
-// CUSTOM REFERENCE GEOMETRY PATHS (100% IDENTICAL FRAME SILHOUETTES)
+// 6 FLAGSHIP MOTOR COCKPIT THEMES (DARK + LIGHT MODE REFERENCE-FAITHFUL)
+// ============================================================================
+// 1. MOTOSPORT_CYAN        -> Sarama Quadrant   (4-Kuadran Cutout + Dial Tick)
+// 2. BIKORA_RACING_AMBER   -> Turbine Wing      (Sayap Kiri-Kanan + Hex Grid)
+// 3. NMAX_TOURING_SLATE    -> Hexagon Orbital   (6-Petal Radial Hub)
+// 4. STEALTH_NIGHT_OPS     -> Chrono Console    (Konsol Dasbor Carbon 3-Pod)
+// 5. GLOVE_TACTILE_HIGH_VIS-> Cyber Arc HUD     (Twin Top Arcs + Side Fins)
+// 6. RETRO_STREET_VOLT     -> Tactical Shield   (Perisai Berlekuk Neon Besar)
 // ============================================================================
 
-/**
- * Row 1 peaked-hood armored bevel card:
- * Top edge peaks cleanly in the center and slopes down to chamfered shoulders
- * so it tucks tightly under the curved silver wing rails.
- */
-private fun buildPeakedHoodPath(w: Float, h: Float, inset: Float = 0f): Path {
-    val l = inset
-    val r = w - inset
-    val t = inset
-    val b = h - inset
-    val bw = (r - l).coerceAtLeast(1f)
-    val bh = (b - t).coerceAtLeast(1f)
-    val shoulderY = t + bh * 0.23f
-    val cornerCut = (bh * 0.22f).coerceAtMost(bw * 0.14f)
-    return Path().apply {
-        moveTo(l + bw * 0.36f, t)
-        lineTo(l + bw * 0.64f, t)
-        lineTo(r - cornerCut * 0.8f, shoulderY)
-        lineTo(r, shoulderY + cornerCut * 0.65f)
-        lineTo(r, b - cornerCut)
-        lineTo(r - cornerCut, b)
-        lineTo(l + cornerCut, b)
-        lineTo(l, b - cornerCut)
-        lineTo(l, shoulderY + cornerCut * 0.65f)
-        lineTo(l + cornerCut * 0.8f, shoulderY)
-        close()
-    }
-}
-
-/**
- * Row 2 octagonal chamfered armored plate with symmetric 45-degree bevel corners.
- */
-private fun buildOctagonalPlatePath(w: Float, h: Float, inset: Float = 0f): Path {
-    val l = inset
-    val r = w - inset
-    val t = inset
-    val b = h - inset
-    val cut = ((b - t) * 0.23f).coerceAtMost((r - l) * 0.14f)
-    return Path().apply {
-        moveTo(l + cut, t)
-        lineTo(r - cut, t)
-        lineTo(r, t + cut)
-        lineTo(r, b - cut)
-        lineTo(r - cut, b)
-        lineTo(l + cut, b)
-        lineTo(l, b - cut)
-        lineTo(l, t + cut)
-        close()
-    }
-}
-
-/**
- * Left butterfly wing hugging the central brushed-chrome dial.
- */
-private fun buildLeftWingPath(w: Float, h: Float, inset: Float = 0f): Path {
-    val l = inset
-    val r = w - inset
-    val t = inset
-    val b = h - inset
-    val bw = (r - l).coerceAtLeast(1f)
-    val bh = (b - t).coerceAtLeast(1f)
-    return Path().apply {
-        moveTo(l + bw * 0.20f, t + bh * 0.03f)
-        lineTo(r - bw * 0.04f, t + bh * 0.19f)
-        quadraticTo(r - bw * 0.24f, t + bh * 0.50f, r - bw * 0.04f, b - bh * 0.19f)
-        lineTo(l + bw * 0.20f, b - bh * 0.03f)
-        quadraticTo(l - bw * 0.02f, t + bh * 0.50f, l + bw * 0.20f, t + bh * 0.03f)
-        close()
-    }
-}
-
-/**
- * Right butterfly wing (exact mirror of left wing).
- */
-private fun buildRightWingPath(w: Float, h: Float, inset: Float = 0f): Path {
-    val l = inset
-    val r = w - inset
-    val t = inset
-    val b = h - inset
-    val bw = (r - l).coerceAtLeast(1f)
-    val bh = (b - t).coerceAtLeast(1f)
-    return Path().apply {
-        moveTo(l + bw * 0.04f, t + bh * 0.19f)
-        lineTo(r - bw * 0.20f, t + bh * 0.03f)
-        quadraticTo(r + bw * 0.02f, t + bh * 0.50f, r - bw * 0.20f, b - bh * 0.03f)
-        lineTo(l + bw * 0.04f, b - bh * 0.19f)
-        quadraticTo(l + bw * 0.24f, t + bh * 0.50f, l + bw * 0.04f, t + bh * 0.19f)
-        close()
-    }
-}
-
-private val PeakedHoodClipShape = GenericShape { size, _ ->
-    addPath(buildPeakedHoodPath(size.width, size.height))
-}
-
-private val OctagonalPlateClipShape = GenericShape { size, _ ->
-    addPath(buildOctagonalPlatePath(size.width, size.height))
-}
-
-private val LeftWingClipShape = GenericShape { size, _ ->
-    addPath(buildLeftWingPath(size.width, size.height))
-}
-
-private val RightWingClipShape = GenericShape { size, _ ->
-    addPath(buildRightWingPath(size.width, size.height))
-}
-
-/**
- * Kokpit Cyber-Dial Khusus Mode Motor (Profil "Bikora" & "Bikora Pro").
- *
- * Seluruh bingkai, panggung motor, sayap melengkung, dial krom metalik, dan
- * tombol bevel digambar presisi sesuai referensi visual dengan dukungan
- * otomatis Mode Gelap & Mode Terang serta 5 modul ikon vektor lokal.
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MotorReferenceCockpitSection(
-    @Suppress("UNUSED_PARAMETER") motorTheme: MotorCockpitTheme,
+    motorTheme: MotorCockpitTheme,
     state: MotorCockpitState,
-    @Suppress("UNUSED_PARAMETER") palette: MotorCockpitPalette,
+    palette: MotorCockpitPalette,
     callbacks: MotorCockpitCallbacks
 ) {
-    val isDark = isCockpitDarkTheme()
+    val actions = MotorCockpitBindings(
+        state = state,
+        callbacks = callbacks
+    )
 
-    val shellTop = if (isDark) Color(0xFF07111F) else Color(0xFFEAF2FA)
-    val shellMid = if (isDark) Color(0xFF0A1626) else Color(0xFFF3F8FD)
-    val shellBottom = if (isDark) Color(0xFF050B14) else Color(0xFFDFEAF5)
-    val cyanGlow = if (isDark) Color(0xFF00E5FF) else Color(0xFF007B96)
-    val amberGlow = if (isDark) Color(0xFFFF9A2E) else Color(0xFFD97706)
-    val crimsonGlow = if (isDark) Color(0xFFFF3B5C) else Color(0xFFDC2626)
-    val emeraldGlow = if (isDark) Color(0xFF10B981) else Color(0xFF047857)
-    val glassBg = if (isDark) Color(0xFF0E1B2B) else Color(0xFFFFFFFF)
-    val glassRim = if (isDark) Color(0xFF334E6B) else Color(0xFFB5C9DD)
-    val inkPrimary = if (isDark) Color(0xFFF1F7FD) else Color(0xFF0B1626)
-    val inkMuted = if (isDark) Color(0xFF8EA7C2) else Color(0xFF4A627A)
-
-    var holdToStopHintVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(holdToStopHintVisible) {
-        if (holdToStopHintVisible) {
-            delay(2500L)
-            holdToStopHintVisible = false
-        }
-    }
-
-    val controlsAlpha = if (state.isConnected) 1f else 0.74f
-    val shellShape = RoundedCornerShape(22.dp)
-
-    Surface(
-        shape = shellShape,
-        color = shellTop,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                listOf(
-                    cyanGlow.copy(alpha = if (isDark) 0.36f else 0.28f),
-                    glassRim.copy(alpha = if (isDark) 0.40f else 0.55f)
-                )
-            )
-        ),
-        shadowElevation = if (isDark) 12.dp else 4.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(shellTop, shellMid, shellBottom)))
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            // ================================================================
-            // 1. PANGGUNG MOTOR 3D + RADAR HUD CYAN + BADGE TELEMETRI (PRO)
-            // ================================================================
-            MotorCyberHeroStage(
-                state = state,
-                isDark = isDark,
-                cyanGlow = cyanGlow,
-                amberGlow = amberGlow,
-                crimsonGlow = crimsonGlow,
-                emeraldGlow = emeraldGlow,
-                glassBg = glassBg,
-                glassRim = glassRim,
-                inkPrimary = inkPrimary,
-                inkMuted = inkMuted
-            )
-
-            // ================================================================
-            // 2. BINGKAI SAYAP KARBON-SILVER + DIAL KROM METALIK 3 TAHAP AMAN
-            // ================================================================
-            MotorChromeDialWingConsole(
-                state = state,
-                isDark = isDark,
-                cyanGlow = cyanGlow,
-                amberGlow = amberGlow,
-                crimsonGlow = crimsonGlow,
-                inkPrimary = inkPrimary,
-                controlsAlpha = controlsAlpha,
-                onModeAman = callbacks.onModeAman,
-                onModeNormal = callbacks.onModeNormal,
-                onDialClick = {
-                    when {
-                        state.engineStartedInCycle -> holdToStopHintVisible = true
-                        state.ignitionOn -> callbacks.onDirectStart()
-                        else -> callbacks.onToggleIgnition()
-                    }
-                },
-                onDialLongClick = {
-                    when {
-                        state.engineStartedInCycle -> {
-                            holdToStopHintVisible = false
-                            callbacks.onIgnitionOff()
-                        }
-                        state.ignitionOn -> callbacks.onIgnitionOff()
-                        else -> callbacks.onDirectStart()
-                    }
-                }
-            )
-
-            AnimatedVisibility(visible = holdToStopHintVisible && state.engineStartedInCycle) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = crimsonGlow.copy(alpha = if (isDark) 0.22f else 0.14f),
-                    border = BorderStroke(1.dp, crimsonGlow.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Pengaman aktif: Tahan dial tengah 1 detik untuk mematikan mesin.",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isDark) Color(0xFFFFD6DC) else crimsonGlow,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
-            // ================================================================
-            // 3. GRID 2x2 TOMBOL BEVEL BERLAPIS (RINGKAS, HANYA JUDUL UTAMA)
-            // ================================================================
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(controlsAlpha),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    ArmoredBevelCardButton(
-                        title = "CARI MOTOR",
-                        iconRes = BikoraActionIcons.FindBike,
-                        isPeakedTop = true,
-                        active = false,
-                        accentColor = cyanGlow,
-                        isDark = isDark,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary,
-                        onClick = callbacks.onFindMotor,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ArmoredBevelCardButton(
-                        title = "BUKA JOK",
-                        iconRes = BikoraActionIcons.Seat,
-                        isPeakedTop = true,
-                        active = false,
-                        accentColor = cyanGlow,
-                        isDark = isDark,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary,
-                        onClick = callbacks.onOpenSeat,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    ArmoredBevelCardButton(
-                        title = "SENSOR GETAR",
-                        iconRes = BikoraActionIcons.Shock,
-                        isPeakedTop = false,
-                        active = state.vibrationSensorOn,
-                        accentColor = amberGlow,
-                        isDark = isDark,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary,
-                        onClick = callbacks.onToggleVibration,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ArmoredBevelCardButton(
-                        title = "MODE SENYAP",
-                        iconRes = BikoraActionIcons.Silent,
-                        isPeakedTop = false,
-                        active = state.silenceModeOn,
-                        accentColor = crimsonGlow,
-                        isDark = isDark,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary,
-                        onClick = callbacks.onToggleSilence,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // ================================================================
-            // 4. BARIS BAWAH: AUTO-START & HEMAT AKI (RINGKAS, TANPA TOGGLE)
-            // ================================================================
-            val autoStartEditable = !state.engineStartedInCycle
-            val autoStartLit = state.keylessAutoStartOn && autoStartEditable
-            val powerSaveAllowed = !state.ignitionOn && !state.engineStartedInCycle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(controlsAlpha),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Kiri: Auto-Start (ikon kecil + judul utama + titik indikator aktif)
-                Surface(
-                    onClick = callbacks.onToggleKeyless,
-                    enabled = autoStartEditable,
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (autoStartLit) {
-                        cyanGlow.copy(alpha = if (isDark) 0.16f else 0.12f)
-                    } else {
-                        glassBg.copy(alpha = if (isDark) 0.92f else 0.96f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (autoStartLit) cyanGlow.copy(alpha = 0.78f) else glassRim
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .alpha(if (autoStartEditable) 1f else 0.48f)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = BikoraActionIcons.AutoStart),
-                            contentDescription = "Auto-Start",
-                            tint = if (autoStartLit) cyanGlow else inkMuted,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "AUTO-START",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (autoStartLit) cyanGlow else inkPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (autoStartLit) cyanGlow else inkMuted.copy(alpha = 0.35f))
-                        )
-                    }
-                }
-
-                // Kanan: Hemat Aki (ikon kecil + judul utama, nonaktif saat mesin ON)
-                Surface(
-                    onClick = callbacks.onRequestPowerSave,
-                    enabled = powerSaveAllowed,
-                    shape = RoundedCornerShape(10.dp),
-                    color = glassBg.copy(alpha = if (isDark) 0.92f else 0.96f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (powerSaveAllowed) glassRim else glassRim.copy(alpha = 0.4f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .alpha(if (powerSaveAllowed) 1f else 0.48f)
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Canvas(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .clip(RoundedCornerShape(10.dp))
-                        ) {
-                            val gridTint = cyanGlow.copy(alpha = if (isDark) 0.08f else 0.06f)
-                            val startX = size.width * 0.60f
-                            drawLine(gridTint, Offset(startX, 0f), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
-                            drawLine(gridTint, Offset(startX + 16.dp.toPx(), 0f), Offset(size.width, size.height * 0.65f), strokeWidth = 1.dp.toPx())
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = BikoraActionIcons.BatterySaver),
-                                contentDescription = "Hemat Aki",
-                                tint = if (powerSaveAllowed) crimsonGlow else inkMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "HEMAT AKI",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = inkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ================================================================
-            // 5. MODUL AKSES CEPAT: PEMANASAN & MODE STANG (RINGKAS)
-            // ================================================================
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(controlsAlpha),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                SlimGlassPillButton(
-                    label = if (state.warmUpRunning) "PEMANASAN • ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
-                    iconRes = BikoraQuickIcons.WarmUp,
-                    accent = amberGlow,
-                    active = state.warmUpRunning,
-                    glassBg = glassBg,
-                    glassRim = glassRim,
-                    inkPrimary = inkPrimary,
-                    onClick = callbacks.onOpenWarmUp,
-                    modifier = Modifier.weight(1f)
-                )
-                SlimGlassPillButton(
-                    label = "MODE STANG",
-                    iconRes = BikoraQuickIcons.Handlebar,
-                    accent = cyanGlow,
-                    active = false,
-                    glassBg = glassBg,
-                    glassRim = glassRim,
-                    inkPrimary = inkPrimary,
-                    onClick = callbacks.onToggleGloveMode,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+    when (motorTheme) {
+        MotorCockpitTheme.MOTOSPORT_CYAN -> SaramaQuadrantMotorCockpit(actions, palette)
+        MotorCockpitTheme.BIKORA_RACING_AMBER -> TurbineWingMotorCockpit(actions, palette)
+        MotorCockpitTheme.NMAX_TOURING_SLATE -> HexagonOrbitalMotorCockpit(actions, palette)
+        MotorCockpitTheme.STEALTH_NIGHT_OPS -> ChronoConsoleMotorCockpit(actions, palette)
+        MotorCockpitTheme.GLOVE_TACTILE_HIGH_VIS -> CyberArcHudMotorCockpit(actions, palette)
+        MotorCockpitTheme.RETRO_STREET_VOLT -> TacticalShieldMotorCockpit(actions, palette)
     }
 }
 
-// ============================================================================
-// SUB-COMPONENT 1: HERO 3D SCOOTER STAGE + RADAR HUD ARCS + TELEMETRI PRO
-// ============================================================================
-@Composable
-private fun MotorCyberHeroStage(
-    state: MotorCockpitState,
-    isDark: Boolean,
-    cyanGlow: Color,
-    amberGlow: Color,
-    crimsonGlow: Color,
-    emeraldGlow: Color,
-    glassBg: Color,
-    glassRim: Color,
-    inkPrimary: Color,
-    inkMuted: Color
+private data class MotorCockpitBindings(
+    val state: MotorCockpitState,
+    val callbacks: MotorCockpitCallbacks
 ) {
-    val statusHeadline = when {
-        !state.isConnected -> "Offline"
-        state.engineStartedInCycle -> "Mesin Menyala"
-        state.ignitionOn -> "Kontak ON • Siap"
-        state.lockModeAman -> "Terkunci & Aman"
-        else -> "Siaga • Normal"
-    }
-    val statusAccent = when {
-        !state.isConnected -> crimsonGlow
-        state.engineStartedInCycle -> emeraldGlow
-        state.ignitionOn -> cyanGlow
-        state.lockModeAman -> if (isDark) Color(0xFFEAF6FF) else amberGlow
-        else -> emeraldGlow
-    }
+    val hasSeat: Boolean get() = state.hasSeatActuator
+    val ignitionOn: Boolean get() = state.ignitionOn
+    val engineStarted: Boolean get() = state.engineStartedInCycle
+    val lockAman: Boolean get() = state.lockModeAman
+    val keylessOn: Boolean get() = state.keylessAutoStartOn
+    val vibOn: Boolean get() = state.vibrationSensorOn
+    val silentOn: Boolean get() = state.silenceModeOn
+    val warmUpRunning: Boolean get() = state.warmUpRunning
+    val warmUpRemainingSeconds: Int get() = state.warmUpRemainingSeconds
+    val onToggleAutoStart: () -> Unit get() = callbacks.onToggleKeyless
+    val onToggleSilence: () -> Unit get() = callbacks.onToggleSilence
+    val onToggleVibrationSensor: () -> Unit get() = callbacks.onToggleVibration
+    val onOpenWarmUpSheet: () -> Unit get() = callbacks.onOpenWarmUp
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(214.dp)
-            .clip(RoundedCornerShape(16.dp))
-    ) {
-        // Deep Studio Ambient Glow + Ticked Side HUD Arcs + Concentric Cyan Platform Rings
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w * 0.5f
-            val baseCy = h * 0.84f
-
-            // Ambient radial studio backdrop behind scooter
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = if (isDark) {
-                        listOf(Color(0xFF102A45), Color(0xFF091728), Color.Transparent)
-                    } else {
-                        listOf(Color(0xFFD0E7FA), Color(0xFFE8F3FC), Color.Transparent)
-                    },
-                    center = Offset(cx, h * 0.52f),
-                    radius = w * 0.56f
-                )
-            )
-
-            // Wide soft cyan floor underglow
-            drawOval(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        cyanGlow.copy(alpha = if (isDark) 0.42f else 0.22f),
-                        cyanGlow.copy(alpha = if (isDark) 0.14f else 0.08f),
-                        Color.Transparent
-                    ),
-                    center = Offset(cx, baseCy),
-                    radius = w * 0.46f
-                ),
-                topLeft = Offset(cx - w * 0.46f, baseCy - h * 0.16f),
-                size = Size(w * 0.92f, h * 0.32f)
-            )
-
-            // Concentric glowing cyan platform ellipses
-            val rings = listOf(
-                Triple(0.39f, 0.105f, 1.8.dp.toPx()),
-                Triple(0.33f, 0.085f, 1.3.dp.toPx()),
-                Triple(0.25f, 0.062f, 1.0.dp.toPx())
-            )
-            rings.forEachIndexed { idx, (rxFrac, ryFrac, strokeW) ->
-                val rx = w * rxFrac
-                val ry = h * ryFrac
-                if (idx == 0) {
-                    // Outer soft neon bloom
-                    drawOval(
-                        color = cyanGlow.copy(alpha = if (isDark) 0.22f else 0.14f),
-                        topLeft = Offset(cx - rx, baseCy - ry),
-                        size = Size(rx * 2f, ry * 2f),
-                        style = Stroke(width = 5.dp.toPx())
-                    )
-                }
-                drawOval(
-                    color = cyanGlow.copy(alpha = (0.78f - idx * 0.20f).coerceAtLeast(0.25f)),
-                    topLeft = Offset(cx - rx, baseCy - ry),
-                    size = Size(rx * 2f, ry * 2f),
-                    style = Stroke(
-                        width = strokeW,
-                        pathEffect = if (idx == 1) PathEffect.dashPathEffect(floatArrayOf(18f, 10f)) else null
-                    )
-                )
-            }
-
-            // 4 cardinal radar ticks on the floor ellipse
-            val outerRx = w * 0.39f
-            val outerRy = h * 0.105f
-            val tickLen = 10.dp.toPx()
-            val cardinalColor = cyanGlow.copy(alpha = 0.72f)
-            drawLine(cardinalColor, Offset(cx - outerRx - tickLen, baseCy), Offset(cx - outerRx + 2.dp.toPx(), baseCy), strokeWidth = 1.4.dp.toPx())
-            drawLine(cardinalColor, Offset(cx + outerRx - 2.dp.toPx(), baseCy), Offset(cx + outerRx + tickLen, baseCy), strokeWidth = 1.4.dp.toPx())
-            drawLine(cardinalColor, Offset(cx, baseCy + outerRy - 1.dp.toPx()), Offset(cx, baseCy + outerRy + 6.dp.toPx()), strokeWidth = 1.4.dp.toPx())
-
-            // Left & right curved vertical ticked HUD radar arcs
-            val hudRadius = h * 0.44f
-            val hudCenterY = h * 0.52f
-            val leftCenter = Offset(w * 0.32f, hudCenterY)
-            val rightCenter = Offset(w * 0.68f, hudCenterY)
-            val arcColor = cyanGlow.copy(alpha = if (isDark) 0.55f else 0.36f)
-            val tickColor = cyanGlow.copy(alpha = if (isDark) 0.40f else 0.26f)
-
-            // Left arc (148°..212°) + fine radial ticks
-            drawArc(
-                color = arcColor,
-                startAngle = 148f,
-                sweepAngle = 64f,
-                useCenter = false,
-                topLeft = Offset(leftCenter.x - hudRadius, leftCenter.y - hudRadius),
-                size = Size(hudRadius * 2f, hudRadius * 2f),
-                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
-            )
-            for (deg in 150..210 step 4) {
-                val rad = Math.toRadians(deg.toDouble())
-                val isMid = deg == 180
-                val innerR = hudRadius - if (isMid) 10.dp.toPx() else 5.dp.toPx()
-                val outerR = hudRadius + if (isMid) 6.dp.toPx() else 0f
-                drawLine(
-                    color = if (isMid) cyanGlow.copy(alpha = 0.8f) else tickColor,
-                    start = Offset(leftCenter.x + (innerR * cos(rad)).toFloat(), leftCenter.y + (innerR * sin(rad)).toFloat()),
-                    end = Offset(leftCenter.x + (outerR * cos(rad)).toFloat(), leftCenter.y + (outerR * sin(rad)).toFloat()),
-                    strokeWidth = if (isMid) 1.6.dp.toPx() else 1.dp.toPx()
-                )
-            }
-
-            // Right arc (-32°..32°) + fine radial ticks
-            drawArc(
-                color = arcColor,
-                startAngle = -32f,
-                sweepAngle = 64f,
-                useCenter = false,
-                topLeft = Offset(rightCenter.x - hudRadius, rightCenter.y - hudRadius),
-                size = Size(hudRadius * 2f, hudRadius * 2f),
-                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
-            )
-            for (deg in -30..30 step 4) {
-                val rad = Math.toRadians(deg.toDouble())
-                val isMid = deg == 0
-                val innerR = hudRadius - if (isMid) 10.dp.toPx() else 5.dp.toPx()
-                val outerR = hudRadius + if (isMid) 6.dp.toPx() else 0f
-                drawLine(
-                    color = if (isMid) cyanGlow.copy(alpha = 0.8f) else tickColor,
-                    start = Offset(rightCenter.x + (innerR * cos(rad)).toFloat(), rightCenter.y + (innerR * sin(rad)).toFloat()),
-                    end = Offset(rightCenter.x + (outerR * cos(rad)).toFloat(), rightCenter.y + (outerR * sin(rad)).toFloat()),
-                    strokeWidth = if (isMid) 1.6.dp.toPx() else 1.dp.toPx()
-                )
-            }
-
-            // Subtle angled HUD callout leader line from top-right Status box toward scooter
-            val leaderColor = cyanGlow.copy(alpha = if (isDark) 0.55f else 0.40f)
-            val leaderPath = Path().apply {
-                moveTo(w * 0.65f, h * 0.14f)
-                lineTo(w * 0.61f, h * 0.14f)
-                lineTo(w * 0.57f, h * 0.22f)
-            }
-            drawPath(leaderPath, leaderColor, style = Stroke(width = 1.1.dp.toPx()))
-            drawCircle(cyanGlow, radius = 2.4.dp.toPx(), center = Offset(w * 0.57f, h * 0.22f))
-
-            // Ground contact shadow right beneath scooter tires
-            drawOval(
-                color = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
-                topLeft = Offset(cx - w * 0.24f, baseCy - h * 0.045f),
-                size = Size(w * 0.48f, h * 0.09f)
-            )
+    val centerLabel: String
+        get() = when {
+            engineStarted -> "MATIKAN"
+            ignitionOn -> "STARTER"
+            else -> "KONTAK"
         }
 
-        // Ilustrasi 3D Skutik Maxi (transparan presisi di atas cincin radar cyan)
-        Image(
-            painter = painterResource(
-                id = if (isDark) R.drawable.hero_motor_dark else R.drawable.hero_motor_pearl
-            ),
-            contentDescription = "Motor",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(top = 12.dp, bottom = 14.dp)
-                .height(172.dp)
-                .fillMaxWidth(0.74f)
-        )
-
-        // Kiri Atas: Badge Telemetri Khusus Profil Bikora Pro (bersih di Bikora)
-        if (state.isBikoraPro) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                if (state.battV != null) {
-                    val isAlert = state.battLow || state.battHigh
-                    val battColor = when {
-                        state.battLow -> crimsonGlow
-                        state.battHigh -> amberGlow
-                        else -> cyanGlow
-                    }
-                    HeroTelemetryBadge(
-                        text = String.format(Locale.US, "Aki: %.1fV", state.battV),
-                        iconRes = if (isAlert) BikoraProTelemetryIcons.VoltAlert else BikoraProTelemetryIcons.Battery,
-                        accent = battColor,
-                        glassBg = glassBg,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary
-                    )
-                }
-                when {
-                    state.battLow -> HeroTelemetryBadge(
-                        text = "Aki Lemah",
-                        iconRes = BikoraProTelemetryIcons.VoltAlert,
-                        accent = crimsonGlow,
-                        glassBg = glassBg,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary
-                    )
-                    state.battHigh -> HeroTelemetryBadge(
-                        text = "Overcharge",
-                        iconRes = BikoraProTelemetryIcons.VoltAlert,
-                        accent = amberGlow,
-                        glassBg = glassBg,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary
-                    )
-                    state.tempC != null -> HeroTelemetryBadge(
-                        text = String.format(Locale.US, "Suhu: %.1f°C", state.tempC),
-                        iconRes = BikoraProTelemetryIcons.Temp,
-                        accent = emeraldGlow,
-                        glassBg = glassBg,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary
-                    )
-                    state.crankMinV != null -> HeroTelemetryBadge(
-                        text = String.format(Locale.US, "Crank: %.1fV", state.crankMinV),
-                        iconRes = BikoraProTelemetryIcons.Crank,
-                        accent = cyanGlow,
-                        glassBg = glassBg,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary
-                    )
-                }
-                if (state.crankMinV != null && state.tempC != null && !state.battLow && !state.battHigh) {
-                    HeroTelemetryBadge(
-                        text = String.format(Locale.US, "Crank: %.1fV", state.crankMinV),
-                        iconRes = BikoraProTelemetryIcons.Crank,
-                        accent = cyanGlow,
-                        glassBg = glassBg,
-                        glassRim = glassRim,
-                        inkPrimary = inkPrimary
-                    )
-                }
-            }
+    val centerSubtitle: String
+        get() = when {
+            engineStarted -> "Mesin Hidup"
+            ignitionOn -> "Tahan: Matikan"
+            else -> "Tekan Nyala"
         }
 
-        // Kanan Atas: Status Card + Identitas Profil (Bikora Pro / Bikora)
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(4.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = glassBg.copy(alpha = if (isDark) 0.84f else 0.94f),
-                border = BorderStroke(1.dp, glassRim.copy(alpha = 0.85f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = "Status:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        color = inkMuted
-                    )
-                    Text(
-                        text = statusHeadline,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = statusAccent,
-                        maxLines = 1
-                    )
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (state.isBikoraPro) cyanGlow.copy(alpha = 0.16f) else glassBg.copy(alpha = 0.82f),
-                border = BorderStroke(1.dp, if (state.isBikoraPro) cyanGlow.copy(alpha = 0.52f) else glassRim)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (state.isBikoraPro && state.bleActive) {
-                        Icon(
-                            painter = painterResource(id = BikoraProTelemetryIcons.Ble),
-                            contentDescription = "BLE",
-                            tint = cyanGlow,
-                            modifier = Modifier.size(11.dp)
-                        )
-                    }
-                    Text(
-                        text = when {
-                            state.isBikoraPro && state.bleActive -> "Bikora Pro • BLE"
-                            state.isBikoraPro -> "Bikora Pro"
-                            else -> "Bikora"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = if (state.isBikoraPro) cyanGlow else inkMuted
-                    )
-                }
-            }
+    @get:DrawableRes
+    val centerIconRes: Int
+        get() = when {
+            engineStarted -> R.drawable.ic_hud_power_off
+            ignitionOn -> R.drawable.ic_motor_start
+            else -> R.drawable.ic_motor_ignition
+        }
+
+    fun onCenterClick() {
+        when {
+            engineStarted -> callbacks.onIgnitionOff()
+            ignitionOn -> callbacks.onDirectStart()
+            else -> callbacks.onToggleIgnition()
         }
     }
-}
 
-@Composable
-private fun HeroTelemetryBadge(
-    text: String,
-    @DrawableRes iconRes: Int,
-    accent: Color,
-    glassBg: Color,
-    glassRim: Color,
-    inkPrimary: Color
-) {
-    Surface(
-        shape = RoundedCornerShape(7.dp),
-        color = glassBg.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, glassRim.copy(alpha = 0.85f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = text,
-                tint = accent,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = JetBrainsMonoFamily,
-                fontWeight = FontWeight.Bold,
-                color = inkPrimary,
-                maxLines = 1
-            )
+    val centerLongClick: (() -> Unit)?
+        get() = if (ignitionOn && !engineStarted) {
+            { callbacks.onIgnitionOff() }
+        } else {
+            null
         }
+
+    val secondaryRightTitle: String get() = if (hasSeat) "Buka Jok" else "Mode Stang"
+    val secondaryRightSub: String get() = if (hasSeat) "Kunci Bagasi" else "Layar Lega"
+    @get:DrawableRes
+    val secondaryRightIcon: Int get() = if (hasSeat) R.drawable.ic_motor_seat_open else R.drawable.ic_motor_glove
+    fun onSecondaryRightClick() {
+        if (hasSeat) callbacks.onOpenSeat() else callbacks.onToggleGloveMode()
     }
 }
 
 // ============================================================================
-// SUB-COMPONENT 2: HOURGLASS BRUSHED-SILVER WING FRAME + 3D CHROME DIAL
+// CUSTOM AUTOMOTIVE SHAPES (CONCAVE CUTOUTS, WINGS, CHAMFERED HEX, ARCS)
 // ============================================================================
+
+private enum class CutoutCorner { BOTTOM_END, BOTTOM_START, TOP_END, TOP_START }
+
+private fun quadrantCutoutShape(corner: CutoutCorner, cutoutFraction: Float = 0.44f): Shape =
+    GenericShape { size, _ ->
+        val w = size.width
+        val h = size.height
+        val r = 18f
+        val cutX = w * cutoutFraction
+        val cutY = h * 0.56f
+        when (corner) {
+            CutoutCorner.BOTTOM_END -> {
+                moveTo(r, 0f)
+                lineTo(w - r, 0f)
+                quadraticTo(w, 0f, w, r)
+                lineTo(w, h - cutY)
+                quadraticTo(w - cutX * 0.85f, h - cutY * 0.85f, w - cutX, h)
+                lineTo(r, h)
+                quadraticTo(0f, h, 0f, h - r)
+                lineTo(0f, r)
+                quadraticTo(0f, 0f, r, 0f)
+            }
+            CutoutCorner.BOTTOM_START -> {
+                moveTo(r, 0f)
+                lineTo(w - r, 0f)
+                quadraticTo(w, 0f, w, r)
+                lineTo(w, h - r)
+                quadraticTo(w, h, w - r, h)
+                lineTo(cutX, h)
+                quadraticTo(cutX * 0.85f, h - cutY * 0.85f, 0f, h - cutY)
+                lineTo(0f, r)
+                quadraticTo(0f, 0f, r, 0f)
+            }
+            CutoutCorner.TOP_END -> {
+                moveTo(r, 0f)
+                lineTo(w - cutX, 0f)
+                quadraticTo(w - cutX * 0.85f, cutY * 0.85f, w, cutY)
+                lineTo(w, h - r)
+                quadraticTo(w, h, w - r, h)
+                lineTo(r, h)
+                quadraticTo(0f, h, 0f, h - r)
+                lineTo(0f, r)
+                quadraticTo(0f, 0f, r, 0f)
+            }
+            CutoutCorner.TOP_START -> {
+                moveTo(cutX, 0f)
+                lineTo(w - r, 0f)
+                quadraticTo(w, 0f, w, r)
+                lineTo(w, h - r)
+                quadraticTo(w, h, w - r, h)
+                lineTo(r, h)
+                quadraticTo(0f, h, 0f, h - r)
+                lineTo(0f, cutY)
+                quadraticTo(cutX * 0.85f, cutY * 0.85f, cutX, 0f)
+            }
+        }
+        close()
+    }
+
+private fun curvedWingShape(isLeft: Boolean): Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val r = 18f
+    if (isLeft) {
+        moveTo(r, h * 0.06f)
+        lineTo(w - 6f, h * 0.16f)
+        quadraticTo(w * 0.82f, h * 0.50f, w - 6f, h * 0.84f)
+        lineTo(r, h * 0.94f)
+        quadraticTo(0f, h * 0.95f, 0f, h * 0.82f)
+        lineTo(0f, h * 0.18f)
+        quadraticTo(0f, h * 0.05f, r, h * 0.06f)
+    } else {
+        moveTo(6f, h * 0.16f)
+        lineTo(w - r, h * 0.06f)
+        quadraticTo(w, h * 0.05f, w, h * 0.18f)
+        lineTo(w, h * 0.82f)
+        quadraticTo(w, h * 0.95f, w - r, h * 0.94f)
+        lineTo(6f, h * 0.84f)
+        quadraticTo(w * 0.18f, h * 0.50f, 6f, h * 0.16f)
+    }
+    close()
+}
+
+private fun chamferedHexShape(chamferFraction: Float = 0.14f): Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val cx = (w * chamferFraction).coerceAtMost(20f)
+    val cy = (h * 0.24f).coerceAtMost(18f)
+    moveTo(cx, 0f)
+    lineTo(w - cx, 0f)
+    lineTo(w, cy)
+    lineTo(w, h - cy)
+    lineTo(w - cx, h)
+    lineTo(cx, h)
+    lineTo(0f, h - cy)
+    lineTo(0f, cy)
+    close()
+}
+
+private fun topArcPetalShape(isLeft: Boolean): Shape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val r = 16f
+    if (isLeft) {
+        moveTo(w * 0.18f, h * 0.26f)
+        quadraticTo(w * 0.55f, 0f, w - 8f, 0f)
+        quadraticTo(w, 0f, w, r)
+        lineTo(w, h * 0.62f)
+        quadraticTo(w * 0.60f, h * 0.66f, w * 0.34f, h)
+        lineTo(r, h)
+        quadraticTo(0f, h, 0f, h * 0.78f)
+        quadraticTo(0f, h * 0.45f, w * 0.18f, h * 0.26f)
+    } else {
+        moveTo(8f, 0f)
+        quadraticTo(w * 0.45f, 0f, w * 0.82f, h * 0.26f)
+        quadraticTo(w, h * 0.45f, w, h * 0.78f)
+        quadraticTo(w, h, w - r, h)
+        lineTo(w * 0.66f, h)
+        quadraticTo(w * 0.40f, h * 0.66f, 0f, h * 0.62f)
+        lineTo(0f, r)
+        quadraticTo(0f, 0f, 8f, 0f)
+    }
+    close()
+}
+
+// ============================================================================
+// SHARED METALLIC CENTER START DIAL (1-BUTTON 3-STAGE MOTOR FLOW)
+// ============================================================================
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MotorChromeDialWingConsole(
-    state: MotorCockpitState,
-    isDark: Boolean,
-    cyanGlow: Color,
-    amberGlow: Color,
-    crimsonGlow: Color,
-    inkPrimary: Color,
-    controlsAlpha: Float,
-    onModeAman: () -> Unit,
-    onModeNormal: () -> Unit,
-    onDialClick: () -> Unit,
-    onDialLongClick: () -> Unit
+private fun MetallicCenterStartDial(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette,
+    dialSize: Dp = 140.dp,
+    showTicks: Boolean = true,
+    darkCenterOnLightMode: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    val engineRunning = state.engineStartedInCycle
-    val starterLocked = !engineRunning && state.lockModeAman
+    val haptic = LocalHapticFeedback.current
+    val isDark = palette.isDark
+    val amberGlow = Color(0xFFFF9800)
+    val cyanGlow = Color(0xFF00E5FF)
+    val redGlow = Color(0xFFF43F5E)
 
-    val dialAccent by animateColorAsState(
+    val ringPrimary by animateColorAsState(
         targetValue = when {
-            engineRunning -> crimsonGlow
-            starterLocked -> amberGlow.copy(alpha = 0.72f)
-            state.ignitionOn -> cyanGlow
+            actions.engineStarted -> redGlow
+            actions.ignitionOn -> amberGlow
             else -> amberGlow
         },
         animationSpec = tween(220),
-        label = "chrome_dial_accent"
+        label = "dial_ring_primary"
     )
-
-    val dialTitle = when {
-        engineRunning -> "MATIKAN\nMESIN"
-        state.ignitionOn -> "STARTER"
-        else -> "KONTAK"
-    }
-    val dialIconRes = when {
-        engineRunning -> BikoraDialIcons.EngineStop
-        state.ignitionOn -> BikoraDialIcons.Starter
-        else -> BikoraDialIcons.Contact
-    }
+    val ringSecondary by animateColorAsState(
+        targetValue = when {
+            actions.engineStarted -> amberGlow
+            actions.ignitionOn -> cyanGlow
+            else -> cyanGlow
+        },
+        animationSpec = tween(220),
+        label = "dial_ring_secondary"
+    )
+    val useDarkFace = isDark || darkCenterOnLightMode
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(172.dp)
-            .alpha(controlsAlpha),
-        contentAlignment = Alignment.Center
-    ) {
-        // Hourglass Carbon-Fiber Recess + Thick Brushed-Aluminum Curved Rails
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(152.dp)
-        ) {
-            val w = size.width
-            val h = size.height
-            val curveDip = 36.dp.toPx()
-
-            val wingPlatePath = Path().apply {
-                moveTo(0f, 2.dp.toPx())
-                quadraticTo(w * 0.5f, curveDip, w, 2.dp.toPx())
-                lineTo(w, h - 2.dp.toPx())
-                quadraticTo(w * 0.5f, h - curveDip, 0f, h - 2.dp.toPx())
-                close()
-            }
-
-            // Carbon base fill
-            drawPath(
-                path = wingPlatePath,
-                brush = Brush.verticalGradient(
-                    colors = if (isDark) {
-                        listOf(Color(0xFF141E2D), Color(0xFF090F18), Color(0xFF141E2D))
-                    } else {
-                        listOf(Color(0xFFD2E0EE), Color(0xFFE6EFF8), Color(0xFFD2E0EE))
-                    }
-                )
+        modifier = modifier
+            .size(dialSize)
+            .shadow(
+                elevation = if (isDark) 16.dp else 10.dp,
+                shape = CircleShape,
+                ambientColor = ringPrimary.copy(alpha = 0.55f),
+                spotColor = ringSecondary.copy(alpha = 0.55f)
             )
-
-            // Diagonal carbon weave lines clipped inside hourglass plate
-            val stripeColor = if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.045f)
-            val step = 8.dp.toPx()
-            var x = -h
-            while (x < w + h) {
-                drawLine(
-                    color = stripeColor,
-                    start = Offset(x, 0f),
-                    end = Offset(x + h * 0.7f, h),
-                    strokeWidth = 1.6.dp.toPx()
-                )
-                x += step
-            }
-
-            // Thick brushed-aluminum top & bottom curved metallic rails
-            val railBrush = Brush.horizontalGradient(
-                colors = if (isDark) {
-                    listOf(
-                        Color(0xFF55687C), Color(0xFFC5D5E4), Color(0xFFEAF3FC),
-                        Color(0xFFC5D5E4), Color(0xFF55687C)
-                    )
-                } else {
-                    listOf(
-                        Color(0xFF7B90A6), Color(0xFFDCE7F2), Color(0xFFFFFFFF),
-                        Color(0xFFDCE7F2), Color(0xFF7B90A6)
-                    )
+            .clip(CircleShape)
+            .combinedClickable(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onCenterClick()
+                },
+                onLongClick = actions.centerLongClick?.let { lc ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        lc()
+                    }
                 }
-            )
-            val topRail = Path().apply {
-                moveTo(0f, 3.dp.toPx())
-                quadraticTo(w * 0.5f, curveDip, w, 3.dp.toPx())
-            }
-            val botRail = Path().apply {
-                moveTo(0f, h - 3.dp.toPx())
-                quadraticTo(w * 0.5f, h - curveDip, w, h - 3.dp.toPx())
-            }
-            drawPath(topRail, railBrush, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
-            drawPath(botRail, railBrush, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
-        }
-
-        // Left & Right Curved Glowing Butterfly Wing Buttons
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CurvedGlowingWingButton(
-                label = "MODE\nAMAN",
-                iconRes = BikoraModeIcons.Safe,
-                isLeft = true,
-                active = state.lockModeAman,
-                accentColor = amberGlow,
-                isDark = isDark,
-                inkPrimary = inkPrimary,
-                onClick = onModeAman
-            )
-
-            CurvedGlowingWingButton(
-                label = "MODE\nNORMAL",
-                iconRes = BikoraModeIcons.Normal,
-                isLeft = false,
-                active = !state.lockModeAman,
-                accentColor = cyanGlow,
-                isDark = isDark,
-                inkPrimary = inkPrimary,
-                onClick = onModeNormal
-            )
-        }
-
-        // 3D Brushed-Chrome Central Metallic Dial (158dp)
-        Box(
-            modifier = Modifier
-                .size(158.dp)
-                .clip(CircleShape)
-                .combinedClickable(
-                    onClick = onDialClick,
-                    onLongClick = onDialLongClick
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val r = size.minDimension / 2f
-                val center = Offset(r, r)
-
-                // Outer brushed-chrome metallic bezel
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        colors = if (isDark) {
-                            listOf(
-                                Color(0xFFA7B9CB), Color(0xFF3A495A), Color(0xFFF0F7FE),
-                                Color(0xFF283544), Color(0xFFC2D3E3), Color(0xFF475A6E), Color(0xFFA7B9CB)
-                            )
-                        } else {
-                            listOf(
-                                Color(0xFFD5E1ED), Color(0xFF8399AF), Color(0xFFFFFFFF),
-                                Color(0xFF6E849A), Color(0xFFE7F0F8), Color(0xFF9DB1C4), Color(0xFFD5E1ED)
-                            )
-                        },
-                        center = center
-                    ),
-                    radius = r
-                )
-
-                // Subtle specular rim highlight
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.35f),
-                    radius = r - 1.dp.toPx(),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-
-                // Recessed dark gauge track
-                drawCircle(
-                    color = if (isDark) Color(0xFF08101C) else Color(0xFF172536),
-                    radius = r * 0.87f
-                )
-
-                // 48 fine radial tick marks + 4 bright cardinal index bars (12/3/6/9)
-                val tickOuter = r * 0.83f
-                val tickInner = r * 0.74f
-                for (i in 0 until 48) {
-                    val deg = i * 7.5 - 90.0
-                    val rad = Math.toRadians(deg)
-                    val isCardinal = i % 12 == 0
-                    val isMajor = i % 4 == 0
-                    val tickColor = when {
-                        engineRunning -> crimsonGlow.copy(alpha = if (isCardinal) 1f else if (isMajor) 0.85f else 0.42f)
-                        i in 0..23 -> amberGlow.copy(alpha = if (isCardinal) 1f else if (isMajor) 0.88f else 0.42f)
-                        else -> cyanGlow.copy(alpha = if (isCardinal) 1f else if (isMajor) 0.88f else 0.42f)
-                    }
-                    val startR = when {
-                        isCardinal -> tickInner - 4.dp.toPx()
-                        isMajor -> tickInner - 2.dp.toPx()
-                        else -> tickInner
-                    }
-                    drawLine(
-                        color = tickColor,
-                        start = Offset(
-                            center.x + (startR * cos(rad)).toFloat(),
-                            center.y + (startR * sin(rad)).toFloat()
-                        ),
-                        end = Offset(
-                            center.x + (tickOuter * cos(rad)).toFloat(),
-                            center.y + (tickOuter * sin(rad)).toFloat()
-                        ),
-                        strokeWidth = when {
-                            isCardinal -> 2.8.dp.toPx()
-                            isMajor -> 1.8.dp.toPx()
-                            else -> 1.0.dp.toPx()
-                        },
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                // Inner raised metallic collar ring
-                drawCircle(
-                    brush = Brush.verticalGradient(
-                        listOf(Color(0xFFDCE7F2), Color(0xFF47586A), Color(0xFF9FB2C6))
-                    ),
-                    radius = r * 0.67f,
-                    style = Stroke(width = 4.5.dp.toPx())
-                )
-
-                // Soft neon radial glow inside core
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(dialAccent.copy(alpha = 0.50f), Color.Transparent),
-                        center = center,
-                        radius = r * 0.65f
-                    ),
-                    radius = r * 0.65f
-                )
-
-                // Dark brushed core surface
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF1A2536), Color(0xFF0C1420)),
-                        center = center,
-                        radius = r * 0.59f
-                    ),
-                    radius = r * 0.59f
-                )
-
-                // Glowing neon inner ring
-                drawCircle(
-                    color = dialAccent.copy(alpha = 0.32f),
-                    radius = r * 0.59f,
-                    style = Stroke(width = 6.dp.toPx())
-                )
-                drawCircle(
-                    color = dialAccent,
-                    radius = r * 0.59f,
-                    style = Stroke(width = 2.6.dp.toPx())
-                )
-            }
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = dialIconRes),
-                    contentDescription = dialTitle,
-                    tint = dialAccent,
-                    modifier = Modifier.size(25.dp)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = dialTitle,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 13.5.sp
-                    ),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CurvedGlowingWingButton(
-    label: String,
-    @DrawableRes iconRes: Int,
-    isLeft: Boolean,
-    active: Boolean,
-    accentColor: Color,
-    isDark: Boolean,
-    inkPrimary: Color,
-    onClick: () -> Unit
-) {
-    val clipShape = if (isLeft) LeftWingClipShape else RightWingClipShape
-    Box(
-        modifier = Modifier
-            .width(98.dp)
-            .height(124.dp)
-            .clip(clipShape)
-            .clickable(onClick = onClick),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val outerPath = if (isLeft) {
-                buildLeftWingPath(size.width, size.height, inset = 2.dp.toPx())
-            } else {
-                buildRightWingPath(size.width, size.height, inset = 2.dp.toPx())
-            }
-            val innerPath = if (isLeft) {
-                buildLeftWingPath(size.width, size.height, inset = 5.5.dp.toPx())
-            } else {
-                buildRightWingPath(size.width, size.height, inset = 5.5.dp.toPx())
-            }
+            val radius = size.minDimension / 2f
+            val center = Offset(size.width / 2f, size.height / 2f)
 
-            // Glass-dark fill with subtle active neon wash
-            drawPath(
-                path = outerPath,
-                brush = Brush.verticalGradient(
-                    colors = if (active) {
+            // 1. Outer ambient glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        ringPrimary.copy(alpha = if (isDark) 0.34f else 0.22f),
+                        ringSecondary.copy(alpha = if (isDark) 0.14f else 0.08f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius
+                ),
+                radius = radius,
+                center = center
+            )
+
+            // 2. Brushed metallic chrome bezel
+            val bezelOuter = radius * 0.96f
+            val bezelStroke = radius * 0.13f
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    colors = if (isDark) {
                         listOf(
-                            accentColor.copy(alpha = if (isDark) 0.30f else 0.18f),
-                            accentColor.copy(alpha = if (isDark) 0.10f else 0.08f)
+                            Color(0xFF94A3B8), Color(0xFF334155), Color(0xFFE2E8F0),
+                            Color(0xFF475569), Color(0xFFCBD5E1), Color(0xFF1E293B), Color(0xFF94A3B8)
                         )
                     } else {
                         listOf(
-                            if (isDark) Color(0xFF121E2E) else Color(0xFFF6FAFE),
-                            if (isDark) Color(0xFF0A1320) else Color(0xFFE7F0F8)
+                            Color(0xFFE2E8F0), Color(0xFF94A3B8), Color(0xFFFFFFFF),
+                            Color(0xFFCBD5E1), Color(0xFF64748B), Color(0xFFF8FAFC), Color(0xFFE2E8F0)
                         )
-                    }
-                )
+                    },
+                    center = center
+                ),
+                radius = bezelOuter - bezelStroke / 2f,
+                center = center,
+                style = Stroke(width = bezelStroke)
             )
 
-            // Outer neon bloom glow
-            drawPath(
-                path = outerPath,
-                color = accentColor.copy(alpha = if (active) 0.34f else 0.16f),
-                style = Stroke(width = 6.dp.toPx(), join = StrokeJoin.Round)
+            // 3. Radial instrument tick marks (like Mockup #2 & #7)
+            if (showTicks) {
+                val tickOuter = bezelOuter - bezelStroke * 0.15f
+                val tickInner = bezelOuter - bezelStroke * 0.85f
+                val tickCount = 36
+                for (i in 0 until tickCount) {
+                    val angleRad = (i * (360.0 / tickCount) - 90.0) * PI / 180.0
+                    val isMajor = i % 3 == 0
+                    val startR = if (isMajor) tickInner else (tickInner + tickOuter) * 0.52f
+                    val p1 = Offset(
+                        center.x + (cos(angleRad) * startR).toFloat(),
+                        center.y + (sin(angleRad) * startR).toFloat()
+                    )
+                    val p2 = Offset(
+                        center.x + (cos(angleRad) * tickOuter).toFloat(),
+                        center.y + (sin(angleRad) * tickOuter).toFloat()
+                    )
+                    val tickColor = when {
+                        i % 9 == 0 -> ringSecondary.copy(alpha = 0.9f)
+                        isMajor -> ringPrimary.copy(alpha = 0.72f)
+                        else -> Color(0xFF94A3B8).copy(alpha = 0.35f)
+                    }
+                    drawLine(
+                        color = tickColor,
+                        start = p1,
+                        end = p2,
+                        strokeWidth = if (isMajor) 2.2f else 1.2f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // 4. Recessed inner face
+            val innerR = bezelOuter - bezelStroke
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = if (useDarkFace) {
+                        listOf(Color(0xFF1C2736), Color(0xFF0E1520), Color(0xFF080D14))
+                    } else {
+                        listOf(Color(0xFFFFFFFF), Color(0xFFF1F5F9), Color(0xFFE2E8F0))
+                    },
+                    center = Offset(center.x, center.y - innerR * 0.25f),
+                    radius = innerR * 1.25f
+                ),
+                radius = innerR,
+                center = center
             )
-            // Crisp primary neon outline
-            drawPath(
-                path = outerPath,
-                color = accentColor.copy(alpha = if (active) 1f else 0.72f),
-                style = Stroke(width = if (active) 2.2.dp.toPx() else 1.5.dp.toPx(), join = StrokeJoin.Round)
+
+            // 5. Dual neon glowing inner arc (amber + cyan)
+            val arcR = innerR * 0.88f
+            val arcRect = Rect(
+                left = center.x - arcR,
+                top = center.y - arcR,
+                right = center.x + arcR,
+                bottom = center.y + arcR
             )
-            // Inner recessed tech hairline
-            drawPath(
-                path = innerPath,
-                color = accentColor.copy(alpha = if (active) 0.42f else 0.22f),
-                style = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Round)
+            // Soft outer neon halo stroke
+            drawArc(
+                color = ringPrimary.copy(alpha = 0.30f),
+                startAngle = 140f,
+                sweepAngle = 260f,
+                useCenter = false,
+                topLeft = arcRect.topLeft,
+                size = Size(arcRect.width, arcRect.height),
+                style = Stroke(width = 11f, cap = StrokeCap.Round)
+            )
+            // Primary amber/red arc
+            drawArc(
+                color = ringPrimary,
+                startAngle = 145f,
+                sweepAngle = 250f,
+                useCenter = false,
+                topLeft = arcRect.topLeft,
+                size = Size(arcRect.width, arcRect.height),
+                style = Stroke(width = 4.5f, cap = StrokeCap.Round)
+            )
+            // Counter cyan arc at bottom
+            drawArc(
+                color = ringSecondary,
+                startAngle = 50f,
+                sweepAngle = 80f,
+                useCenter = false,
+                topLeft = arcRect.topLeft,
+                size = Size(arcRect.width, arcRect.height),
+                style = Stroke(width = 3.8f, cap = StrokeCap.Round)
             )
         }
 
         Column(
-            modifier = Modifier.padding(
-                start = if (isLeft) 0.dp else 10.dp,
-                end = if (isLeft) 10.dp else 0.dp
-            ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 12.dp)
         ) {
             Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = label.replace("\n", " "),
-                tint = accentColor,
-                modifier = Modifier.size(21.dp)
+                painter = painterResource(id = actions.centerIconRes),
+                contentDescription = actions.centerLabel,
+                tint = if (actions.engineStarted) redGlow else amberGlow,
+                modifier = Modifier.size(if (dialSize >= 136.dp) 30.dp else 26.dp)
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = actions.centerLabel,
+                fontFamily = ChakraPetchFamily,
+                fontSize = if (dialSize >= 136.dp) 13.5.sp else 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (useDarkFace) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                letterSpacing = 0.8.sp,
+                maxLines = 1
             )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (active) accentColor else inkPrimary,
+                text = actions.centerSubtitle,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (actions.ignitionOn && !actions.engineStarted) {
+                    if (useDarkFace) Color(0xFFFDE68A) else Color(0xFFB45309)
+                } else {
+                    if (useDarkFace) Color(0xFF94A3B8) else Color(0xFF475569)
+                },
                 textAlign = TextAlign.Center,
-                lineHeight = 13.sp
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 // ============================================================================
-// SUB-COMPONENT 3: ARMORED DOUBLE-BEVEL ACTION CARDS (RINGKAS, JUDUL UTAMA SAJA)
+// SHARED REFERENCE CARDS (KEYLESS SWITCH BAR + COMPACT ACTION TILES)
 // ============================================================================
+
 @Composable
-private fun ArmoredBevelCardButton(
+private fun ReferencePanelTile(
     title: String,
+    subtitle: String,
     @DrawableRes iconRes: Int,
-    isPeakedTop: Boolean,
-    active: Boolean,
-    accentColor: Color,
-    isDark: Boolean,
-    glassRim: Color,
-    inkPrimary: Color,
+    accent: Color,
+    isActive: Boolean,
+    palette: MotorCockpitPalette,
+    shape: Shape = RoundedCornerShape(16.dp),
     onClick: () -> Unit,
+    contentAlignment: Alignment = Alignment.Center,
+    contentPadding: Dp = 10.dp,
     modifier: Modifier = Modifier
 ) {
-    val clipShape = if (isPeakedTop) PeakedHoodClipShape else OctagonalPlateClipShape
+    val isDark = palette.isDark
+    val bgTop = when {
+        isActive && isDark -> accent.copy(alpha = 0.22f)
+        isActive && !isDark -> accent.copy(alpha = 0.14f)
+        isDark -> Color(0xFF131D2B)
+        else -> Color(0xFFFFFFFF)
+    }
+    val bgBottom = when {
+        isActive && isDark -> Color(0xFF0E1723)
+        isActive && !isDark -> accent.copy(alpha = 0.06f)
+        isDark -> Color(0xFF0C131D)
+        else -> Color(0xFFF5F8FC)
+    }
+    val borderColor = if (isActive) {
+        accent.copy(alpha = if (isDark) 0.85f else 0.72f)
+    } else {
+        if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE)
+    }
+
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(clipShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+            .shadow(
+                elevation = if (isActive) 8.dp else if (isDark) 3.dp else 2.dp,
+                shape = shape,
+                ambientColor = if (isActive) accent.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.25f),
+                spotColor = if (isActive) accent.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.25f)
+            )
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
+            .border(
+                width = if (isActive) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = shape
+            )
+            .clickable(onClick = onClick)
+            .padding(contentPadding),
+        contentAlignment = contentAlignment
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            val outerPath = if (isPeakedTop) {
-                buildPeakedHoodPath(w, h, inset = 1.5.dp.toPx())
-            } else {
-                buildOctagonalPlatePath(w, h, inset = 1.5.dp.toPx())
-            }
-            val innerPath = if (isPeakedTop) {
-                buildPeakedHoodPath(w, h, inset = 5.dp.toPx())
-            } else {
-                buildOctagonalPlatePath(w, h, inset = 5.dp.toPx())
-            }
-
-            // Metallic recessed card gradient fill
-            drawPath(
-                path = outerPath,
-                brush = if (active) {
-                    Brush.verticalGradient(
-                        listOf(
-                            accentColor.copy(alpha = if (isDark) 0.34f else 0.18f),
-                            if (isDark) Color(0xFF141824) else Color(0xFFFFFFFF),
-                            accentColor.copy(alpha = if (isDark) 0.22f else 0.12f)
-                        )
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            if (isDark) Color(0xFF1C2C40) else Color(0xFFFFFFFF),
-                            if (isDark) Color(0xFF0E1928) else Color(0xFFEAF1F9)
-                        )
-                    )
-                }
-            )
-
-            // Active neon side-glow bars & outer bloom
-            if (active) {
-                drawPath(
-                    path = outerPath,
-                    color = accentColor.copy(alpha = 0.28f),
-                    style = Stroke(width = 6.dp.toPx(), join = StrokeJoin.Round)
-                )
-                drawLine(
-                    color = accentColor,
-                    start = Offset(2.dp.toPx(), h * 0.28f),
-                    end = Offset(2.dp.toPx(), h * 0.72f),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = accentColor,
-                    start = Offset(w - 2.dp.toPx(), h * 0.28f),
-                    end = Offset(w - 2.dp.toPx(), h * 0.72f),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Outer chamfered metallic bezel border
-            drawPath(
-                path = outerPath,
-                color = if (active) accentColor else glassRim,
-                style = Stroke(width = if (active) 1.8.dp.toPx() else 1.25.dp.toPx(), join = StrokeJoin.Round)
-            )
-
-            // Inner recessed hairline frame
-            drawPath(
-                path = innerPath,
-                color = if (active) {
-                    accentColor.copy(alpha = 0.45f)
-                } else {
-                    if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF8AA4BE).copy(alpha = 0.45f)
-                },
-                style = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Round)
-            )
-        }
-
-        Row(
-            modifier = Modifier.padding(
-                start = 10.dp,
-                end = 10.dp,
-                top = if (isPeakedTop) 10.dp else 7.dp,
-                bottom = 7.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
-                tint = if (active) accentColor else inkPrimary.copy(alpha = 0.90f),
-                modifier = Modifier.size(18.dp)
+                tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
+                modifier = Modifier.size(22.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (active) accentColor else inkPrimary,
+                fontFamily = ChakraPetchFamily,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isActive) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReferenceKeylessToggleCard(
+    keylessOn: Boolean,
+    palette: MotorCockpitPalette,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = palette.isDark
+    val accent = palette.neonCyan
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = if (keylessOn) accent.copy(alpha = 0.55f) else if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE),
+                shape = shape
+            )
+            .clip(shape)
+            .clickable(onClick = onToggle),
+        shape = shape,
+        color = if (isDark) Color(0xFF111A26) else Color(0xFFFFFFFF),
+        shadowElevation = if (isDark) 3.dp else 1.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_motor_radar),
+                    contentDescription = "Sensor Dekat",
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "SENSOR DEKAT (OTOMATIS)",
+                    fontFamily = ChakraPetchFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (keylessOn) "Aktif • Otomatis saat mendekat" else "Nonaktif • Kontrol manual",
+                    fontSize = 9.5.sp,
+                    color = if (keylessOn) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Switch(
+                checked = keylessOn,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = accent
+                )
             )
         }
     }
 }
 
 @Composable
-private fun SlimGlassPillButton(
-    label: String,
+private fun ReferenceFooterPairRow(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette,
+    shape: Shape = RoundedCornerShape(14.dp)
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ReferenceHorizontalPill(
+            title = "Pemanasan",
+            subtitle = if (actions.warmUpRunning) "Aktif ${actions.warmUpRemainingSeconds} dtk" else "Timer Mesin",
+            iconRes = R.drawable.ic_cockpit_warmup,
+            accent = palette.neonAmber,
+            isActive = actions.warmUpRunning,
+            palette = palette,
+            shape = shape,
+            onClick = actions.onOpenWarmUpSheet,
+            modifier = Modifier.weight(1f)
+        )
+        ReferenceHorizontalPill(
+            title = "Sensor Getar",
+            subtitle = if (actions.vibOn) "Aktif" else "Nonaktif",
+            iconRes = R.drawable.ic_motor_shake,
+            accent = if (actions.vibOn) palette.neonRed else palette.neonGold,
+            isActive = actions.vibOn,
+            palette = palette,
+            shape = shape,
+            onClick = actions.onToggleVibrationSensor,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ReferenceHorizontalPill(
+    title: String,
+    subtitle: String,
     @DrawableRes iconRes: Int,
     accent: Color,
-    active: Boolean,
-    glassBg: Color,
-    glassRim: Color,
-    inkPrimary: Color,
+    isActive: Boolean,
+    palette: MotorCockpitPalette,
+    shape: Shape = RoundedCornerShape(14.dp),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = palette.isDark
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (active) accent.copy(alpha = 0.18f) else glassBg,
-        border = BorderStroke(1.dp, if (active) accent else glassRim),
-        modifier = modifier.heightIn(min = 38.dp)
+        modifier = modifier
+            .border(
+                width = if (isActive) 1.4.dp else 1.dp,
+                color = if (isActive) accent.copy(alpha = 0.72f) else if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE),
+                shape = shape
+            )
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = when {
+            isActive && isDark -> accent.copy(alpha = 0.15f)
+            isActive && !isDark -> accent.copy(alpha = 0.10f)
+            isDark -> Color(0xFF111A26)
+            else -> Color(0xFFFFFFFF)
+        },
+        shadowElevation = if (isDark) 2.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
-                contentDescription = label,
-                tint = if (active) accent else inkPrimary.copy(alpha = 0.82f),
-                modifier = Modifier.size(15.dp)
+                contentDescription = title,
+                tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
+                modifier = Modifier.size(19.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (active) accent else inkPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontFamily = ChakraPetchFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 9.sp,
+                    color = if (isActive) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+// ============================================================================
+// TEMA 1: SARAMA QUADRANT (Mockup #2 Dark + Light Mode #1)
+// ============================================================================
+@Composable
+private fun SaramaQuadrantMotorCockpit(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(216.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReferencePanelTile(
+                        title = "MODE AMAN",
+                        subtitle = if (actions.lockAman) "Proteksi Aktif" else "Kunci Alarm",
+                        iconRes = R.drawable.ic_motor_antitheft,
+                        accent = if (palette.isDark) palette.neonAmber else Color(0xFF06B6D4),
+                        isActive = actions.lockAman,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END),
+                        onClick = { actions.callbacks.onModeAman() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                    ReferencePanelTile(
+                        title = "MODE NORMAL",
+                        subtitle = if (!actions.lockAman) "Siap Jalan" else "Buka Kunci",
+                        iconRes = R.drawable.ic_motor_ignition,
+                        accent = palette.neonCyan,
+                        isActive = !actions.lockAman,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START),
+                        onClick = { actions.callbacks.onModeNormal() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReferencePanelTile(
+                        title = "CARI MOTOR",
+                        subtitle = "Bunyi & Radar",
+                        iconRes = R.drawable.ic_motor_radar,
+                        accent = palette.neonCyan,
+                        isActive = false,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.TOP_END),
+                        onClick = { actions.callbacks.onFindMotor() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                    ReferencePanelTile(
+                        title = actions.secondaryRightTitle.uppercase(),
+                        subtitle = actions.secondaryRightSub,
+                        iconRes = actions.secondaryRightIcon,
+                        accent = palette.neonGreen,
+                        isActive = false,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.TOP_START),
+                        onClick = actions::onSecondaryRightClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                }
+            }
+
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 138.dp,
+                showTicks = true
+            )
+        }
+
+        ReferenceFooterPairRow(actions = actions, palette = palette)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReferenceHorizontalPill(
+                title = "Mode Senyap",
+                subtitle = if (actions.silentOn) "Senyap" else "Bersuara",
+                iconRes = R.drawable.ic_car_siren,
+                accent = palette.neonGreen,
+                isActive = actions.silentOn,
+                palette = palette,
+                onClick = actions.onToggleSilence,
+                modifier = Modifier.weight(1f)
+            )
+            ReferenceHorizontalPill(
+                title = "Sensor Dekat",
+                subtitle = if (actions.keylessOn) "Aktif" else "Manual",
+                iconRes = R.drawable.ic_motor_radar,
+                accent = palette.neonCyan,
+                isActive = actions.keylessOn,
+                palette = palette,
+                onClick = actions.onToggleAutoStart,
+                modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
 // ============================================================================
-// PREVIEWS: MODE GELAP (BIKORA PRO) & MODE TERANG (BIKORA)
+// TEMA 2: TURBINE WING (Mockup #7 Dark + Light Mode #3)
 // ============================================================================
-private val PreviewBikoraProState = MotorCockpitState(
-    isConnected = true,
-    isBikoraPro = true,
-    hasSeatActuator = true,
-    ignitionOn = false,
-    engineStartedInCycle = false,
-    lockModeAman = true,
-    keylessAutoStartOn = true,
-    vibrationSensorOn = true,
-    silenceModeOn = true,
-    battV = 12.8f,
-    crankMinV = 10.6f,
-    tempC = 34.2f,
-    battLow = false,
-    battHigh = false,
-    bleActive = true
-)
+@Composable
+private fun TurbineWingMotorCockpit(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(152.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(126.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                ReferencePanelTile(
+                    title = "MODE\nAMAN",
+                    subtitle = if (actions.lockAman) "Aktif" else "",
+                    iconRes = R.drawable.ic_motor_antitheft,
+                    accent = palette.neonAmber,
+                    isActive = actions.lockAman,
+                    palette = palette,
+                    shape = curvedWingShape(isLeft = true),
+                    onClick = { actions.callbacks.onModeAman() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+                Spacer(modifier = Modifier.width(126.dp))
+                ReferencePanelTile(
+                    title = "MODE\nNORMAL",
+                    subtitle = if (!actions.lockAman) "Siap" else "",
+                    iconRes = R.drawable.ic_motor_ignition,
+                    accent = palette.neonCyan,
+                    isActive = !actions.lockAman,
+                    palette = palette,
+                    shape = curvedWingShape(isLeft = false),
+                    onClick = { actions.callbacks.onModeNormal() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+            }
 
-private val PreviewMotorCallbacks = MotorCockpitCallbacks(
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 148.dp,
+                showTicks = true,
+                darkCenterOnLightMode = true
+            )
+        }
+
+        // 2x2 Chamfered Hexagonal Controls (like Mockup #7)
+        val hexShape = chamferedHexShape()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReferencePanelTile(
+                title = "CARI MOTOR",
+                subtitle = "Bunyi & Radar",
+                iconRes = R.drawable.ic_motor_radar,
+                accent = palette.neonCyan,
+                isActive = false,
+                palette = palette,
+                shape = hexShape,
+                onClick = { actions.callbacks.onFindMotor() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+            )
+            ReferencePanelTile(
+                title = actions.secondaryRightTitle.uppercase(),
+                subtitle = actions.secondaryRightSub,
+                iconRes = actions.secondaryRightIcon,
+                accent = palette.neonAmber,
+                isActive = false,
+                palette = palette,
+                shape = hexShape,
+                onClick = actions::onSecondaryRightClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReferencePanelTile(
+                title = "PEMANASAN",
+                subtitle = if (actions.warmUpRunning) "Aktif ${actions.warmUpRemainingSeconds} dtk" else "Timer Mesin",
+                iconRes = R.drawable.ic_cockpit_warmup,
+                accent = palette.neonGold,
+                isActive = actions.warmUpRunning,
+                palette = palette,
+                shape = hexShape,
+                onClick = actions.onOpenWarmUpSheet,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+            )
+            ReferencePanelTile(
+                title = "SENSOR GETAR",
+                subtitle = if (actions.vibOn) "Alarm Aktif" else "Nonaktif",
+                iconRes = R.drawable.ic_motor_shake,
+                accent = palette.neonRed,
+                isActive = actions.vibOn,
+                palette = palette,
+                shape = hexShape,
+                onClick = actions.onToggleVibrationSensor,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+            )
+        }
+
+        ReferenceKeylessToggleCard(
+            keylessOn = actions.keylessOn,
+            palette = palette,
+            onToggle = actions.onToggleAutoStart
+        )
+    }
+}
+
+// ============================================================================
+// TEMA 3: HEXAGON ORBITAL (Mockup #5 Dark — 6-Petal Radial Hub)
+// ============================================================================
+@Composable
+private fun HexagonOrbitalMotorCockpit(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Top 2 curved petals: Mode Aman & Mode Normal
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReferencePanelTile(
+                title = "MODE AMAN",
+                subtitle = if (actions.lockAman) "Aktif" else "Kunci",
+                iconRes = R.drawable.ic_motor_antitheft,
+                accent = palette.neonCyan,
+                isActive = actions.lockAman,
+                palette = palette,
+                shape = topArcPetalShape(isLeft = true),
+                onClick = { actions.callbacks.onModeAman() },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            )
+            ReferencePanelTile(
+                title = "MODE NORMAL",
+                subtitle = if (!actions.lockAman) "Siap" else "Buka",
+                iconRes = R.drawable.ic_motor_ignition,
+                accent = palette.neonGreen,
+                isActive = !actions.lockAman,
+                palette = palette,
+                shape = topArcPetalShape(isLeft = false),
+                onClick = { actions.callbacks.onModeNormal() },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            )
+        }
+
+        // Middle 2 side petals + Center Metallic Dial
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(142.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(112.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ReferencePanelTile(
+                    title = "CARI\nMOTOR",
+                    subtitle = "",
+                    iconRes = R.drawable.ic_motor_radar,
+                    accent = palette.neonCyan,
+                    isActive = false,
+                    palette = palette,
+                    shape = curvedWingShape(isLeft = true),
+                    onClick = { actions.callbacks.onFindMotor() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+                Spacer(modifier = Modifier.width(126.dp))
+                ReferencePanelTile(
+                    title = if (actions.hasSeat) "BUKA\nJOK" else "MODE\nSTANG",
+                    subtitle = "",
+                    iconRes = actions.secondaryRightIcon,
+                    accent = palette.neonAmber,
+                    isActive = false,
+                    palette = palette,
+                    shape = curvedWingShape(isLeft = false),
+                    onClick = actions::onSecondaryRightClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+            }
+
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 138.dp,
+                showTicks = false
+            )
+        }
+
+        // Bottom 2 petals: Pemanasan & Sensor Getar
+        ReferenceFooterPairRow(
+            actions = actions,
+            palette = palette,
+            shape = chamferedHexShape(0.10f)
+        )
+
+        ReferenceKeylessToggleCard(
+            keylessOn = actions.keylessOn,
+            palette = palette,
+            onToggle = actions.onToggleAutoStart
+        )
+    }
+}
+
+// ============================================================================
+// TEMA 4: CHRONO CONSOLE (Mockup #9 Dark — Carbon Dashboard 3-Pod + Console)
+// ============================================================================
+@Composable
+private fun ChronoConsoleMotorCockpit(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette
+) {
+    val isDark = palette.isDark
+    val consoleShape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        // Unified Dashboard Bar with Left/Right LED Wings + Center Dial
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(106.dp)
+                    .clip(consoleShape)
+                    .background(if (isDark) Color(0xFF0E1621) else Color(0xFFEBF2FA))
+                    .border(
+                        1.dp,
+                        if (isDark) Color(0xFF28384D) else Color(0xFFCBD8E6),
+                        consoleShape
+                    )
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ReferencePanelTile(
+                    title = "MODE AMAN",
+                    subtitle = if (actions.lockAman) "Aktif" else "Kunci",
+                    iconRes = R.drawable.ic_motor_antitheft,
+                    accent = palette.neonCyan,
+                    isActive = actions.lockAman,
+                    palette = palette,
+                    shape = RoundedCornerShape(14.dp),
+                    onClick = { actions.callbacks.onModeAman() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+                Spacer(modifier = Modifier.width(126.dp))
+                ReferencePanelTile(
+                    title = "MODE NORMAL",
+                    subtitle = if (!actions.lockAman) "Siap" else "Buka",
+                    iconRes = R.drawable.ic_motor_ignition,
+                    accent = palette.neonGreen,
+                    isActive = !actions.lockAman,
+                    palette = palette,
+                    shape = RoundedCornerShape(14.dp),
+                    onClick = { actions.callbacks.onModeNormal() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+            }
+
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 142.dp,
+                showTicks = true
+            )
+        }
+
+        // Framed 2x2 Console Box (like Mockup #9)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    if (isDark) Color(0xFF233245) else Color(0xFFD5E1EE),
+                    RoundedCornerShape(18.dp)
+                ),
+            shape = RoundedCornerShape(18.dp),
+            color = if (isDark) Color(0xFF0E1621) else Color(0xFFF6F9FD)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReferenceHorizontalPill(
+                        title = "Cari Motor",
+                        subtitle = "Bunyi & Radar",
+                        iconRes = R.drawable.ic_motor_radar,
+                        accent = palette.neonCyan,
+                        isActive = false,
+                        palette = palette,
+                        onClick = { actions.callbacks.onFindMotor() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ReferenceHorizontalPill(
+                        title = actions.secondaryRightTitle,
+                        subtitle = actions.secondaryRightSub,
+                        iconRes = actions.secondaryRightIcon,
+                        accent = palette.neonAmber,
+                        isActive = false,
+                        palette = palette,
+                        onClick = actions::onSecondaryRightClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                ReferenceFooterPairRow(actions = actions, palette = palette)
+            }
+        }
+
+        // Signature Bottom Accent Pill (Mode Senyap + Sensor Dekat)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReferenceHorizontalPill(
+                title = "Mode Senyap",
+                subtitle = if (actions.silentOn) "Senyap" else "Bersuara",
+                iconRes = R.drawable.ic_car_siren,
+                accent = palette.neonRed,
+                isActive = actions.silentOn,
+                palette = palette,
+                onClick = actions.onToggleSilence,
+                modifier = Modifier.weight(1f)
+            )
+            ReferenceHorizontalPill(
+                title = "Sensor Dekat",
+                subtitle = if (actions.keylessOn) "Aktif" else "Manual",
+                iconRes = R.drawable.ic_motor_radar,
+                accent = palette.neonCyan,
+                isActive = actions.keylessOn,
+                palette = palette,
+                onClick = actions.onToggleAutoStart,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+// ============================================================================
+// TEMA 5: CYBER ARC HUD (Mockup #1 & #3 Dark — Twin Top Arcs + Big Dial)
+// ============================================================================
+@Composable
+private fun CyberArcHudMotorCockpit(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette
+) {
+    val isDark = palette.isDark
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        // Twin Top Arcs directly above the oversized Start Dial
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ReferencePanelTile(
+                title = "MODE AMAN",
+                subtitle = if (actions.lockAman) "AKTIF" else "Kunci",
+                iconRes = R.drawable.ic_motor_antitheft,
+                accent = palette.neonCyan,
+                isActive = actions.lockAman,
+                palette = palette,
+                shape = topArcPetalShape(isLeft = true),
+                onClick = { actions.callbacks.onModeAman() },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            )
+            ReferencePanelTile(
+                title = "MODE NORMAL",
+                subtitle = if (!actions.lockAman) "SIAP" else "Buka",
+                iconRes = R.drawable.ic_motor_ignition,
+                accent = palette.neonGreen,
+                isActive = !actions.lockAman,
+                palette = palette,
+                shape = topArcPetalShape(isLeft = false),
+                onClick = { actions.callbacks.onModeNormal() },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+            )
+        }
+
+        // Oversized Center Dial flanked by subtle glowing HUD side fins (Mockup #3)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(158.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+            ) {
+                val cy = size.height / 2f
+                val cx = size.width / 2f
+                val finColor = palette.neonCyan.copy(alpha = if (isDark) 0.55f else 0.40f)
+                // Left & Right HUD horizontal rays
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(Color.Transparent, finColor)),
+                    start = Offset(12f, cy),
+                    end = Offset(cx - 120f, cy),
+                    strokeWidth = 3f
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(finColor, Color.Transparent)),
+                    start = Offset(cx + 120f, cy),
+                    end = Offset(size.width - 12f, cy),
+                    strokeWidth = 3f
+                )
+                // Left & Right curved bracket arcs
+                val arcSpan = 96f
+                drawArc(
+                    color = finColor,
+                    startAngle = 140f,
+                    sweepAngle = 80f,
+                    useCenter = false,
+                    topLeft = Offset(cx - 210f, cy - arcSpan),
+                    size = Size(arcSpan * 2f, arcSpan * 2f),
+                    style = Stroke(width = 4f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = finColor,
+                    startAngle = -40f,
+                    sweepAngle = 80f,
+                    useCenter = false,
+                    topLeft = Offset(cx + 210f - arcSpan * 2f, cy - arcSpan),
+                    size = Size(arcSpan * 2f, arcSpan * 2f),
+                    style = Stroke(width = 4f, cap = StrokeCap.Round)
+                )
+            }
+
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 152.dp,
+                showTicks = true
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ReferenceHorizontalPill(
+                title = "Cari Motor",
+                subtitle = "Bunyi & Radar",
+                iconRes = R.drawable.ic_motor_radar,
+                accent = palette.neonCyan,
+                isActive = false,
+                palette = palette,
+                onClick = { actions.callbacks.onFindMotor() },
+                modifier = Modifier.weight(1f)
+            )
+            ReferenceHorizontalPill(
+                title = actions.secondaryRightTitle,
+                subtitle = actions.secondaryRightSub,
+                iconRes = actions.secondaryRightIcon,
+                accent = palette.neonAmber,
+                isActive = false,
+                palette = palette,
+                onClick = actions::onSecondaryRightClick,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        ReferenceFooterPairRow(actions = actions, palette = palette)
+        ReferenceKeylessToggleCard(
+            keylessOn = actions.keylessOn,
+            palette = palette,
+            onToggle = actions.onToggleAutoStart
+        )
+    }
+}
+
+// ============================================================================
+// TEMA 6: TACTICAL SHIELD (Mockup #11 & #8 Dark — Tall Neon Cutout Shields)
+// ============================================================================
+@Composable
+private fun TacticalShieldMotorCockpit(
+    actions: MotorCockpitBindings,
+    palette: MotorCockpitPalette
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(232.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.15f),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    ReferencePanelTile(
+                        title = "MODE AMAN",
+                        subtitle = if (actions.lockAman) "TERKUNCI" else "Kunci",
+                        iconRes = R.drawable.ic_motor_antitheft,
+                        accent = palette.neonRed,
+                        isActive = actions.lockAman,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END, cutoutFraction = 0.46f),
+                        onClick = { actions.callbacks.onModeAman() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                    ReferencePanelTile(
+                        title = "MODE NORMAL",
+                        subtitle = if (!actions.lockAman) "TERBUKA" else "Buka",
+                        iconRes = R.drawable.ic_motor_ignition,
+                        accent = palette.neonCyan,
+                        isActive = !actions.lockAman,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START, cutoutFraction = 0.46f),
+                        onClick = { actions.callbacks.onModeNormal() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.95f),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    ReferencePanelTile(
+                        title = "CARI MOTOR",
+                        subtitle = "Bunyi",
+                        iconRes = R.drawable.ic_motor_radar,
+                        accent = palette.neonGold,
+                        isActive = false,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.TOP_END, cutoutFraction = 0.46f),
+                        onClick = { actions.callbacks.onFindMotor() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                    ReferencePanelTile(
+                        title = actions.secondaryRightTitle.uppercase(),
+                        subtitle = actions.secondaryRightSub,
+                        iconRes = actions.secondaryRightIcon,
+                        accent = palette.neonGreen,
+                        isActive = false,
+                        palette = palette,
+                        shape = quadrantCutoutShape(CutoutCorner.TOP_START, cutoutFraction = 0.46f),
+                        onClick = actions::onSecondaryRightClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    )
+                }
+            }
+
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 136.dp,
+                showTicks = false
+            )
+        }
+
+        ReferenceFooterPairRow(actions = actions, palette = palette)
+        ReferenceKeylessToggleCard(
+            keylessOn = actions.keylessOn,
+            palette = palette,
+            onToggle = actions.onToggleAutoStart
+        )
+    }
+}
+
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Motor Quadrant - Dark", showBackground = true)
+@Composable
+private fun MotorQuadrantDarkPreview() {
+    com.sarama.motor.ui.theme.WifiMotorTheme(
+        darkTheme = true,
+        isCarMode = false,
+        motorTheme = MotorCockpitTheme.MOTOSPORT_CYAN
+    ) {
+        Box(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp)
+        ) {
+            MotorReferenceCockpitSection(
+                motorTheme = MotorCockpitTheme.MOTOSPORT_CYAN,
+                state = MotorCockpitState(hasSeatActuator = true, ignitionOn = false, lockModeAman = true),
+                palette = MotorCockpitPalette(
+                    isDark = true,
+                    neonCyan = Color(0xFF00E5FF),
+                    neonAmber = Color(0xFFFF9800),
+                    neonGreen = Color(0xFF10B981),
+                    neonRed = Color(0xFFF43F5E),
+                    neonGold = Color(0xFFFACC15)
+                ),
+                callbacks = noopMotorCallbacks()
+            )
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Motor Quadrant - Light", showBackground = true)
+@Composable
+private fun MotorQuadrantLightPreview() {
+    com.sarama.motor.ui.theme.WifiMotorTheme(
+        darkTheme = false,
+        isCarMode = false,
+        motorTheme = MotorCockpitTheme.MOTOSPORT_CYAN
+    ) {
+        Box(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp)
+        ) {
+            MotorReferenceCockpitSection(
+                motorTheme = MotorCockpitTheme.MOTOSPORT_CYAN,
+                state = MotorCockpitState(hasSeatActuator = true, ignitionOn = true, lockModeAman = false),
+                palette = MotorCockpitPalette(
+                    isDark = false,
+                    neonCyan = Color(0xFF007791),
+                    neonAmber = Color(0xFFB45309),
+                    neonGreen = Color(0xFF047857),
+                    neonRed = Color(0xFFDC2626),
+                    neonGold = Color(0xFFA16207)
+                ),
+                callbacks = noopMotorCallbacks()
+            )
+        }
+    }
+}
+
+private fun noopMotorCallbacks() = MotorCockpitCallbacks(
     onModeAman = {},
     onModeNormal = {},
     onToggleIgnition = {},
@@ -1513,67 +1630,5 @@ private val PreviewMotorCallbacks = MotorCockpitCallbacks(
     onOpenWarmUp = {},
     onToggleVibration = {},
     onToggleSilence = {},
-    onToggleKeyless = {},
-    onRequestPowerSave = {}
+    onToggleKeyless = {}
 )
-
-@Preview(
-    name = "Bikora Pro Cockpit - Dark",
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-    showBackground = true
-)
-@Composable
-private fun MotorCockpitDarkPreview() {
-    WifiMotorTheme(darkTheme = true, isCarMode = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Box(modifier = Modifier.padding(8.dp)) {
-                MotorReferenceCockpitSection(
-                    motorTheme = MotorCockpitTheme.DEFAULT,
-                    state = PreviewBikoraProState,
-                    palette = MotorCockpitPalette(
-                        isDark = true,
-                        neonCyan = Color(0xFF00E5FF),
-                        neonAmber = Color(0xFFFF9A2E),
-                        neonGreen = Color(0xFF10B981),
-                        neonRed = Color(0xFFFF3B5C),
-                        neonGold = Color(0xFFFFB74D)
-                    ),
-                    callbacks = PreviewMotorCallbacks
-                )
-            }
-        }
-    }
-}
-
-@Preview(
-    name = "Bikora Cockpit - Light",
-    uiMode = Configuration.UI_MODE_NIGHT_NO,
-    showBackground = true
-)
-@Composable
-private fun MotorCockpitLightPreview() {
-    WifiMotorTheme(darkTheme = false, isCarMode = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Box(modifier = Modifier.padding(8.dp)) {
-                MotorReferenceCockpitSection(
-                    motorTheme = MotorCockpitTheme.DEFAULT,
-                    state = PreviewBikoraProState.copy(
-                        isBikoraPro = false,
-                        lockModeAman = false,
-                        ignitionOn = true,
-                        engineStartedInCycle = true
-                    ),
-                    palette = MotorCockpitPalette(
-                        isDark = false,
-                        neonCyan = Color(0xFF007B96),
-                        neonAmber = Color(0xFFD97706),
-                        neonGreen = Color(0xFF047857),
-                        neonRed = Color(0xFFDC2626),
-                        neonGold = Color(0xFFB45309)
-                    ),
-                    callbacks = PreviewMotorCallbacks
-                )
-            }
-        }
-    }
-}

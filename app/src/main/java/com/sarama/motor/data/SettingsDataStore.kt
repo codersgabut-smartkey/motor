@@ -105,8 +105,8 @@ data class AppSettings(
     val navMenuPosition: NavMenuPosition = NavMenuPosition.BOTTOM,
     val menuLayoutStyle: MenuLayoutStyle = MenuLayoutStyle.CLASSIC,
     val accentTheme: AccentTheme = AccentTheme.DYNAMIC,
-    val motorTheme: com.sarama.motor.ui.theme.MotorCockpitTheme = com.sarama.motor.ui.theme.MotorCockpitTheme.DEFAULT,
-    val carTheme: com.sarama.motor.ui.theme.CarCockpitTheme = com.sarama.motor.ui.theme.CarCockpitTheme.DEFAULT,
+    val motorTheme: com.sarama.motor.ui.theme.MotorCockpitTheme = com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN,
+    val carTheme: com.sarama.motor.ui.theme.CarCockpitTheme = com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
     val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
     val aux2Config: AuxChannelConfig = AuxChannelConfig.defaultAux2(),
     val valetModeEnabled: Boolean = false,
@@ -293,9 +293,9 @@ class SettingsDataStore(private val context: Context) {
             vehicleMode = VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]),
             accentTheme = AccentTheme.fromStored(prefs[Keys.ACCENT_THEME]),
             motorTheme = prefs[Keys.MOTOR_THEME]?.let { com.sarama.motor.ui.theme.MotorCockpitTheme.fromStored(it) }
-                ?: com.sarama.motor.ui.theme.MotorCockpitTheme.DEFAULT,
+                ?: com.sarama.motor.ui.theme.MotorCockpitTheme.MOTOSPORT_CYAN,
             carTheme = prefs[Keys.CAR_THEME]?.let { com.sarama.motor.ui.theme.CarCockpitTheme.fromStored(it) }
-                ?: com.sarama.motor.ui.theme.CarCockpitTheme.DEFAULT,
+                ?: com.sarama.motor.ui.theme.CarCockpitTheme.EXECUTIVE_CHAMPAGNE,
             aux1Config = AuxChannelConfig.fromStored(prefs[Keys.AUX1_CONFIG_CSV], AuxChannelConfig.defaultAux1()),
             aux2Config = AuxChannelConfig.fromStored(prefs[Keys.AUX2_CONFIG_CSV], AuxChannelConfig.defaultAux2()),
             valetModeEnabled = prefs[Keys.VALET_MODE_ENABLED] ?: false,
