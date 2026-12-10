@@ -100,6 +100,9 @@ unsigned long remoteStartEndAtMs = 0;
 bool     wifiModemSleepActive    = false; // True saat WiFi diturunkan ke modem sleep saat parkir (hemat aki)
 bool     wifiCutoffByLowBatt     = false; // True saat WiFi STA dimatikan sementara akibat aki kritis (<11.4V)
 unsigned long battLowSinceMs     = 0;
+int8_t   wsActiveReplyClient     = -1;    // Klien WS yang sedang menunggu balasan ackId (hindari double-send)
+const char* wsActiveReplyAckId   = nullptr;
+bool     wsAckReplySent          = false;
 bool     otaRebootPending        = false;
 unsigned long otaRebootAtMs      = 0;
 

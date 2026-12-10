@@ -155,12 +155,13 @@ void loop() {
     Serial.println(F("[WiFi] Setup AP otomatis dimatikan setelah 10 menit idle (BLE tetap aktif)."));
   }
 
-  // Manajemen daya WiFi STA adaptif (modem-sleep saat parkir/kontak OFF, full power saat kontak ON)
+  // Manajemen daya WiFi STA adaptif (modem-sleep saat parkir & tidak ada klien WS aktif; full power saat kontak ON atau HP tersambung WS)
   if (!inSetupApMode && !wifiCutoffByLowBatt) {
-    if (!kontakHidup && !wifiModemSleepActive) {
+    bool shouldModemSleep = !kontakHidup && (webSocket.connectedClients() == 0);
+    if (shouldModemSleep && !wifiModemSleepActive) {
       WiFi.setSleep(true);
       wifiModemSleepActive = true;
-    } else if (kontakHidup && wifiModemSleepActive) {
+    } else if (!shouldModemSleep && wifiModemSleepActive) {
       WiFi.setSleep(false);
       wifiModemSleepActive = false;
     }
@@ -172,8 +173,9 @@ void loop() {
     battLowSinceMs = 0;
     WiFi.mode(WIFI_STA);
     WiFi.setTxPower(WIFI_POWER_17dBm);
-    WiFi.setSleep(!kontakHidup);
-    wifiModemSleepActive = !kontakHidup;
+    bool shouldSleepNow = !kontakHidup && (webSocket.connectedClients() == 0);
+    WiFi.setSleep(shouldSleepNow);
+    wifiModemSleepActive = shouldSleepNow;
     WiFi.setAutoReconnect(true);
     WiFi.begin(cfg.ssid, cfg.pass);
     Serial.println(F("[POWER] Aki pulih / kontak ON -> WiFi STA diaktifkan kembali."));
@@ -191,10 +193,14 @@ void loop() {
   }
 
   static unsigned long lastBattMs = 0;
+  static unsigned long lastTelemetryPushMs = 0;
+  static float lastPushedBattV = 0.0f;
+  static int lastPushedRssi = -127;
   if (elapsedSince(now, lastBattMs) >= 2000UL) {
     lastBattMs = now;
     cachedBatteryVolts = readBatteryVoltageV();
     cachedTempC = readInternalTempC();
+    bool pushedThisTick = false;
 
     if (!kontakHidup) {
       engineDetectedByVolt = false;
@@ -203,10 +209,12 @@ void loop() {
         if (!batteryLowActive) {
           batteryLowActive = true;
           broadcastStatusAll();
+          pushedThisTick = true;
         }
       } else if (cachedBatteryVolts >= (BATTERY_LOW_WARN_V + 0.30f) && batteryLowActive) {
         batteryLowActive = false;
         broadcastStatusAll();
+        pushedThisTick = true;
       }
 
       // Proteksi aki kritis (< 11.40V terus-menerus selama 30 detik saat parkir):
@@ -229,14 +237,36 @@ void loop() {
       if (startState == START_IDLE && cachedBatteryVolts >= BATTERY_ENGINE_RUNNING_V && !engineDetectedByVolt) {
         engineDetectedByVolt = true;
         broadcastStatusAll();
+        pushedThisTick = true;
       }
       if (cachedBatteryVolts >= BATTERY_OVERCHARGE_V && !batteryOverchargeActive) {
         batteryOverchargeActive = true;
         broadcastStatusAll();
+        pushedThisTick = true;
       } else if (cachedBatteryVolts <= (BATTERY_OVERCHARGE_V - 0.40f) && batteryOverchargeActive) {
         batteryOverchargeActive = false;
         broadcastStatusAll();
+        pushedThisTick = true;
       }
+    }
+
+    // Push telemetri real-time berkala (aki, suhu, RSSI) ke klien WS / BLE aktif agar angka kokpit Mobil selalu hidup
+    bool hasLiveClient = (webSocket.connectedClients() > 0) || (bleClientConnected && bleClientAuthed);
+    if (!pushedThisTick && hasLiveClient) {
+      int curRssi = wifiTerhubung ? WiFi.RSSI() : (int)bleLastRssi;
+      bool timerDue = elapsedSince(now, lastTelemetryPushMs) >= 4000UL;
+      bool voltChanged = fabsf(cachedBatteryVolts - lastPushedBattV) >= 0.15f;
+      bool rssiChanged = abs(curRssi - lastPushedRssi) >= 3;
+      if (timerDue || voltChanged || rssiChanged) {
+        lastTelemetryPushMs = now;
+        lastPushedBattV = cachedBatteryVolts;
+        lastPushedRssi = curRssi;
+        broadcastStatusAll();
+      }
+    } else if (pushedThisTick) {
+      lastTelemetryPushMs = now;
+      lastPushedBattV = cachedBatteryVolts;
+      lastPushedRssi = wifiTerhubung ? WiFi.RSSI() : (int)bleLastRssi;
     }
   }
 

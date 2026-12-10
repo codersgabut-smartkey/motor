@@ -63,8 +63,13 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length)
       return;
     }
 
+    wsActiveReplyClient = (int8_t)num;
+    wsActiveReplyAckId  = (ackId.length() > 0) ? ackId.c_str() : nullptr;
+    wsAckReplySent      = false;
     eksekusiPerintah(msg);
-    if (ackId.length() > 0) {
+    wsActiveReplyClient = -1;
+    wsActiveReplyAckId  = nullptr;
+    if (ackId.length() > 0 && !wsAckReplySent) {
       String reply = buildStatusJson(ackId.c_str());
       webSocket.sendTXT(num, reply);
     }

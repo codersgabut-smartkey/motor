@@ -228,6 +228,7 @@ class MotorBleClient(private val context: Context) {
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     isConnected = true
                     isAuthenticated = false
+                    runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
                     onConnectionChanged(true, false)
                     if (!g.requestMtu(512)) {
                         g.discoverServices()
@@ -449,10 +450,18 @@ class MotorBleClient(private val context: Context) {
         val g = gatt ?: return false
         val c = cmdChar ?: return false
         val bytes = payload.toByteArray(Charsets.UTF_8)
+        val supportsNoResponse = (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        val writeType = if (supportsNoResponse) {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
+            g.writeCharacteristic(c, bytes, writeType) ==
                 android.bluetooth.BluetoothStatusCodes.SUCCESS
         } else {
+            @Suppress("DEPRECATION")
+            c.writeType = writeType
             @Suppress("DEPRECATION")
             c.value = bytes
             @Suppress("DEPRECATION")

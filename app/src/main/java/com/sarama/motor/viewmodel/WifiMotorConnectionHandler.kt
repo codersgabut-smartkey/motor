@@ -209,15 +209,18 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 null
             }
 
-            val shouldStopWarmUp = parsed != null &&
-                (parsed.triggerAlertVibration || !parsed.ignitionOn) &&
+            val warmUpElapsedSec = (prevStateBeforePush.warmUpTimer.totalSeconds - prevStateBeforePush.warmUpTimer.remainingSeconds)
+                .coerceAtLeast(0)
+            val firmwareCancelledWarmUp = event.firmwareWarmupOn == false && warmUpElapsedSec >= 3
+            val shouldStopWarmUp = prevStateBeforePush.warmUpTimer.isRunning &&
                 inFlightIgnitionSeq == 0L &&
                 !warmUpAutoShutdownInFlight &&
-                prevStateBeforePush.warmUpTimer.isRunning
+                ((parsed != null && (parsed.triggerAlertVibration || !parsed.ignitionOn)) || firmwareCancelledWarmUp)
             if (shouldStopWarmUp) {
                 warmUpEndElapsedMs = 0L
                 warmUpJob?.cancel()
                 warmUpJob = null
+                com.sarama.motor.service.WarmUpTimerService.cancelKeepRunning(repository.appContext)
             }
             if (parsed != null && parsed.triggerAlertVibration) {
                 engineStartedInCycle = false
@@ -243,7 +246,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     walkAwayAlertMessage = null,
                     lastCommandLatencyMs = stableLatency,
                     moduleRssi = stableRssi,
-                    moduleBatteryVolts = event.batteryVolts,
+                    moduleBatteryVolts = event.batteryVolts ?: current.moduleBatteryVolts,
                     moduleCrankMinVolts = event.crankMinVolts ?: current.moduleCrankMinVolts,
                     moduleTempC = event.moduleTempC ?: current.moduleTempC,
                     isBleActive = isBlePush || event.bleConnected == true || repository.isBleConnectedAndAuthed(),

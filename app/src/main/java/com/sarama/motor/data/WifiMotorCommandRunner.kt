@@ -378,7 +378,12 @@ internal class WifiMotorCommandRunner(
             triggerInstantActionFeedback(action)
         }
 
-        val isEmergencySafetyAction = action == MotorAction.STARTER_RELEASE || action == MotorAction.IGNITION_OFF
+        val isEmergencySafetyAction = action == MotorAction.STARTER_RELEASE ||
+            action == MotorAction.IGNITION_OFF ||
+            action == MotorAction.MODE_AMAN ||
+            action == MotorAction.CAR_ENGINE_STOP ||
+            action == MotorAction.CAR_KONTAK_OFF ||
+            action == MotorAction.CAR_MODE_AMAN
 
         suspend fun runCommandBody(): MotorCommandResult {
             var effectiveTarget = resolveTarget(overrideIp, overridePort)

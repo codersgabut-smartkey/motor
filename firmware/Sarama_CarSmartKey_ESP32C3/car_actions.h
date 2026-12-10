@@ -189,9 +189,19 @@ String buildCarHandshakeJson() {
 
 void broadcastStatusAll() {
   String payload = buildStatusJson();
+  String ackPayload;
+  bool hasAckTarget = (wsActiveReplyClient >= 0 && wsActiveReplyAckId != nullptr && wsActiveReplyAckId[0] != '\0');
+  if (hasAckTarget) {
+    ackPayload = buildStatusJson(wsActiveReplyAckId);
+  }
   for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
     if (wsClientAuthed[i]) {
-      webSocket.sendTXT(i, payload);
+      if (hasAckTarget && (int8_t)i == wsActiveReplyClient) {
+        webSocket.sendTXT(i, ackPayload);
+        wsAckReplySent = true;
+      } else {
+        webSocket.sendTXT(i, payload);
+      }
     }
   }
   portENTER_CRITICAL(&bleMux);

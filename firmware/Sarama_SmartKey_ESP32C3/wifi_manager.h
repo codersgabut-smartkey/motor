@@ -280,11 +280,12 @@ void updateWifiStation(unsigned long now) {
   bool connected = (WiFi.status() == WL_CONNECTED);
 
   if (connected) {
-    // Saat parkir & WiFi tersambung, aktifkan Modem-Sleep; saat Kontak ON matikan sleep agar respons instan
-    if (!kontakOn && !wifiModemSleepActive) {
+    // Saat parkir & tidak ada klien WS aktif, aktifkan Modem-Sleep; saat Kontak ON atau ada HP terhubung WS matikan sleep agar respons instan (<15ms)
+    bool shouldModemSleep = !kontakOn && (!wsServerRunning || webSocket.connectedClients() == 0);
+    if (shouldModemSleep && !wifiModemSleepActive) {
       WiFi.setSleep(true);
       wifiModemSleepActive = true;
-    } else if (kontakOn && wifiModemSleepActive) {
+    } else if (!shouldModemSleep && wifiModemSleepActive) {
       WiFi.setSleep(false);
       wifiModemSleepActive = false;
     }
