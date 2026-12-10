@@ -10,6 +10,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
@@ -47,7 +49,9 @@ import java.util.Locale
  * Interactive zero-dependency OpenStreetMap slippy-tile preview for the saved parking spot.
  * - Free forever (no Google Maps API key / billing required).
  * - Supports drag/pan, zoom (+/-), recenter, pulsing vehicle pin, and GPS accuracy circle.
- * - Automatically adapts to Dark & Light Mode and disposes cleanly when the sheet closes (0% idle power).
+ * - In compact cockpit mode (`interactive = false`), avoids intercepting vertical scroll gestures
+ *   and opens the full sheet when tapped.
+ * - Automatically adapts to Dark & Light Mode and disposes cleanly when closed (0% idle power).
  */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -56,7 +60,10 @@ fun ParkingInteractiveMapView(
     longitude: Double,
     accuracyMeters: Float,
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
+    mapHeight: Dp = 195.dp,
+    onTapMap: (() -> Unit)? = null
 ) {
     val isDark = isCockpitDarkTheme()
     val safeLabel = remember(label) {
@@ -85,11 +92,11 @@ fun ParkingInteractiveMapView(
         }
     }
 
-    val containerShape = RoundedCornerShape(18.dp)
+    val containerShape = RoundedCornerShape(if (interactive) 18.dp else 14.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(195.dp)
+            .height(mapHeight)
             .clip(containerShape)
             .background(if (isDark) Color(0xFF0E1622) else Color(0xFFE7EEF5))
             .border(
@@ -111,17 +118,21 @@ fun ParkingInteractiveMapView(
                     settings.displayZoomControls = false
                     isVerticalScrollBarEnabled = false
                     isHorizontalScrollBarEnabled = false
-                    // Prevent ModalBottomSheet from stealing vertical drag gestures while panning the map
-                    setOnTouchListener { v, event ->
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                    if (interactive) {
+                        // Prevent ModalBottomSheet from stealing vertical drag gestures while panning the map
+                        setOnTouchListener { v, event ->
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                                }
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                                }
                             }
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                v.parent?.requestDisallowInterceptTouchEvent(false)
-                            }
+                            false
                         }
-                        false
+                    } else {
+                        setOnTouchListener { _, _ -> false }
                     }
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(
@@ -147,29 +158,40 @@ fun ParkingInteractiveMapView(
             }
         )
 
-        // Native Material3 Zoom & Recenter Controls
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            MapOverlayTextButton(
-                symbol = "+",
-                isDark = isDark,
-                onClick = { webViewRef?.evaluateJavascript("window.bikoraMap && window.bikoraMap.zoomIn();", null) }
+        // In compact cockpit preview mode, overlay a click target so tapping opens the full sheet without blocking vertical scroll
+        if (!interactive && onTapMap != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(onClick = onTapMap)
             )
-            MapOverlayTextButton(
-                symbol = "−",
-                isDark = isDark,
-                onClick = { webViewRef?.evaluateJavascript("window.bikoraMap && window.bikoraMap.zoomOut();", null) }
-            )
-            MapOverlayControlButton(
-                icon = Icons.Filled.MyLocation,
-                contentDescription = "Pusatkan ke Kendaraan",
-                isDark = isDark,
-                onClick = { webViewRef?.evaluateJavascript("window.bikoraMap && window.bikoraMap.recenter();", null) }
-            )
+        }
+
+        // Native Material3 Zoom & Recenter Controls (shown in full interactive mode)
+        if (interactive) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                MapOverlayTextButton(
+                    symbol = "+",
+                    isDark = isDark,
+                    onClick = { webViewRef?.evaluateJavascript("window.bikoraMap && window.bikoraMap.zoomIn();", null) }
+                )
+                MapOverlayTextButton(
+                    symbol = "−",
+                    isDark = isDark,
+                    onClick = { webViewRef?.evaluateJavascript("window.bikoraMap && window.bikoraMap.zoomOut();", null) }
+                )
+                MapOverlayControlButton(
+                    icon = Icons.Filled.MyLocation,
+                    contentDescription = "Pusatkan ke Kendaraan",
+                    isDark = isDark,
+                    onClick = { webViewRef?.evaluateJavascript("window.bikoraMap && window.bikoraMap.recenter();", null) }
+                )
+            }
         }
 
         // Top-left live vehicle badge or offline hint
@@ -181,10 +203,10 @@ fun ParkingInteractiveMapView(
                 .padding(8.dp)
         ) {
             Text(
-                text = if (tileErrorSeen) {
-                    "Mode Offline • Koordinat GPS tersimpan"
-                } else {
-                    "Peta Parkir • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
+                text = when {
+                    tileErrorSeen -> "Mode Offline • Koordinat GPS tersimpan"
+                    !interactive -> "Ketuk peta untuk perbesar • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
+                    else -> "Peta Parkir • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,

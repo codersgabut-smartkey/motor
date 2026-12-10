@@ -386,18 +386,116 @@ fun ThemedCockpitUtilityDock(
                 ),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Baris 1: Lokasi Parkir ringkas
-            CockpitCompactUtilityCard(
-                title = "Lokasi Parkir",
-                subtitle = if (hasSavedParking) "Tersimpan" else "Catat GPS",
-                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin,
-                accent = palette.neonCyan,
-                isActive = hasSavedParking,
-                palette = palette,
-                isGlassMode = hasCustomBg,
-                onClick = onOpenParkingSheet,
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Baris 1: Lokasi Parkir — langsung tampilkan mini-peta di kokpit begitu titik parkir tersimpan
+            val savedSpot = uiState.settings.lastParkingSpot
+            if (savedSpot != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val mapCardShape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(mapCardShape)
+                        .background(
+                            when {
+                                hasCustomBg && palette.isDark -> Color(0x7A0B121C)
+                                hasCustomBg -> Color(0x9EFFFFFF)
+                                else -> palette.shellBgTop.copy(alpha = 0.92f)
+                            }
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = palette.neonCyan.copy(alpha = if (hasCustomBg) 0.55f else 0.40f),
+                            shape = mapCardShape
+                        )
+                        .padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenParkingSheet),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(
+                                id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin
+                            ),
+                            contentDescription = "Lokasi Parkir",
+                            tint = palette.neonCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Lokasi Parkir",
+                                fontFamily = ChakraPetchFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (savedSpot.note.isNotBlank()) {
+                                Text(
+                                    text = savedSpot.note,
+                                    fontSize = 9.5.sp,
+                                    color = palette.inkPrimary.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        val navShape = RoundedCornerShape(10.dp)
+                        Row(
+                            modifier = Modifier
+                                .clip(navShape)
+                                .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.20f else 0.14f))
+                                .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), navShape)
+                                .clickable {
+                                    com.sarama.motor.network.ParkingLocationHelper.openWalkingNavigation(
+                                        context = context,
+                                        latitude = savedSpot.latitude,
+                                        longitude = savedSpot.longitude,
+                                        label = savedSpot.motorName
+                                    )
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Navigasi",
+                                fontFamily = ChakraPetchFamily,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.neonCyan,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    ParkingInteractiveMapView(
+                        latitude = savedSpot.latitude,
+                        longitude = savedSpot.longitude,
+                        accuracyMeters = savedSpot.accuracyMeters,
+                        label = savedSpot.motorName,
+                        interactive = false,
+                        mapHeight = 130.dp,
+                        onTapMap = onOpenParkingSheet
+                    )
+                }
+            } else {
+                CockpitCompactUtilityCard(
+                    title = "Lokasi Parkir",
+                    subtitle = "Catat GPS",
+                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin,
+                    accent = palette.neonCyan,
+                    isActive = false,
+                    palette = palette,
+                    isGlassMode = hasCustomBg,
+                    onClick = onOpenParkingSheet,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             // Baris 2: Tombol Melayang berdampingan dengan Suara (hanya ikon + judul "Suara", tanpa contoh)
             Row(
