@@ -515,7 +515,7 @@ internal fun CockpitHeroStageCard(
                 if (!isCar) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                             .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), CircleShape)
@@ -527,7 +527,7 @@ internal fun CockpitHeroStageCard(
                             painter = painterResource(id = com.sarama.motor.core.designsystem.R.drawable.ic_quick_handlebar),
                             contentDescription = "Mode Stang",
                             tint = palette.neonCyan,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -536,7 +536,7 @@ internal fun CockpitHeroStageCard(
                 val nextMode = if (isCar) VehicleMode.MOTOR else VehicleMode.CAR
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(palette.cardBg)
                         .border(1.dp, palette.themeAccent.copy(alpha = 0.55f), CircleShape)
@@ -553,14 +553,14 @@ internal fun CockpitHeroStageCard(
                         ),
                         contentDescription = if (isCar) "Mode Mobil" else "Mode Motor",
                         tint = palette.themeAccent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 // 6-Theme quick cycle icon button
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
                         .border(1.dp, palette.themeAccent.copy(alpha = 0.65f), CircleShape)
@@ -572,7 +572,7 @@ internal fun CockpitHeroStageCard(
                         imageVector = Icons.Filled.Palette,
                         contentDescription = "Ganti Tema",
                         tint = palette.themeAccent,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

@@ -582,7 +582,7 @@ private fun ReferencePanelTile(
                 shape = shape
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(horizontal = 5.dp, vertical = 3.dp),
         contentAlignment = contentAlignment
     ) {
         Column(
@@ -593,17 +593,17 @@ private fun ReferencePanelTile(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
                 tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
                 fontFamily = ChakraPetchFamily,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
+                fontSize = 10.sp,
+                lineHeight = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                maxLines = 2,
+                maxLines = if (title.contains('\n')) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
@@ -790,17 +790,18 @@ private fun MotorDailyActionGrid3x3(
                     .height(39.dp)
             )
             ReferencePanelTile(
-                title = "MODE STANG",
+                title = "BUKA JOK",
                 subtitle = "",
-                iconRes = R.drawable.ic_quick_handlebar,
-                accent = palette.neonGreen,
+                iconRes = R.drawable.ic_act_seat,
+                accent = palette.neonCyan,
                 isActive = false,
                 palette = palette,
                 shape = tileShape,
-                onClick = { actions.callbacks.onToggleGloveMode() },
+                onClick = { actions.callbacks.onOpenSeat() },
                 modifier = Modifier
                     .weight(1f)
                     .height(39.dp)
+                    .alpha(if (actions.state.hasSeatActuator) 1f else 0.55f)
             )
         }
 
@@ -939,13 +940,13 @@ private fun TurbineWingMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(134.dp),
+                .height(136.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(110.dp),
+                    .height(108.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -962,7 +963,7 @@ private fun TurbineWingMotorCockpit(
                         .weight(1f)
                         .fillMaxSize()
                 )
-                Spacer(modifier = Modifier.width(126.dp))
+                Spacer(modifier = Modifier.width(114.dp))
                 ReferencePanelTile(
                     title = "MODE\nNORMAL",
                     subtitle = if (!actions.lockAman) "Siap" else "",
@@ -981,7 +982,7 @@ private fun TurbineWingMotorCockpit(
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 148.dp,
+                dialSize = 132.dp,
                 showTicks = true,
                 darkCenterOnLightMode = true
             )
@@ -1129,7 +1130,7 @@ private fun ChronoConsoleMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(130.dp),
+                .height(136.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -1166,7 +1167,7 @@ private fun ChronoConsoleMotorCockpit(
                         .weight(1f)
                         .fillMaxSize()
                 )
-                Spacer(modifier = Modifier.width(126.dp))
+                Spacer(modifier = Modifier.width(116.dp))
                 ReferencePanelTile(
                     title = "MODE NORMAL",
                     subtitle = if (!actions.lockAman) "Siap" else "Buka",
@@ -1185,7 +1186,7 @@ private fun ChronoConsoleMotorCockpit(
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 142.dp,
+                dialSize = 132.dp,
                 showTicks = true
             )
         }

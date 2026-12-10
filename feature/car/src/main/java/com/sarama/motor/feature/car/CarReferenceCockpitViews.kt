@@ -530,7 +530,7 @@ private fun CarPanelTile(
                 shape = shape
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(horizontal = 5.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -541,17 +541,17 @@ private fun CarPanelTile(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
                 tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
                 fontFamily = ChakraPetchFamily,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
+                fontSize = 10.sp,
+                lineHeight = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                maxLines = 2,
+                maxLines = if (title.contains('\n')) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
@@ -1049,7 +1049,7 @@ private fun CarTurbineWingCockpit(
                         .weight(1f)
                         .fillMaxSize()
                 )
-                Spacer(modifier = Modifier.width(126.dp))
+                Spacer(modifier = Modifier.width(114.dp))
                 CarPanelTile(
                     title = "BUKA\nPINTU",
                     subtitle = if (!state.doorsLocked) "Terbuka" else "",
@@ -1069,7 +1069,7 @@ private fun CarTurbineWingCockpit(
                 state = state,
                 palette = palette,
                 callbacks = callbacks,
-                dialSize = 148.dp,
+                dialSize = 132.dp,
                 showTicks = true,
                 darkCenterOnLightMode = true
             )
@@ -1207,7 +1207,7 @@ private fun CarConsoleCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(130.dp),
+                .height(136.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -1244,7 +1244,7 @@ private fun CarConsoleCockpit(
                         .weight(1f)
                         .fillMaxSize()
                 )
-                Spacer(modifier = Modifier.width(126.dp))
+                Spacer(modifier = Modifier.width(116.dp))
                 CarPanelTile(
                     title = "BUKA PINTU",
                     subtitle = if (!state.doorsLocked) "Terbuka" else "Buka",
@@ -1264,7 +1264,7 @@ private fun CarConsoleCockpit(
                 state = state,
                 palette = palette,
                 callbacks = callbacks,
-                dialSize = 142.dp,
+                dialSize = 132.dp,
                 showTicks = true
             )
         }
