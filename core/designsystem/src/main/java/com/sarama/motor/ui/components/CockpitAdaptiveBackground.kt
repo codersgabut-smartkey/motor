@@ -44,9 +44,9 @@ fun CockpitAdaptiveBackground(
         if (!hasCustomBg) {
             null
         } else if (darkTheme) {
-            val topAlpha = (dimFraction * 0.95f).coerceIn(0.24f, 0.88f)
-            val midAlpha = (dimFraction * 0.65f).coerceIn(0.14f, 0.78f)
-            val botAlpha = (dimFraction * 1.05f).coerceIn(0.30f, 0.92f)
+            val topAlpha = (dimFraction * 0.78f).coerceIn(0.16f, 0.76f)
+            val midAlpha = (dimFraction * 0.36f).coerceIn(0.08f, 0.56f)
+            val botAlpha = (dimFraction * 0.82f).coerceIn(0.20f, 0.80f)
             Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.0f to surfaceCanvas.copy(alpha = topAlpha),
@@ -55,9 +55,9 @@ fun CockpitAdaptiveBackground(
                 )
             )
         } else {
-            val topAlpha = (dimFraction * 0.82f).coerceIn(0.22f, 0.82f)
-            val midAlpha = (dimFraction * 0.50f).coerceIn(0.14f, 0.70f)
-            val botAlpha = (dimFraction * 0.88f).coerceIn(0.26f, 0.86f)
+            val topAlpha = (dimFraction * 0.66f).coerceIn(0.14f, 0.70f)
+            val midAlpha = (dimFraction * 0.28f).coerceIn(0.06f, 0.48f)
+            val botAlpha = (dimFraction * 0.72f).coerceIn(0.18f, 0.74f)
             Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.0f to surfaceCanvas.copy(alpha = topAlpha),

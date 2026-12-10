@@ -549,28 +549,33 @@ private fun ReferencePanelTile(
     modifier: Modifier = Modifier
 ) {
     val isDark = palette.isDark
+    val isGlass = palette.isGlassMode
     val bgTop = when {
-        isActive && isDark -> accent.copy(alpha = 0.22f)
-        isActive && !isDark -> accent.copy(alpha = 0.14f)
-        isDark -> Color(0xFF131D2B)
-        else -> Color(0xFFFFFFFF)
+        isActive && isDark -> accent.copy(alpha = if (isGlass) 0.30f else 0.22f)
+        isActive && !isDark -> accent.copy(alpha = if (isGlass) 0.24f else 0.14f)
+        isDark -> if (isGlass) Color(0x800D1622) else Color(0xFF131D2B)
+        else -> if (isGlass) Color(0xA6FFFFFF) else Color(0xFFFFFFFF)
     }
     val bgBottom = when {
-        isActive && isDark -> Color(0xFF0E1723)
-        isActive && !isDark -> accent.copy(alpha = 0.06f)
-        isDark -> Color(0xFF0C131D)
-        else -> Color(0xFFF5F8FC)
+        isActive && isDark -> if (isGlass) Color(0x8809101A) else Color(0xFF0E1723)
+        isActive && !isDark -> accent.copy(alpha = if (isGlass) 0.14f else 0.06f)
+        isDark -> if (isGlass) Color(0x78080E17) else Color(0xFF0C131D)
+        else -> if (isGlass) Color(0x94F1F6FC) else Color(0xFFF5F8FC)
     }
     val borderColor = if (isActive) {
-        accent.copy(alpha = if (isDark) 0.85f else 0.72f)
+        accent.copy(alpha = if (isDark) 0.90f else 0.78f)
     } else {
-        if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE)
+        if (isDark) {
+            if (isGlass) Color.White.copy(alpha = 0.20f) else Color(0xFF263549)
+        } else {
+            if (isGlass) Color(0xFF1E3A5F).copy(alpha = 0.20f) else Color(0xFFD7E2EE)
+        }
     }
 
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (isActive) 8.dp else if (isDark) 3.dp else 2.dp,
+                elevation = if (isGlass) 0.dp else if (isActive) 8.dp else if (isDark) 3.dp else 2.dp,
                 shape = shape,
                 ambientColor = if (isActive) accent.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.25f),
                 spotColor = if (isActive) accent.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.25f)

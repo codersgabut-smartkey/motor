@@ -49,7 +49,8 @@ data class CarCockpitPalette(
     val neonAmber: Color,
     val neonGreen: Color,
     val neonRed: Color,
-    val neonGold: Color
+    val neonGold: Color,
+    val isGlassMode: Boolean = false
 )
 
 data class CarCockpitCallbacks(

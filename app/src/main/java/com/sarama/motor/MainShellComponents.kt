@@ -234,6 +234,7 @@ internal fun CockpitFloatingNavBar(
     isSerialConfigured: Boolean,
     menuLayoutStyle: com.sarama.motor.data.MenuLayoutStyle = com.sarama.motor.data.MenuLayoutStyle.CLASSIC,
     isCarMode: Boolean = false,
+    hasCustomBg: Boolean = false,
     onNavigate: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -244,22 +245,48 @@ internal fun CockpitFloatingNavBar(
 
     when (menuLayoutStyle) {
         com.sarama.motor.data.MenuLayoutStyle.CLASSIC -> {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 3.dp,
+            val navShape = if (hasCustomBg) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("floating_cockpit_nav_bar")
+                    .then(
+                        if (hasCustomBg) {
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
+                Surface(
+                    color = when {
+                        hasCustomBg && isDark -> Color(0x7A09101A)
+                        hasCustomBg -> Color(0xA6FFFFFF)
+                        else -> MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    shape = navShape,
+                    border = if (hasCustomBg) {
+                        androidx.compose.foundation.BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.32f)
+                        )
+                    } else null,
+                    tonalElevation = if (hasCustomBg) 0.dp else 3.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
                         .widthIn(max = 560.dp)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .testTag("floating_cockpit_nav_bar")
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (hasCustomBg) Modifier else Modifier.navigationBarsPadding())
+                            .padding(horizontal = 8.dp, vertical = if (hasCustomBg) 5.dp else 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     destinations.forEach { dest ->
                         val selected = currentRoute == dest.route
                         val onItemClick = remember(onNavigate, dest.route, context) {
@@ -363,6 +390,7 @@ internal fun CockpitFloatingNavBar(
                     }
                 }
             }
+            }
         }
 
         com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT -> {
@@ -371,21 +399,29 @@ internal fun CockpitFloatingNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = if (hasCustomBg) 4.dp else 8.dp)
                     .testTag("floating_cockpit_nav_bar"),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.94f else 0.96f),
-                    shape = RoundedCornerShape(28.dp),
-                    tonalElevation = 6.dp,
-                    shadowElevation = 6.dp,
+                    color = when {
+                        hasCustomBg && isDark -> Color(0x7A09101A)
+                        hasCustomBg -> Color(0xA6FFFFFF)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.94f else 0.96f)
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                    tonalElevation = if (hasCustomBg) 0.dp else 6.dp,
+                    shadowElevation = if (hasCustomBg) 0.dp else 6.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.35f),
+                            color = if (hasCustomBg) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.32f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.35f)
+                            },
                             shape = RoundedCornerShape(28.dp)
                         )
                 ) {

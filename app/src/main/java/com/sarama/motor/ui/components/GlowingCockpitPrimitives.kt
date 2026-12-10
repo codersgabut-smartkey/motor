@@ -931,6 +931,7 @@ internal fun CockpitCompactUtilityCard(
     isActive: Boolean,
     palette: GlowingCockpitPalette,
     onClick: () -> Unit,
+    isGlassMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -947,8 +948,10 @@ internal fun CockpitCompactUtilityCard(
 
     val cardBgColor by animateColorAsState(
         targetValue = when {
-            isActive && palette.isDark -> accent.copy(alpha = 0.18f)
-            isActive -> accent.copy(alpha = 0.12f)
+            isActive && palette.isDark -> accent.copy(alpha = if (isGlassMode) 0.28f else 0.18f)
+            isActive -> accent.copy(alpha = if (isGlassMode) 0.22f else 0.12f)
+            isGlassMode && palette.isDark -> Color(0x7A0B121C)
+            isGlassMode -> Color(0x9EFFFFFF)
             palette.isDark -> Color(0xFF101822)
             else -> Color(0xFFF8FAFC)
         },

@@ -85,26 +85,19 @@ fun PremiumAutomotiveCockpit(
 
     val shellShape = RoundedCornerShape(24.dp)
     val hasCustomBg = uiState.settings.customBackgroundPath.isNotBlank()
-    val shellTop = if (hasCustomBg) {
-        palette.shellBgTop.copy(alpha = if (palette.isDark) 0.68f else 0.76f)
-    } else palette.shellBgTop
-    val shellBottom = if (hasCustomBg) {
-        palette.shellBgBottom.copy(alpha = if (palette.isDark) 0.74f else 0.82f)
-    } else palette.shellBgBottom
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = palette.themeAccent.copy(
-                    alpha = when {
-                        hasCustomBg && palette.isDark -> 0.36f
-                        hasCustomBg -> 0.30f
-                        palette.isDark -> 0.28f
-                        else -> 0.22f
-                    }
-                ),
-                shape = shellShape
+            .then(
+                if (hasCustomBg) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = palette.themeAccent.copy(alpha = if (palette.isDark) 0.28f else 0.22f),
+                        shape = shellShape
+                    )
+                }
             ),
         shape = shellShape,
         color = if (hasCustomBg) Color.Transparent else palette.shellBgTop,
@@ -113,8 +106,15 @@ fun PremiumAutomotiveCockpit(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(shellTop, shellBottom)))
-                .padding(horizontal = 9.dp, vertical = 8.dp),
+                .then(
+                    if (hasCustomBg) {
+                        Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
+                    } else {
+                        Modifier
+                            .background(Brush.verticalGradient(listOf(palette.shellBgTop, palette.shellBgBottom)))
+                            .padding(horizontal = 9.dp, vertical = 8.dp)
+                    }
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CockpitHeroStageCard(
@@ -207,7 +207,8 @@ fun PremiumAutomotiveCockpit(
                             neonAmber = palette.neonAmber,
                             neonGreen = palette.neonGreen,
                             neonRed = palette.neonRed,
-                            neonGold = palette.neonGold
+                            neonGold = palette.neonGold,
+                            isGlassMode = hasCustomBg
                         ),
                         callbacks = com.sarama.motor.feature.motor.MotorCockpitCallbacks(
                             onModeAman = { onExecuteAction(MotorAction.MODE_AMAN) },
@@ -268,7 +269,8 @@ fun PremiumAutomotiveCockpit(
                             neonAmber = palette.neonAmber,
                             neonGreen = palette.neonGreen,
                             neonRed = palette.neonRed,
-                            neonGold = palette.neonGold
+                            neonGold = palette.neonGold,
+                            isGlassMode = hasCustomBg
                         ),
                         callbacks = com.sarama.motor.feature.car.CarCockpitCallbacks(
                             onLockDoors = { onExecuteAction(MotorAction.CAR_LOCK) },
@@ -346,27 +348,20 @@ fun ThemedCockpitUtilityDock(
     val floatingRunning = uiState.settings.floatingServiceRunning
     val shellShape = RoundedCornerShape(22.dp)
     val hasCustomBg = uiState.settings.customBackgroundPath.isNotBlank()
-    val dockTop = if (hasCustomBg) {
-        palette.shellBgTop.copy(alpha = if (palette.isDark) 0.70f else 0.78f)
-    } else palette.shellBgTop
-    val dockBottom = if (hasCustomBg) {
-        palette.shellBgBottom.copy(alpha = if (palette.isDark) 0.76f else 0.84f)
-    } else palette.shellBgBottom
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = palette.themeAccent.copy(
-                    alpha = when {
-                        hasCustomBg && palette.isDark -> 0.34f
-                        hasCustomBg -> 0.28f
-                        palette.isDark -> 0.24f
-                        else -> 0.18f
-                    }
-                ),
-                shape = shellShape
+            .then(
+                if (hasCustomBg) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = palette.themeAccent.copy(alpha = if (palette.isDark) 0.24f else 0.18f),
+                        shape = shellShape
+                    )
+                }
             ),
         shape = shellShape,
         color = if (hasCustomBg) Color.Transparent else palette.shellBgTop,
@@ -375,8 +370,15 @@ fun ThemedCockpitUtilityDock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(dockTop, dockBottom)))
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .then(
+                    if (hasCustomBg) {
+                        Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                    } else {
+                        Modifier
+                            .background(Brush.verticalGradient(listOf(palette.shellBgTop, palette.shellBgBottom)))
+                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                    }
+                ),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // Opsi B seragam (Motor & Mobil): 1 baris ringkas 2 utilitas HP langsung (0 duplikasi)
@@ -391,6 +393,7 @@ fun ThemedCockpitUtilityDock(
                     accent = palette.neonCyan,
                     isActive = hasSavedParking,
                     palette = palette,
+                    isGlassMode = hasCustomBg,
                     onClick = onOpenParkingSheet,
                     modifier = Modifier.weight(1f)
                 )
@@ -401,6 +404,7 @@ fun ThemedCockpitUtilityDock(
                     accent = palette.neonGreen,
                     isActive = floatingRunning,
                     palette = palette,
+                    isGlassMode = hasCustomBg,
                     onClick = onToggleFloating,
                     modifier = Modifier.weight(1f)
                 )
@@ -412,8 +416,14 @@ fun ThemedCockpitUtilityDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(voiceShape)
-                    .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
-                    .border(1.dp, palette.themeAccent.copy(alpha = 0.55f), voiceShape)
+                    .background(
+                        when {
+                            hasCustomBg && palette.isDark -> Color(0x7A0B121C)
+                            hasCustomBg -> Color(0x9EFFFFFF)
+                            else -> palette.themeAccent.copy(alpha = if (palette.isDark) 0.14f else 0.10f)
+                        }
+                    )
+                    .border(1.dp, palette.themeAccent.copy(alpha = if (hasCustomBg) 0.65f else 0.55f), voiceShape)
                     .clickable(onClick = onLaunchVoiceCommand)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,

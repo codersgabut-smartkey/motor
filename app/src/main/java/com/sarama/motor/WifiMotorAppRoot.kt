@@ -878,6 +878,7 @@ internal fun WifiMotorAppRoot(
                         isSerialConfigured = uiState.settings.isSerialConfigured,
                         menuLayoutStyle = menuLayoutStyle,
                         isCarMode = uiState.isCarMode,
+                        hasCustomBg = uiState.settings.customBackgroundPath.isNotBlank(),
                         onNavigate = navigateTopLevel
                     )
                 }
