@@ -386,14 +386,19 @@ fun ThemedCockpitUtilityDock(
                 ),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Baris 1: Lokasi Parkir — langsung tampilkan mini-peta di kokpit begitu titik parkir tersimpan
+            // Baris 1: Lokasi Parkir — 40% kiri (waktu, lat/long, pintasan Ke Lokasi) & 60% kanan (peta)
             val savedSpot = uiState.settings.lastParkingSpot
             if (savedSpot != null) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val mapCardShape = RoundedCornerShape(16.dp)
-                Column(
+                val savedTimeLabel = remember(savedSpot.savedAtMs) {
+                    java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.forLanguageTag("id-ID"))
+                        .format(java.util.Date(savedSpot.savedAtMs))
+                }
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(126.dp)
                         .clip(mapCardShape)
                         .background(
                             when {
@@ -407,50 +412,73 @@ fun ThemedCockpitUtilityDock(
                             color = palette.neonCyan.copy(alpha = if (hasCustomBg) 0.55f else 0.40f),
                             shape = mapCardShape
                         )
-                        .padding(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
+                    // Sisi Kiri 40%: Waktu parkir, Lat/Long, dan Pintasan "Ke Lokasi"
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenParkingSheet),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .weight(0.40f)
+                            .fillMaxHeight()
+                            .clickable(onClick = onOpenParkingSheet)
+                            .padding(horizontal = 2.dp, vertical = 1.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(
-                                id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin
-                            ),
-                            contentDescription = "Lokasi Parkir",
-                            tint = palette.neonCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Lokasi Parkir",
-                                fontFamily = ChakraPetchFamily,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.inkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (savedSpot.note.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(
+                                        id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin
+                                    ),
+                                    contentDescription = "Lokasi Parkir",
+                                    tint = palette.neonCyan,
+                                    modifier = Modifier.size(13.dp)
+                                )
                                 Text(
-                                    text = savedSpot.note,
-                                    fontSize = 9.5.sp,
-                                    color = palette.inkPrimary.copy(alpha = 0.72f),
+                                    text = "Parkir",
+                                    fontFamily = ChakraPetchFamily,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.inkPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Text(
+                                text = savedTimeLabel,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.neonCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "Lat %.5f", savedSpot.latitude),
+                                fontSize = 8.5.sp,
+                                color = palette.inkPrimary.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "Lon %.5f", savedSpot.longitude),
+                                fontSize = 8.5.sp,
+                                color = palette.inkPrimary.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        val navShape = RoundedCornerShape(10.dp)
+
+                        val navShape = RoundedCornerShape(9.dp)
                         Row(
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .clip(navShape)
-                                .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.20f else 0.14f))
-                                .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), navShape)
+                                .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.22f else 0.14f))
+                                .border(1.dp, palette.neonCyan.copy(alpha = 0.60f), navShape)
                                 .clickable {
                                     com.sarama.motor.network.ParkingLocationHelper.openWalkingNavigation(
                                         context = context,
@@ -459,13 +487,14 @@ fun ThemedCockpitUtilityDock(
                                         label = savedSpot.motorName
                                     )
                                 }
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "Navigasi",
+                                text = "Ke Lokasi",
                                 fontFamily = ChakraPetchFamily,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.neonCyan,
                                 maxLines = 1
@@ -473,14 +502,16 @@ fun ThemedCockpitUtilityDock(
                         }
                     }
 
+                    // Sisi Kanan 60%: Tampilan Peta Mini Langsung
                     ParkingInteractiveMapView(
                         latitude = savedSpot.latitude,
                         longitude = savedSpot.longitude,
                         accuracyMeters = savedSpot.accuracyMeters,
                         label = savedSpot.motorName,
                         interactive = false,
-                        mapHeight = 130.dp,
-                        onTapMap = onOpenParkingSheet
+                        mapHeight = 114.dp,
+                        onTapMap = onOpenParkingSheet,
+                        modifier = Modifier.weight(0.60f)
                     )
                 }
             } else {
@@ -497,7 +528,7 @@ fun ThemedCockpitUtilityDock(
                 )
             }
 
-            // Baris 2: Tombol Melayang berdampingan dengan Suara (hanya ikon + judul "Suara", tanpa contoh)
+            // Baris 2: Tombol Melayang (tanpa teks Aktif/Nonaktif) berdampingan dengan Suara (tanpa contoh)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -505,17 +536,50 @@ fun ThemedCockpitUtilityDock(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CockpitCompactUtilityCard(
-                    title = "Tombol Melayang",
-                    subtitle = if (floatingRunning) "Aktif" else "Nonaktif",
-                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_floating_widget,
-                    accent = palette.neonGreen,
-                    isActive = floatingRunning,
-                    palette = palette,
-                    isGlassMode = hasCustomBg,
-                    onClick = onToggleFloating,
-                    modifier = Modifier.weight(1f)
-                )
+                val floatingShape = RoundedCornerShape(14.dp)
+                val floatingBorderColor = if (floatingRunning) {
+                    palette.neonGreen.copy(alpha = if (hasCustomBg) 0.80f else 0.72f)
+                } else {
+                    palette.themeAccent.copy(alpha = if (hasCustomBg) 0.45f else 0.35f)
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(floatingShape)
+                        .background(
+                            when {
+                                hasCustomBg && palette.isDark -> Color(0x7A0B121C)
+                                hasCustomBg -> Color(0x9EFFFFFF)
+                                floatingRunning -> palette.neonGreen.copy(alpha = if (palette.isDark) 0.18f else 0.12f)
+                                else -> palette.themeAccent.copy(alpha = if (palette.isDark) 0.10f else 0.08f)
+                            }
+                        )
+                        .border(1.dp, floatingBorderColor, floatingShape)
+                        .clickable(onClick = onToggleFloating)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(
+                            id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_floating_widget
+                        ),
+                        contentDescription = "Tombol Melayang",
+                        tint = if (floatingRunning) palette.neonGreen else palette.inkPrimary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Tombol Melayang",
+                        fontFamily = ChakraPetchFamily,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (floatingRunning) palette.neonGreen else palette.inkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 val voiceShape = RoundedCornerShape(14.dp)
                 Row(

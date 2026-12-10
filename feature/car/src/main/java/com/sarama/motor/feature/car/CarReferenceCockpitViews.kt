@@ -925,7 +925,7 @@ private fun CarRadialHubCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(152.dp),
+                .height(124.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -971,7 +971,7 @@ private fun CarRadialHubCockpit(
                 state = state,
                 palette = palette,
                 callbacks = callbacks,
-                dialSize = 136.dp,
+                dialSize = 110.dp,
                 showTicks = false
             )
         }
@@ -1153,13 +1153,13 @@ private fun CarArcHudCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(154.dp),
+                .height(124.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(110.dp)
+                    .height(92.dp)
             ) {
                 val cy = size.height / 2f
                 val cx = size.width / 2f
@@ -1167,12 +1167,12 @@ private fun CarArcHudCockpit(
                 drawLine(
                     brush = Brush.horizontalGradient(listOf(Color.Transparent, finColor)),
                     start = Offset(12f, cy),
-                    end = Offset(cx - 120f, cy),
+                    end = Offset(cx - 100f, cy),
                     strokeWidth = 3f
                 )
                 drawLine(
                     brush = Brush.horizontalGradient(listOf(finColor, Color.Transparent)),
-                    start = Offset(cx + 120f, cy),
+                    start = Offset(cx + 100f, cy),
                     end = Offset(size.width - 12f, cy),
                     strokeWidth = 3f
                 )
@@ -1181,7 +1181,7 @@ private fun CarArcHudCockpit(
                 state = state,
                 palette = palette,
                 callbacks = callbacks,
-                dialSize = 150.dp,
+                dialSize = 114.dp,
                 showTicks = true
             )
         }

@@ -761,7 +761,7 @@ private fun MotorDailyActionGrid3x3(
                     .alpha(if (autoStartEditable) 1f else 0.45f)
             )
             ReferencePanelTile(
-                title = "HEMAT AKI",
+                title = "HEMAT DAYA",
                 subtitle = "",
                 iconRes = R.drawable.ic_act_batt_saver,
                 accent = palette.neonRed,
@@ -949,7 +949,7 @@ private fun HexagonOrbitalMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(152.dp),
+                .height(124.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1000,7 +1000,7 @@ private fun HexagonOrbitalMotorCockpit(
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 136.dp,
+                dialSize = 110.dp,
                 showTicks = false
             )
         }
@@ -1183,17 +1183,17 @@ private fun CyberArcHudMotorCockpit(
             )
         }
 
-        // Oversized Center Dial flanked by subtle glowing HUD side fins (Mockup #3)
+        // Compact Center Dial flanked by subtle glowing HUD side fins (Mockup #3)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(158.dp),
+                .height(124.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(110.dp)
+                    .height(92.dp)
             ) {
                 val cy = size.height / 2f
                 val cx = size.width / 2f
@@ -1202,23 +1202,23 @@ private fun CyberArcHudMotorCockpit(
                 drawLine(
                     brush = Brush.horizontalGradient(listOf(Color.Transparent, finColor)),
                     start = Offset(12f, cy),
-                    end = Offset(cx - 120f, cy),
+                    end = Offset(cx - 100f, cy),
                     strokeWidth = 3f
                 )
                 drawLine(
                     brush = Brush.horizontalGradient(listOf(finColor, Color.Transparent)),
-                    start = Offset(cx + 120f, cy),
+                    start = Offset(cx + 100f, cy),
                     end = Offset(size.width - 12f, cy),
                     strokeWidth = 3f
                 )
                 // Left & Right curved bracket arcs
-                val arcSpan = 96f
+                val arcSpan = 76f
                 drawArc(
                     color = finColor,
                     startAngle = 140f,
                     sweepAngle = 80f,
                     useCenter = false,
-                    topLeft = Offset(cx - 210f, cy - arcSpan),
+                    topLeft = Offset(cx - 175f, cy - arcSpan),
                     size = Size(arcSpan * 2f, arcSpan * 2f),
                     style = Stroke(width = 4f, cap = StrokeCap.Round)
                 )
@@ -1227,7 +1227,7 @@ private fun CyberArcHudMotorCockpit(
                     startAngle = -40f,
                     sweepAngle = 80f,
                     useCenter = false,
-                    topLeft = Offset(cx + 210f - arcSpan * 2f, cy - arcSpan),
+                    topLeft = Offset(cx + 175f - arcSpan * 2f, cy - arcSpan),
                     size = Size(arcSpan * 2f, arcSpan * 2f),
                     style = Stroke(width = 4f, cap = StrokeCap.Round)
                 )
@@ -1236,7 +1236,7 @@ private fun CyberArcHudMotorCockpit(
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 152.dp,
+                dialSize = 114.dp,
                 showTicks = true
             )
         }

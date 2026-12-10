@@ -53,7 +53,7 @@ val MotorCockpitLexicon = CockpitLexicon(
     hornSirenLabel = "Sirine / Klakson",
     locatorLabel = "Cari Motor",
     warmUpLabel = "Timer Pemanasan",
-    batteryGuardLabel = "Mode Hemat Aki",
+    batteryGuardLabel = "Mode Hemat Daya",
     remoteRfLabel = "Remote RF",
     specialModeLabel = "Mode Stang"
 )

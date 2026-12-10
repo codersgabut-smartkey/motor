@@ -205,7 +205,7 @@ fun IpNetworkScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Radio WiFi Bikora Pro (Hemat Aki)",
+                                text = "Radio WiFi Bikora Pro (Hemat Daya)",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface

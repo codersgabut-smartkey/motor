@@ -206,7 +206,7 @@ internal fun RfRemotePairingDialog(
                         RfLearnSlotRow(
                             slotNumber = 1,
                             title = "1. Kunci (Mode Aman)",
-                            subtitle = "Tekan 1x = Kunci Mode Aman • Tahan 2–3 dtk = Hemat Aki",
+                            subtitle = "Tekan 1x = Kunci Mode Aman • Tahan 2–3 dtk = Hemat Daya",
                             isRecorded = snap.codeLockAman > 0L,
                             isLearningThis = snap.learningSlot == 1,
                             enabled = canModifyRf,

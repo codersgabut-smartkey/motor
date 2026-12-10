@@ -431,12 +431,12 @@ fun SmartParkingCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Navigation,
-                                contentDescription = "Cari motor di Maps",
+                                contentDescription = "Arahkan ke lokasi parkir",
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Cari Motor",
+                                text = "Ke Lokasi",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,

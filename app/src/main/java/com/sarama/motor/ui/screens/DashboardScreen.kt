@@ -306,7 +306,7 @@ fun DashboardScreen(
                             return@PremiumAutomotiveCockpit
                         }
                         if (uiState.ignitionOn || uiState.engineStartedInCycle) {
-                            Toast.makeText(context, "Matikan kontak & mesin dulu sebelum Hemat Aki.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Matikan kontak & mesin dulu sebelum Hemat Daya.", Toast.LENGTH_SHORT).show()
                             return@PremiumAutomotiveCockpit
                         }
                         if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit

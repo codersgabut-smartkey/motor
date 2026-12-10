@@ -57,7 +57,7 @@ enum class MotorAction(
     SEAT("Buka Jok", "jok/buka"),
     AUTO_START_ON("Auto-Start ON", "fitur/proximity/on"),
     AUTO_START_OFF("Auto-Start OFF", "fitur/proximity/off"),
-    SLEEP("Hemat Aki", "daya/hemat"),
+    SLEEP("Hemat Daya", "daya/hemat"),
     SILENCE("Mode Senyap", "fitur/senyap/on"),
     SOUND("Mode Bersuara", "fitur/senyap/off"),
     REMOTE_ON("Remote RF ON", "fitur/remote_rf/on"),
@@ -72,7 +72,7 @@ enum class MotorAction(
     JARAK_MIN("Jarak Auto-Start Dekat", "fitur/proximity/dekat"),
     FIND_MOTOR("Cari Motor", "pencarian/bunyi"),
     WIFI_ON("Bangunkan WiFi / Hotspot", "wifi/on"),
-    WIFI_OFF("Matikan WiFi (Hemat Aki)", "wifi/off"),
+    WIFI_OFF("Matikan WiFi (Hemat Daya)", "wifi/off"),
     // Aksi Khusus Modul Mobil (AUTORA PRO V1.0 / PCB V4.3 Box X3)
     CAR_LOCK("Kunci Pintu", "pintu/kunci"),
     CAR_UNLOCK("Buka Pintu", "pintu/buka"),

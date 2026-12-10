@@ -204,8 +204,8 @@ fun ParkingInteractiveMapView(
         ) {
             Text(
                 text = when {
-                    tileErrorSeen -> "Mode Offline • Koordinat GPS tersimpan"
-                    !interactive -> "Ketuk peta untuk perbesar • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
+                    tileErrorSeen -> "Offline"
+                    !interactive -> "±${accuracyMeters.toInt().coerceAtLeast(1)}m"
                     else -> "Peta Parkir • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
                 },
                 style = MaterialTheme.typography.labelSmall,
