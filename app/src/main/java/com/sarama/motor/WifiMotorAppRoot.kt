@@ -832,6 +832,9 @@ internal fun WifiMotorAppRoot(
     val menuLayoutStyle = uiState.settings.menuLayoutStyle
     val showAutoReconnectBar = false
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.sarama.motor.ui.components.LocalHasCustomBackground provides uiState.settings.customBackgroundPath.isNotBlank()
+    ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         CockpitAdaptiveBackground(
             darkTheme = effectiveDarkTheme,
@@ -1211,5 +1214,6 @@ internal fun WifiMotorAppRoot(
                 openNetworkRoute()
             }
         )
+    }
     }
 }

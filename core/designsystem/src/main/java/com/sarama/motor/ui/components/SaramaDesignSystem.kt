@@ -186,6 +186,8 @@ object SaramaDesignTokens {
  * Unified day/night adaptive card container with subtle hairline border
  * so every menu screen matches the flagship cockpit visual language.
  */
+val LocalHasCustomBackground = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 fun SaramaSurfaceCard(
     modifier: Modifier = Modifier,
@@ -197,10 +199,13 @@ fun SaramaSurfaceCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = isCockpitDarkTheme()
+    val hasCustomBg = LocalHasCustomBackground.current
     val useTransparentLight = !isDark && transparentInLightMode
     val containerColor = when {
         useTransparentLight -> Color.Transparent
-        highlighted && isDark -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
+        highlighted && isDark -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (hasCustomBg) 0.42f else 0.36f)
+        hasCustomBg && isDark -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.76f)
+        hasCustomBg -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.84f)
         isDark -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLowest
     }
@@ -209,6 +214,8 @@ fun SaramaSurfaceCard(
     } else {
         val borderColor = when {
             highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.60f)
+            hasCustomBg && isDark -> Color.White.copy(alpha = 0.16f)
+            hasCustomBg -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
         }
@@ -218,7 +225,7 @@ fun SaramaSurfaceCard(
     Surface(
         shape = shape,
         color = containerColor,
-        tonalElevation = if (isDark) 1.dp else 0.dp,
+        tonalElevation = if (hasCustomBg) 0.dp else if (isDark) 1.dp else 0.dp,
         shadowElevation = if (isDark || useTransparentLight || containerColor.alpha < 1f) 0.dp else 1.5.dp,
         border = borderStroke,
         modifier = modifier.fillMaxWidth()

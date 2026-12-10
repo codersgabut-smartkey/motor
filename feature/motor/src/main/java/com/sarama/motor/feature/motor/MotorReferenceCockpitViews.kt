@@ -665,7 +665,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { actions.callbacks.onFindMotor() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
             ReferencePanelTile(
                 title = "REMOTE RF",
@@ -678,7 +678,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleRemoteRf,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
             ReferencePanelTile(
                 title = if (actions.warmUpRunning) "PANAS ${actions.warmUpRemainingSeconds}d" else "PEMANASAN",
@@ -691,7 +691,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onOpenWarmUpSheet,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
         }
 
@@ -711,7 +711,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleVibrationSensor,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
             ReferencePanelTile(
                 title = "MODE SENYAP",
@@ -724,7 +724,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleSilence,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
             ReferencePanelTile(
                 title = "MODE STANG",
@@ -737,7 +737,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { actions.callbacks.onToggleGloveMode() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
         }
 
@@ -757,7 +757,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { if (autoStartEditable) actions.onToggleAutoStart() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
                     .alpha(if (autoStartEditable) 1f else 0.45f)
             )
             ReferencePanelTile(
@@ -771,7 +771,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onRequestPowerSave,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
                     .alpha(if (powerSaveAllowed) 1f else 0.45f)
             )
             ReferencePanelTile(
@@ -785,7 +785,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleValetMode,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(48.dp)
             )
         }
     }
@@ -1074,7 +1074,14 @@ private fun ChronoConsoleMotorCockpit(
                     .fillMaxWidth()
                     .height(94.dp)
                     .clip(consoleShape)
-                    .background(if (isDark) Color(0xFF0E1621) else Color(0xFFEBF2FA))
+                    .background(
+                        when {
+                            palette.isGlassMode && isDark -> Color(0x660E1621)
+                            palette.isGlassMode -> Color(0x88EBF2FA)
+                            isDark -> Color(0xFF0E1621)
+                            else -> Color(0xFFEBF2FA)
+                        }
+                    )
                     .border(
                         1.dp,
                         if (isDark) Color(0xFF28384D) else Color(0xFFCBD8E6),

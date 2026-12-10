@@ -599,7 +599,7 @@ internal fun CockpitHeroStageCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (showRadarRing) 126.dp else 114.dp)
+                .height(if (showRadarRing) 156.dp else 146.dp)
                 .clip(heroShape)
                 .background(
                     Brush.verticalGradient(
@@ -1010,21 +1010,25 @@ internal fun CockpitCompactUtilityCard(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .height(54.dp)
+            .height(42.dp)
             .clip(shape)
-            .background(
-                if (palette.isDark) Color(0xFF0E151E) else Color.White
+            .then(
+                if (isGlassMode) {
+                    Modifier
+                } else {
+                    Modifier.background(if (palette.isDark) Color(0xFF0E151E) else Color.White)
+                }
             )
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
                         cardBgColor,
-                        if (isActive) cardBgColor.copy(alpha = 0.45f) else cardBgColor
+                        if (isActive) cardBgColor.copy(alpha = if (isGlassMode) 0.55f else 0.45f) else cardBgColor
                     )
                 )
             )
             .border(
-                width = if (isActive) 1.5.dp else 0.9.dp,
+                width = if (isActive) 1.4.dp else 0.9.dp,
                 brush = borderBrush,
                 shape = shape
             )
@@ -1041,20 +1045,20 @@ internal fun CockpitCompactUtilityCard(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(vertical = 8.dp)
+                .padding(vertical = 6.dp)
                 .width(3.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
                 .background(railColor)
         )
 
-        // Tiny 6dp glowing LED status dot at top-right when Active
+        // Tiny 5dp glowing LED status dot at top-right when Active
         if (isActive) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 7.dp, end = 8.dp)
-                    .size(6.dp)
+                    .padding(top = 5.dp, end = 6.dp)
+                    .size(5.dp)
                     .clip(CircleShape)
                     .background(accent)
             )
@@ -1063,14 +1067,14 @@ internal fun CockpitCompactUtilityCard(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 11.dp, end = 10.dp),
+                .padding(start = 9.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(iconBoxBg),
                 contentAlignment = Alignment.Center
             ) {
@@ -1078,7 +1082,7 @@ internal fun CockpitCompactUtilityCard(
                     painter = painterResource(id = iconRes),
                     contentDescription = title,
                     tint = iconTint,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
             Column(

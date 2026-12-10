@@ -335,29 +335,28 @@ internal fun CockpitFloatingNavBar(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = ripple(bounded = true),
                                     onClick = onItemClick
                                 )
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 2.dp)
                                 .testTag(dest.testTag),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(64.dp)
-                                    .height(32.dp)
+                                    .width(48.dp)
+                                    .height(24.dp)
                                     .clip(CircleShape)
                                     .background(pillColor),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
                                     modifier = Modifier.graphicsLayer {
-                                        val s = iconScaleState.value
+                                        val s = iconScaleState.value * 0.88f
                                         scaleX = s
                                         scaleY = s
                                     }
@@ -377,8 +376,8 @@ internal fun CockpitFloatingNavBar(
                             Text(
                                 text = dest.label,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 14.sp
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp
                                 ),
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
@@ -699,17 +698,19 @@ internal fun CockpitTopNavBar(
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
+    val hasCustomBg = com.sarama.motor.ui.components.LocalHasCustomBackground.current
     val destinations = remember(menuLayoutStyle, isCarMode) {
         com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle, isCarMode)
     }
-    val navSurfaceColor = when (menuLayoutStyle) {
-        com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD ->
+    val navSurfaceColor = when {
+        hasCustomBg && isDark -> Color(0x7A09101A)
+        hasCustomBg -> Color(0xA6FFFFFF)
+        menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD ->
             if (isDark) Color(0xEE0D121B) else MaterialTheme.colorScheme.surfaceContainerHighest
-        com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT,
-        com.sarama.motor.data.MenuLayoutStyle.MINIMAL_ZEN ->
+        menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.MODERN_COMPACT ||
+            menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.MINIMAL_ZEN ->
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.94f else 0.96f)
-        com.sarama.motor.data.MenuLayoutStyle.CLASSIC ->
-            MaterialTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.surfaceContainer
     }
     val barShape = if (menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD) {
         RoundedCornerShape(16.dp)
@@ -872,17 +873,19 @@ internal fun CockpitSideNavRail(
 ) {
     val context = LocalContext.current
     val isDark = isCockpitDarkTheme()
+    val hasCustomBg = com.sarama.motor.ui.components.LocalHasCustomBackground.current
     val destinations = remember(menuLayoutStyle, isCarMode) {
         com.sarama.motor.ui.navigation.destinationsForMenuLayout(menuLayoutStyle, isCarMode)
     }
     Surface(
-        color = if (menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD && isDark) {
-            Color(0xEE0D121B)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
+        color = when {
+            hasCustomBg && isDark -> Color(0x7A09101A)
+            hasCustomBg -> Color(0xA6FFFFFF)
+            menuLayoutStyle == com.sarama.motor.data.MenuLayoutStyle.SPORT_HUD && isDark -> Color(0xEE0D121B)
+            else -> MaterialTheme.colorScheme.surfaceContainer
         },
         shape = RoundedCornerShape(24.dp),
-        tonalElevation = 3.dp,
+        tonalElevation = if (hasCustomBg) 0.dp else 3.dp,
         modifier = Modifier
             .padding(start = 8.dp, top = 6.dp, bottom = 6.dp)
             .widthIn(min = 72.dp, max = 80.dp)
