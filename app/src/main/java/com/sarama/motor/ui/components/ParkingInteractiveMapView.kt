@@ -96,7 +96,13 @@ fun ParkingInteractiveMapView(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(mapHeight)
+            .then(
+                if (mapHeight != Dp.Unspecified) {
+                    Modifier.height(mapHeight)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            )
             .clip(containerShape)
             .background(if (isDark) Color(0xFF0E1622) else Color(0xFFE7EEF5))
             .border(

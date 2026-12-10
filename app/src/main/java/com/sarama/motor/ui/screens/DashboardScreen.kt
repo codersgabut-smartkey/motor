@@ -281,163 +281,169 @@ fun DashboardScreen(
         AutoFitCockpitLayout(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // ZONE 1: Kokpit Otomotif Premium 6-Tema
-                com.sarama.motor.ui.components.PremiumAutomotiveCockpit(
-                    uiState = uiState,
-                    onSelectVehicleMode = onUpdateVehicleMode,
-                    onCycleThemeStyle = onCycleThemeStyle,
-                    onExecuteAction = guardedExecuteAction,
-                    onToggleIgnition = guardedToggleIgnition,
-                    onStarterPressDown = onStarterPressDown,
-                    onStarterRelease = onStarterRelease,
-                    onToggleAutoStart = onToggleAutoStart,
-                    onToggleSilence = onToggleSilence,
-                    onToggleVibrationSensor = onToggleVibrationSensor,
-                    onToggleGloveMode = {
-                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
-                        onToggleGloveMode()
-                    },
-                    onRequestSleepMode = {
-                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
-                        val isConnectedLive = uiState.isModuleConnected || uiState.isWebSocketConnected
-                        if (!isConnectedLive) {
-                            onPromptOffline()
-                            return@PremiumAutomotiveCockpit
-                        }
-                        if (uiState.ignitionOn || uiState.engineStartedInCycle) {
-                            Toast.makeText(context, "Matikan kontak & mesin dulu sebelum Hemat Daya.", Toast.LENGTH_SHORT).show()
-                            return@PremiumAutomotiveCockpit
-                        }
-                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
-                        showSleepDialog = true
-                    },
-                    onToggleValetMode = {
-                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
-                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
-                        onToggleValetMode()
-                    },
-                    onToggleRemoteFisik = {
-                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
-                        onToggleRemoteFisik()
-                    },
-                    onOpenWarmUpSheet = {
-                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
-                        runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
-                            showWarmUpSheet = true
-                        }
-                    },
-                    onOpenVehiclePicker = { showMotorPickerSheet = true },
-                    onRefreshConnection = {
-                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
-                        if (uiState.isModuleConnected) {
-                            onRefreshNetwork()
-                            onExecuteAction(MotorAction.STATUS)
-                        } else {
-                            onQuickReconnect()
-                        }
-                    },
-                    onSaveCarAuxConfig = onSaveCarAuxConfig,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
+                .widthIn(max = 680.dp),
+            topContent = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // ZONE 1: Kokpit Otomotif Premium 6-Tema (mengisi dari atas dulu, stabil di semua tema)
+                    com.sarama.motor.ui.components.PremiumAutomotiveCockpit(
+                        uiState = uiState,
+                        onSelectVehicleMode = onUpdateVehicleMode,
+                        onCycleThemeStyle = onCycleThemeStyle,
+                        onExecuteAction = guardedExecuteAction,
+                        onToggleIgnition = guardedToggleIgnition,
+                        onStarterPressDown = onStarterPressDown,
+                        onStarterRelease = onStarterRelease,
+                        onToggleAutoStart = onToggleAutoStart,
+                        onToggleSilence = onToggleSilence,
+                        onToggleVibrationSensor = onToggleVibrationSensor,
+                        onToggleGloveMode = {
+                            if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
+                            onToggleGloveMode()
+                        },
+                        onToggleFloating = {
+                            if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                            onToggleFloating()
+                        },
+                        onRequestSleepMode = {
+                            if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
+                            val isConnectedLive = uiState.isModuleConnected || uiState.isWebSocketConnected
+                            if (!isConnectedLive) {
+                                onPromptOffline()
+                                return@PremiumAutomotiveCockpit
+                            }
+                            if (uiState.ignitionOn || uiState.engineStartedInCycle) {
+                                Toast.makeText(context, "Matikan kontak & mesin dulu sebelum Hemat Daya.", Toast.LENGTH_SHORT).show()
+                                return@PremiumAutomotiveCockpit
+                            }
+                            if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                            showSleepDialog = true
+                        },
+                        onToggleValetMode = {
+                            if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
+                            if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                            onToggleValetMode()
+                        },
+                        onToggleRemoteFisik = {
+                            if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                            onToggleRemoteFisik()
+                        },
+                        onOpenWarmUpSheet = {
+                            if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
+                            runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
+                                showWarmUpSheet = true
+                            }
+                        },
+                        onOpenVehiclePicker = { showMotorPickerSheet = true },
+                        onRefreshConnection = {
+                            if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                            if (uiState.isModuleConnected) {
+                                onRefreshNetwork()
+                                onExecuteAction(MotorAction.STATUS)
+                            } else {
+                                onQuickReconnect()
+                            }
+                        },
+                        onSaveCarAuxConfig = onSaveCarAuxConfig,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
 
-                if (uiState.lowBatteryAlertMessage != null) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        LowBatterySafeguardBanner(
-                            message = uiState.lowBatteryAlertMessage,
-                            onOpenSeat = { onExecuteAction(MotorAction.SEAT) },
-                            onDismiss = onDismissLowBatteryAlert,
-                            hasSeat = activeMotor?.hasSeatActuator ?: false
-                        )
-                    }
-                }
-
-                if (uiState.walkAwayAlertMessage != null) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        WalkAwayAlertBanner(
-                            message = uiState.walkAwayAlertMessage,
-                            onDismiss = onDismissWalkAwayAlert
-                        )
-                    }
-                }
-
-                if (uiState.alarmVibrationAlert != null) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        VibrationAlertBanner(
-                            message = uiState.alarmVibrationAlert,
-                            onLockAman = {
-                                onDismissAlarmAlert()
-                                onExecuteAction(MotorAction.MODE_AMAN)
-                            },
-                            onDismiss = onDismissAlarmAlert
-                        )
-                    }
-                }
-
-                if (!uiState.settings.isSerialConfigured) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .minimumInteractiveComponentSize()
-                            .clip(DashboardBannerShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable(onClick = onOpenSerialScreen)
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .testTag("banner_missing_serial"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Key,
-                            contentDescription = "Atur Kode Perangkat",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Kode Perangkat Belum Diatur",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                    if (uiState.lowBatteryAlertMessage != null) {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                            LowBatterySafeguardBanner(
+                                message = uiState.lowBatteryAlertMessage,
+                                onOpenSeat = { onExecuteAction(MotorAction.SEAT) },
+                                onDismiss = onDismissLowBatteryAlert,
+                                hasSeat = activeMotor?.hasSeatActuator ?: false
                             )
-                            Text(
-                                text = if (uiState.isCarMode) {
-                                    "Ketuk untuk memasukkan Kode Perangkat mobil"
-                                } else {
-                                    "Ketuk untuk memasukkan Kode Perangkat motor"
+                        }
+                    }
+
+                    if (uiState.walkAwayAlertMessage != null) {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                            WalkAwayAlertBanner(
+                                message = uiState.walkAwayAlertMessage,
+                                onDismiss = onDismissWalkAwayAlert
+                            )
+                        }
+                    }
+
+                    if (uiState.alarmVibrationAlert != null) {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                            VibrationAlertBanner(
+                                message = uiState.alarmVibrationAlert,
+                                onLockAman = {
+                                    onDismissAlarmAlert()
+                                    onExecuteAction(MotorAction.MODE_AMAN)
                                 },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                onDismiss = onDismissAlarmAlert
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    }
+
+                    if (!uiState.settings.isSerialConfigured) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(DashboardBannerShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .clickable(onClick = onOpenSerialScreen)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .testTag("banner_missing_serial"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Key,
+                                contentDescription = "Atur Kode Perangkat",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Kode Perangkat Belum Diatur",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = if (uiState.isCarMode) {
+                                        "Ketuk untuk memasukkan Kode Perangkat mobil"
+                                    } else {
+                                        "Ketuk untuk memasukkan Kode Perangkat motor"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    if (uiState.warmUpTimer.isRunning) {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                            ActiveWarmUpCard(
+                                warmUpState = uiState.warmUpTimer,
+                                onExtendWarmUp = onExtendWarmUp,
+                                onStopAndKill = onStopWarmUpAndKill,
+                                onCancelKeepRunning = onCancelWarmUpKeepRunning
+                            )
+                        }
                     }
                 }
-
-                if (uiState.warmUpTimer.isRunning) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        ActiveWarmUpCard(
-                            warmUpState = uiState.warmUpTimer,
-                            onExtendWarmUp = onExtendWarmUp,
-                            onStopAndKill = onStopWarmUpAndKill,
-                            onCancelKeepRunning = onCancelWarmUpKeepRunning
-                        )
-                    }
-                }
-
-                // ZONE 2: Dock Utilitas & Asisten Suara menyatu penuh dengan tema kokpit aktif (muat 1 layar)
+            },
+            bottomDock = {
+                // ZONE 2: Dock Peta Parkir & Asisten Suara otomatis menyesuaikan sisa tinggi layar
                 com.sarama.motor.ui.components.ThemedCockpitUtilityDock(
                     uiState = uiState,
                     onToggleRemoteFisik = {
@@ -469,10 +475,10 @@ fun DashboardScreen(
                         if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
                         onToggleValetMode()
                     },
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
                 )
             }
-        }
+        )
     }
 
     if (showMotorPickerSheet) {
@@ -735,39 +741,65 @@ private fun CleanUtilityChip(
 }
 
 /**
- * Automatically fits the entire cockpit (all 6 Motor & 6 Car themes + 40/60 parking map + utility dock)
- * into the available screen height with ZERO vertical scrolling / slider.
- * Renders at crisp 1.0x when content fits naturally, and smoothly scales proportionally if a screen is shorter.
+ * Mengisi kokpit dari atas dulu (card luar stabil tidak melompat saat pindah tema),
+ * dan area bawah (Peta Parkir + Suara) otomatis menyesuaikan mengisi sisa tinggi layar
+ * tanpa scroll. Bila layar sangat pendek, kedua slot mengecil proporsional dari puncak layar.
  */
 @Composable
 private fun AutoFitCockpitLayout(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    topContent: @Composable () -> Unit,
+    bottomDock: @Composable () -> Unit
 ) {
     Layout(
-        content = content,
+        content = {
+            topContent()
+            bottomDock()
+        },
         modifier = modifier
     ) { measurables, constraints ->
         val maxW = constraints.maxWidth
         val maxH = constraints.maxHeight
-        val childConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-        val placeable = measurables.first().measure(childConstraints)
-        val scale = if (maxH != Constraints.Infinity && placeable.height > maxH && placeable.height > 0) {
-            (maxH.toFloat() / placeable.height.toFloat()).coerceIn(0.72f, 1f)
+        val minDockPx = 152.dp.roundToPx()
+
+        val topPlaceable = measurables[0].measure(
+            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        )
+        val remainingH = if (maxH != Constraints.Infinity) {
+            maxH - topPlaceable.height
+        } else {
+            minDockPx
+        }
+
+        val dockTargetH = if (remainingH >= minDockPx) remainingH else minDockPx
+        val bottomPlaceable = measurables[1].measure(
+            constraints.copy(minHeight = dockTargetH, maxHeight = dockTargetH)
+        )
+
+        val totalH = topPlaceable.height + bottomPlaceable.height
+        val scale = if (maxH != Constraints.Infinity && totalH > maxH && totalH > 0) {
+            (maxH.toFloat() / totalH.toFloat()).coerceIn(0.72f, 1f)
         } else {
             1f
         }
-        val layoutH = if (maxH != Constraints.Infinity) maxH else placeable.height
+        val layoutH = if (maxH != Constraints.Infinity) maxH else totalH
+
         layout(maxW, layoutH) {
             if (scale < 0.999f) {
-                placeable.placeWithLayer(0, 0) {
+                topPlaceable.placeWithLayer(0, 0) {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+                val scaledTopY = (topPlaceable.height * scale).toInt()
+                bottomPlaceable.placeWithLayer(0, scaledTopY) {
                     scaleX = scale
                     scaleY = scale
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
             } else {
-                val yOffset = ((layoutH - placeable.height) / 2).coerceAtLeast(0)
-                placeable.placeRelative(0, yOffset)
+                topPlaceable.placeRelative(0, 0)
+                bottomPlaceable.placeRelative(0, topPlaceable.height)
             }
         }
     }

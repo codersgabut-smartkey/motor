@@ -432,6 +432,7 @@ internal fun CockpitHeroStageCard(
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
     onToggleGloveMode: () -> Unit = {},
+    onToggleFloating: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalCockpitDesignTokens.current
@@ -458,12 +459,13 @@ internal fun CockpitHeroStageCard(
         if (isCar) "SARAMA MOBIL" else "SARAMA MOTOR"
     } ?: if (isCar) "SARAMA MOBIL" else "SARAMA MOTOR"
     val battVolts = uiState.moduleBatteryVolts
+    val floatingRunning = uiState.settings.floatingServiceRunning
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. Top Brand + Theme Switcher + Vehicle Mode Switcher Row
+        // 1. Top Brand + Mode Stang + Tombol Melayang + Motor/Mobil + Theme Icon Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -509,13 +511,13 @@ internal fun CockpitHeroStageCard(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 // Motor-only 1-tap Mode Stang (Glove Cockpit) icon button
                 if (!isCar) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
                             .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                             .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), CircleShape)
@@ -527,16 +529,49 @@ internal fun CockpitHeroStageCard(
                             painter = painterResource(id = com.sarama.motor.core.designsystem.R.drawable.ic_quick_handlebar),
                             contentDescription = "Mode Stang",
                             tint = palette.neonCyan,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
+                }
+
+                // Floating widget icon button (dekat Mode Stang di Motor, dekat ikon Mobil di Mobil)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (floatingRunning) {
+                                palette.neonGreen.copy(alpha = if (palette.isDark) 0.22f else 0.16f)
+                            } else {
+                                palette.cardBg
+                            }
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (floatingRunning) {
+                                palette.neonGreen.copy(alpha = 0.80f)
+                            } else {
+                                palette.themeAccent.copy(alpha = 0.50f)
+                            },
+                            shape = CircleShape
+                        )
+                        .clickable(onClick = onToggleFloating)
+                        .testTag("btn_cockpit_floating_widget"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_floating_widget),
+                        contentDescription = "Tombol Melayang",
+                        tint = if (floatingRunning) palette.neonGreen else palette.inkPrimary,
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
 
                 // Quick Motor / Mobil switcher icon button
                 val nextMode = if (isCar) VehicleMode.MOTOR else VehicleMode.CAR
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(palette.cardBg)
                         .border(1.dp, palette.themeAccent.copy(alpha = 0.55f), CircleShape)
@@ -553,14 +588,14 @@ internal fun CockpitHeroStageCard(
                         ),
                         contentDescription = if (isCar) "Mode Mobil" else "Mode Motor",
                         tint = palette.themeAccent,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
                 // 6-Theme quick cycle icon button
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
                         .border(1.dp, palette.themeAccent.copy(alpha = 0.65f), CircleShape)
@@ -572,7 +607,7 @@ internal fun CockpitHeroStageCard(
                         imageVector = Icons.Filled.Palette,
                         contentDescription = "Ganti Tema",
                         tint = palette.themeAccent,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
