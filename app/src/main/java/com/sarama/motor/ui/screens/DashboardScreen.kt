@@ -273,8 +273,8 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // ZONE 1: Kokpit Otomotif Premium 5-Tema
             item(key = "zone_1_premium_automotive_cockpit") {
@@ -288,14 +288,6 @@ fun DashboardScreen(
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
                     onToggleGloveMode = onToggleGloveMode,
-                    onRequestSleepMode = {
-                        if (!uiState.isModuleConnected) {
-                            onPromptOffline()
-                            return@PremiumAutomotiveCockpit
-                        }
-                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
-                        showSleepDialog = true
-                    },
                     onOpenWarmUpSheet = {
                         runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
                             showWarmUpSheet = true
@@ -312,7 +304,7 @@ fun DashboardScreen(
                         }
                     },
                     onSaveCarAuxConfig = onSaveCarAuxConfig,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
             }
 
@@ -450,7 +442,7 @@ fun DashboardScreen(
                         if (!acceptDockUiTap()) return@ThemedCockpitUtilityDock
                         onToggleValetMode()
                     },
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
             }
         }

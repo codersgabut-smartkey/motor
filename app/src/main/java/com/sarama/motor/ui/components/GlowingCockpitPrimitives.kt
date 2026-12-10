@@ -442,7 +442,6 @@ internal fun CockpitHeroStageCard(
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
     onToggleGloveMode: () -> Unit = {},
-    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalCockpitDesignTokens.current
@@ -738,7 +737,6 @@ internal fun CockpitHeroStageCard(
                         .clip(RoundedCornerShape(999.dp))
                         .background(battColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                         .border(1.dp, battColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .clickable(onClick = onOpenBatteryHistory)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -753,11 +751,11 @@ internal fun CockpitHeroStageCard(
         }
 
         // 3. Vehicle Hero Stage Box (with optional Radar HUD ring & glowing status pills)
-        val heroShape = RoundedCornerShape(20.dp)
+        val heroShape = RoundedCornerShape(18.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (showRadarRing) 142.dp else 118.dp)
+                .height(if (showRadarRing) 110.dp else 90.dp)
                 .clip(heroShape)
                 .background(
                     Brush.verticalGradient(

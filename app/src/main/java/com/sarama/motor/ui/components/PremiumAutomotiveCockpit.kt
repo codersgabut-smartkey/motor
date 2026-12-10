@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -111,9 +112,7 @@ fun PremiumAutomotiveCockpit(
     onOpenVehiclePicker: () -> Unit,
     onRefreshConnection: () -> Unit,
     onToggleGloveMode: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onRequestSleepMode: () -> Unit = {},
     onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
-    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAuxConfigDialog by remember { mutableStateOf(false) }
@@ -142,8 +141,8 @@ fun PremiumAutomotiveCockpit(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(palette.shellBgTop, palette.shellBgBottom)))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 9.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CockpitHeroStageCard(
                 uiState = uiState,
@@ -153,8 +152,7 @@ fun PremiumAutomotiveCockpit(
                 onCycleThemeStyle = onCycleThemeStyle,
                 onOpenVehiclePicker = onOpenVehiclePicker,
                 onRefreshConnection = onRefreshConnection,
-                onToggleGloveMode = onToggleGloveMode,
-                onOpenBatteryHistory = onOpenBatteryHistory
+                onToggleGloveMode = onToggleGloveMode
             )
 
             AnimatedContent(
@@ -1151,8 +1149,6 @@ fun ThemedCockpitUtilityDock(
     onExecuteAction: (MotorAction) -> Unit,
     onLaunchVoiceCommand: () -> Unit,
     onToggleValetMode: () -> Unit = {},
-    onOpenServiceDialog: () -> Unit = {},
-    onOpenBatteryHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = rememberGlowingCockpitPalette()
@@ -1177,11 +1173,11 @@ fun ThemedCockpitUtilityDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(palette.shellBgTop, palette.shellBgBottom)))
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             var showMoreUtilities by remember { mutableStateOf(false) }
-            val dockDrawerShape = RoundedCornerShape(12.dp)
+            val dockDrawerShape = RoundedCornerShape(11.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1195,7 +1191,7 @@ fun ThemedCockpitUtilityDock(
                         shape = dockDrawerShape
                     )
                     .clickable { showMoreUtilities = !showMoreUtilities }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1282,15 +1278,18 @@ fun ThemedCockpitUtilityDock(
                                 modifier = Modifier.weight(1f)
                             )
                         } else {
+                            val powerSaveAllowed = !uiState.ignitionOn && !uiState.engineStartedInCycle
                             CockpitCompactUtilityCard(
                                 title = "Mode Hemat Aki",
-                                subtitle = "Tidurkan WiFi",
+                                subtitle = if (powerSaveAllowed) "Tidurkan Modul" else "Matikan mesin dulu",
                                 iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_battery_saver,
-                                accent = palette.neonRed,
+                                accent = if (powerSaveAllowed) palette.neonRed else palette.neonAmber,
                                 isActive = false,
                                 palette = palette,
-                                onClick = onRequestSleepMode,
-                                modifier = Modifier.weight(1f)
+                                onClick = { if (powerSaveAllowed) onRequestSleepMode() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .alpha(if (powerSaveAllowed) 1f else 0.5f)
                             )
                         }
                     }
@@ -1322,7 +1321,7 @@ fun ThemedCockpitUtilityDock(
                     .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
                     .border(1.dp, palette.themeAccent.copy(alpha = 0.55f), voiceShape)
                     .clickable(onClick = onLaunchVoiceCommand)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {

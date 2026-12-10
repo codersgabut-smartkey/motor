@@ -299,7 +299,7 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
                 if (!isTrustedOrVerified) continue
                 val cmdResult = probeStatusFlexible(ip, port)
                 if (cmdResult is MotorCommandResult.Success) {
-                    saveVerifiedIpToDataStore(ip, port, cmdResult)
+                    saveVerifiedIpToDataStore(ip, port, cmdResult, silent = silent)
                     foundAndSaved = true
                     break
                 } else if (cmdResult is MotorCommandResult.Failure &&
@@ -323,7 +323,7 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
             if (priorityIps.contains(udpHost.ip)) continue
             val cmdResult = probeStatusFlexible(udpHost.ip, udpHost.port)
             if (cmdResult is MotorCommandResult.Success) {
-                saveVerifiedIpToDataStore(udpHost.ip, udpHost.port, cmdResult)
+                saveVerifiedIpToDataStore(udpHost.ip, udpHost.port, cmdResult, silent = silent)
                 foundAndSaved = true
                 break
             } else if (cmdResult is MotorCommandResult.Failure &&
@@ -341,7 +341,7 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
             if (repository.isGenuineSmartKeyModule(mdnsHost.ip, mdnsHost.port, timeoutMs = 600)) {
                 val cmdResult = probeStatusFlexible(mdnsHost.ip, mdnsHost.port)
                 if (cmdResult is MotorCommandResult.Success) {
-                    saveVerifiedIpToDataStore(mdnsHost.ip, mdnsHost.port, cmdResult)
+                    saveVerifiedIpToDataStore(mdnsHost.ip, mdnsHost.port, cmdResult, silent = silent)
                     foundAndSaved = true
                 } else if (cmdResult is MotorCommandResult.Failure && cmdResult.statusCode in 400..499 && fallbackHttpCandidate == null) {
                     fallbackHttpCandidate = mdnsHost
@@ -399,7 +399,7 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
                         val cmdResult = probeStatusFlexible(host.ip, host.port)
                         if (cmdResult is MotorCommandResult.Success) {
                             verifiedInSweep[host.ip] = host
-                            saveVerifiedIpToDataStore(host.ip, host.port, cmdResult)
+                            saveVerifiedIpToDataStore(host.ip, host.port, cmdResult, silent = silent)
                             foundAndSaved = true
                             scanJob?.cancel()
                             break
@@ -483,7 +483,8 @@ internal fun WifiMotorViewModel.performAutoScanAndSaveModuleIp(
 internal suspend fun WifiMotorViewModel.saveVerifiedIpToDataStore(
     ip: String,
     port: Int,
-    result: MotorCommandResult.Success
+    result: MotorCommandResult.Success,
+    silent: Boolean = false
 ) {
     repository.updateActiveIpAndPort(ip, port)
     hadActiveConnection = true
@@ -505,10 +506,12 @@ internal suspend fun WifiMotorViewModel.saveVerifiedIpToDataStore(
             )
         )
     }
-    emitCommandFeedback(
-        message = "Perangkat motor terhubung!",
-        isError = false
-    )
+    if (!silent) {
+        emitCommandFeedback(
+            message = "Perangkat motor terhubung!",
+            isError = false
+        )
+    }
 }
 
 internal fun WifiMotorViewModel.buildSerialMismatchMessage(): String {

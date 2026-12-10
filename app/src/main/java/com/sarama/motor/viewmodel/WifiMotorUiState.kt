@@ -46,16 +46,7 @@ internal fun resolveConnectionToastTransition(
     nextNonce: () -> Long
 ): ConnectionStatusToast? {
     if (isInitialEmission) {
-        return if (isNowConnected) {
-            ConnectionStatusToast(
-                isConnected = true,
-                motorName = motorName,
-                ipAddress = ipAddress,
-                nonce = nextNonce()
-            )
-        } else {
-            null
-        }
+        return null
     }
     if (isNowConnected && !wasConnected) {
         return ConnectionStatusToast(

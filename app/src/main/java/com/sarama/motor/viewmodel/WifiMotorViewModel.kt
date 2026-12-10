@@ -439,10 +439,6 @@ class WifiMotorViewModel(
                         )
                     }
                     if (wasOfflineOrChanged) {
-                        emitCommandFeedback(
-                            message = "Perangkat motor terhubung otomatis",
-                            isError = false
-                        )
                         pollStatusSilently()
                     }
                 } else if (discovery.phase == DiscoveryPhase.WAITING_NETWORK &&

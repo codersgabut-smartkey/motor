@@ -1248,7 +1248,7 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
                                     isBackgroundPoll = true
                                 )
                                 if (cmdResult is MotorCommandResult.Success) {
-                                    saveVerifiedIpToDataStore(host.ip, host.port, cmdResult)
+                                    saveVerifiedIpToDataStore(host.ip, host.port, cmdResult, silent = true)
                                     sweepFound = true
                                     reconnected = true
                                     break

@@ -830,8 +830,7 @@ internal fun WifiMotorAppRoot(
     val effectiveDarkTheme = uiState.settings.resolvedDarkTheme(systemInDark)
     val navMenuPosition = uiState.settings.navMenuPosition
     val menuLayoutStyle = uiState.settings.menuLayoutStyle
-    val showAutoReconnectBar = !uiState.isModuleConnected &&
-        (uiState.isAutoReconnecting || uiState.isWebSocketReconnecting)
+    val showAutoReconnectBar = false
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         CockpitAdaptiveBackground(

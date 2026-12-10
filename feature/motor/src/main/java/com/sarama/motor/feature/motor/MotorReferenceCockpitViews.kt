@@ -164,20 +164,20 @@ private data class MotorCockpitBindings(
 
 private enum class CutoutCorner { BOTTOM_END, BOTTOM_START, TOP_END, TOP_START }
 
-private fun quadrantCutoutShape(corner: CutoutCorner, cutoutFraction: Float = 0.44f): Shape =
+private fun quadrantCutoutShape(corner: CutoutCorner, cutoutFraction: Float = 0.30f): Shape =
     GenericShape { size, _ ->
         val w = size.width
         val h = size.height
-        val r = 18f
-        val cutX = w * cutoutFraction
-        val cutY = h * 0.56f
+        val r = minOf(w, h) * 0.20f
+        val cutX = w * cutoutFraction.coerceAtMost(0.32f)
+        val cutY = h * 0.42f
         when (corner) {
             CutoutCorner.BOTTOM_END -> {
                 moveTo(r, 0f)
                 lineTo(w - r, 0f)
                 quadraticTo(w, 0f, w, r)
                 lineTo(w, h - cutY)
-                quadraticTo(w - cutX * 0.85f, h - cutY * 0.85f, w - cutX, h)
+                cubicTo(w, h - cutY * 0.35f, w - cutX * 0.35f, h, w - cutX, h)
                 lineTo(r, h)
                 quadraticTo(0f, h, 0f, h - r)
                 lineTo(0f, r)
@@ -190,14 +190,14 @@ private fun quadrantCutoutShape(corner: CutoutCorner, cutoutFraction: Float = 0.
                 lineTo(w, h - r)
                 quadraticTo(w, h, w - r, h)
                 lineTo(cutX, h)
-                quadraticTo(cutX * 0.85f, h - cutY * 0.85f, 0f, h - cutY)
+                cubicTo(cutX * 0.35f, h, 0f, h - cutY * 0.35f, 0f, h - cutY)
                 lineTo(0f, r)
                 quadraticTo(0f, 0f, r, 0f)
             }
             CutoutCorner.TOP_END -> {
                 moveTo(r, 0f)
                 lineTo(w - cutX, 0f)
-                quadraticTo(w - cutX * 0.85f, cutY * 0.85f, w, cutY)
+                cubicTo(w - cutX * 0.35f, 0f, w, cutY * 0.35f, w, cutY)
                 lineTo(w, h - r)
                 quadraticTo(w, h, w - r, h)
                 lineTo(r, h)
@@ -214,7 +214,7 @@ private fun quadrantCutoutShape(corner: CutoutCorner, cutoutFraction: Float = 0.
                 lineTo(r, h)
                 quadraticTo(0f, h, 0f, h - r)
                 lineTo(0f, cutY)
-                quadraticTo(cutX * 0.85f, cutY * 0.85f, cutX, 0f)
+                cubicTo(0f, cutY * 0.35f, cutX * 0.35f, 0f, cutX, 0f)
             }
         }
         close()
@@ -223,65 +223,70 @@ private fun quadrantCutoutShape(corner: CutoutCorner, cutoutFraction: Float = 0.
 private fun curvedWingShape(isLeft: Boolean): Shape = GenericShape { size, _ ->
     val w = size.width
     val h = size.height
-    val r = 18f
+    val r = minOf(w, h) * 0.18f
     if (isLeft) {
-        moveTo(r, h * 0.06f)
-        lineTo(w - 6f, h * 0.16f)
-        quadraticTo(w * 0.82f, h * 0.50f, w - 6f, h * 0.84f)
-        lineTo(r, h * 0.94f)
-        quadraticTo(0f, h * 0.95f, 0f, h * 0.82f)
-        lineTo(0f, h * 0.18f)
-        quadraticTo(0f, h * 0.05f, r, h * 0.06f)
+        moveTo(r, h * 0.04f)
+        lineTo(w - r * 0.45f, h * 0.12f)
+        quadraticTo(w, h * 0.14f, w - w * 0.04f, h * 0.24f)
+        quadraticTo(w * 0.88f, h * 0.50f, w - w * 0.04f, h * 0.76f)
+        quadraticTo(w, h * 0.86f, w - r * 0.45f, h * 0.88f)
+        lineTo(r, h * 0.96f)
+        quadraticTo(0f, h * 0.96f, 0f, h - r)
+        lineTo(0f, r)
+        quadraticTo(0f, h * 0.04f, r, h * 0.04f)
     } else {
-        moveTo(6f, h * 0.16f)
-        lineTo(w - r, h * 0.06f)
-        quadraticTo(w, h * 0.05f, w, h * 0.18f)
-        lineTo(w, h * 0.82f)
-        quadraticTo(w, h * 0.95f, w - r, h * 0.94f)
-        lineTo(6f, h * 0.84f)
-        quadraticTo(w * 0.18f, h * 0.50f, 6f, h * 0.16f)
+        moveTo(r * 0.45f, h * 0.12f)
+        lineTo(w - r, h * 0.04f)
+        quadraticTo(w, h * 0.04f, w, r)
+        lineTo(w, h - r)
+        quadraticTo(w, h * 0.96f, w - r, h * 0.96f)
+        lineTo(r * 0.45f, h * 0.88f)
+        quadraticTo(0f, h * 0.86f, w * 0.04f, h * 0.76f)
+        quadraticTo(w * 0.12f, h * 0.50f, w * 0.04f, h * 0.24f)
+        quadraticTo(0f, h * 0.14f, r * 0.45f, h * 0.12f)
     }
     close()
 }
 
-private fun chamferedHexShape(chamferFraction: Float = 0.14f): Shape = GenericShape { size, _ ->
+private fun chamferedHexShape(chamferFraction: Float = 0.12f): Shape = GenericShape { size, _ ->
     val w = size.width
     val h = size.height
-    val cx = (w * chamferFraction).coerceAtMost(20f)
-    val cy = (h * 0.24f).coerceAtMost(18f)
-    moveTo(cx, 0f)
-    lineTo(w - cx, 0f)
-    lineTo(w, cy)
-    lineTo(w, h - cy)
-    lineTo(w - cx, h)
-    lineTo(cx, h)
-    lineTo(0f, h - cy)
-    lineTo(0f, cy)
+    val c = minOf(w * chamferFraction, h * 0.24f)
+    moveTo(c, 0f)
+    lineTo(w - c, 0f)
+    lineTo(w, c)
+    lineTo(w, h - c)
+    lineTo(w - c, h)
+    lineTo(c, h)
+    lineTo(0f, h - c)
+    lineTo(0f, c)
     close()
 }
 
 private fun topArcPetalShape(isLeft: Boolean): Shape = GenericShape { size, _ ->
     val w = size.width
     val h = size.height
-    val r = 16f
+    val r = minOf(w, h) * 0.22f
     if (isLeft) {
-        moveTo(w * 0.18f, h * 0.26f)
-        quadraticTo(w * 0.55f, 0f, w - 8f, 0f)
+        moveTo(r * 1.15f, h * 0.16f)
+        quadraticTo(w * 0.50f, 0f, w - r, 0f)
         quadraticTo(w, 0f, w, r)
-        lineTo(w, h * 0.62f)
-        quadraticTo(w * 0.60f, h * 0.66f, w * 0.34f, h)
+        lineTo(w, h * 0.72f)
+        cubicTo(w, h * 0.88f, w * 0.78f, h, w * 0.58f, h)
         lineTo(r, h)
-        quadraticTo(0f, h, 0f, h * 0.78f)
-        quadraticTo(0f, h * 0.45f, w * 0.18f, h * 0.26f)
+        quadraticTo(0f, h, 0f, h - r)
+        lineTo(0f, h * 0.34f)
+        quadraticTo(0f, h * 0.20f, r * 1.15f, h * 0.16f)
     } else {
-        moveTo(8f, 0f)
-        quadraticTo(w * 0.45f, 0f, w * 0.82f, h * 0.26f)
-        quadraticTo(w, h * 0.45f, w, h * 0.78f)
+        moveTo(r, 0f)
+        quadraticTo(w * 0.50f, 0f, w - r * 1.15f, h * 0.16f)
+        quadraticTo(w, h * 0.20f, w, h * 0.34f)
+        lineTo(w, h - r)
         quadraticTo(w, h, w - r, h)
-        lineTo(w * 0.66f, h)
-        quadraticTo(w * 0.40f, h * 0.66f, 0f, h * 0.62f)
+        lineTo(w * 0.42f, h)
+        cubicTo(w * 0.22f, h, 0f, h * 0.88f, 0f, h * 0.72f)
         lineTo(0f, r)
-        quadraticTo(0f, 0f, 8f, 0f)
+        quadraticTo(0f, 0f, r, 0f)
     }
     close()
 }
@@ -495,15 +500,19 @@ private fun MetallicCenterStartDial(
             Text(
                 text = actions.centerLabel,
                 fontFamily = ChakraPetchFamily,
-                fontSize = if (dialSize >= 136.dp) 13.5.sp else 12.sp,
+                fontSize = if (dialSize >= 136.dp) 12.sp else 10.5.sp,
+                lineHeight = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (useDarkFace) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                letterSpacing = 0.8.sp,
-                maxLines = 1
+                letterSpacing = 0.4.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = actions.centerSubtitle,
-                fontSize = 9.sp,
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (actions.ignitionOn && !actions.engineStarted) {
                     if (useDarkFace) Color(0xFFFDE68A) else Color(0xFFB45309)
@@ -533,7 +542,7 @@ private fun ReferencePanelTile(
     shape: Shape = RoundedCornerShape(16.dp),
     onClick: () -> Unit,
     contentAlignment: Alignment = Alignment.Center,
-    contentPadding: Dp = 10.dp,
+    @Suppress("UNUSED_PARAMETER") contentPadding: Dp = 10.dp,
     modifier: Modifier = Modifier
 ) {
     val isDark = palette.isDark
@@ -571,7 +580,7 @@ private fun ReferencePanelTile(
                 shape = shape
             )
             .clickable(onClick = onClick)
-            .padding(contentPadding),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         contentAlignment = contentAlignment
     ) {
         Column(
@@ -582,23 +591,25 @@ private fun ReferencePanelTile(
                 painter = painterResource(id = iconRes),
                 contentDescription = title,
                 tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(18.dp)
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
                 fontFamily = ChakraPetchFamily,
-                fontSize = 11.5.sp,
+                fontSize = 10.5.sp,
+                lineHeight = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 9.sp,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (isActive) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
                     maxLines = 1,
@@ -693,7 +704,7 @@ private fun ReferenceFooterPairRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ReferenceHorizontalPill(
             title = "Pemanasan",
@@ -756,7 +767,7 @@ private fun ReferenceHorizontalPill(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
@@ -796,23 +807,23 @@ private fun SaramaQuadrantMotorCockpit(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(216.dp),
+                .height(182.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReferencePanelTile(
                         title = "MODE AMAN",
@@ -845,7 +856,7 @@ private fun SaramaQuadrantMotorCockpit(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReferencePanelTile(
                         title = "CARI MOTOR",
@@ -887,7 +898,7 @@ private fun SaramaQuadrantMotorCockpit(
         ReferenceFooterPairRow(actions = actions, palette = palette)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferenceHorizontalPill(
                 title = "Mode Senyap",
@@ -923,18 +934,18 @@ private fun TurbineWingMotorCockpit(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(152.dp),
+                .height(134.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp),
+                    .height(110.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -980,7 +991,7 @@ private fun TurbineWingMotorCockpit(
         val hexShape = chamferedHexShape()
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferencePanelTile(
                 title = "CARI MOTOR",
@@ -993,7 +1004,7 @@ private fun TurbineWingMotorCockpit(
                 onClick = { actions.callbacks.onFindMotor() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(74.dp)
+                    .height(60.dp)
             )
             ReferencePanelTile(
                 title = actions.secondaryRightTitle.uppercase(),
@@ -1006,12 +1017,12 @@ private fun TurbineWingMotorCockpit(
                 onClick = actions::onSecondaryRightClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(74.dp)
+                    .height(60.dp)
             )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferencePanelTile(
                 title = "PEMANASAN",
@@ -1024,7 +1035,7 @@ private fun TurbineWingMotorCockpit(
                 onClick = actions.onOpenWarmUpSheet,
                 modifier = Modifier
                     .weight(1f)
-                    .height(74.dp)
+                    .height(60.dp)
             )
             ReferencePanelTile(
                 title = "SENSOR GETAR",
@@ -1037,7 +1048,7 @@ private fun TurbineWingMotorCockpit(
                 onClick = actions.onToggleVibrationSensor,
                 modifier = Modifier
                     .weight(1f)
-                    .height(74.dp)
+                    .height(60.dp)
             )
         }
 
@@ -1059,14 +1070,14 @@ private fun HexagonOrbitalMotorCockpit(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Top 2 curved petals: Mode Aman & Mode Normal
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .height(56.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferencePanelTile(
                 title = "MODE AMAN",
@@ -1100,13 +1111,13 @@ private fun HexagonOrbitalMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(142.dp),
+                .height(124.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(112.dp),
+                    .height(98.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ReferencePanelTile(
@@ -1173,19 +1184,19 @@ private fun ChronoConsoleMotorCockpit(
     val consoleShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Unified Dashboard Bar with Left/Right LED Wings + Center Dial
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp),
+                .height(130.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(106.dp)
+                    .height(94.dp)
                     .clip(consoleShape)
                     .background(if (isDark) Color(0xFF0E1621) else Color(0xFFEBF2FA))
                     .border(
@@ -1249,11 +1260,11 @@ private fun ChronoConsoleMotorCockpit(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReferenceHorizontalPill(
                         title = "Cari Motor",
@@ -1283,7 +1294,7 @@ private fun ChronoConsoleMotorCockpit(
         // Signature Bottom Accent Pill (Mode Senyap + Sensor Dekat)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferenceHorizontalPill(
                 title = "Mode Senyap",
@@ -1320,7 +1331,7 @@ private fun CyberArcHudMotorCockpit(
     val isDark = palette.isDark
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Twin Top Arcs directly above the oversized Start Dial
         Row(
@@ -1417,7 +1428,7 @@ private fun CyberArcHudMotorCockpit(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferenceHorizontalPill(
                 title = "Cari Motor",
@@ -1460,7 +1471,7 @@ private fun TacticalShieldMotorCockpit(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1470,13 +1481,13 @@ private fun TacticalShieldMotorCockpit(
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1.15f),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReferencePanelTile(
                         title = "MODE AMAN",
@@ -1509,7 +1520,7 @@ private fun TacticalShieldMotorCockpit(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(0.95f),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReferencePanelTile(
                         title = "CARI MOTOR",
