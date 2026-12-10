@@ -158,21 +158,11 @@ internal fun GlowingRingControl(
     testTagName: String? = null
 ) {
     val haptic = LocalHapticFeedback.current
-    val pulse = if (isActive) {
-        val infinite = rememberInfiniteTransition(label = "ring_pulse_$label")
-        val v by infinite.animateFloat(
-            initialValue = 0.86f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1400, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "ring_pulse_alpha"
-        )
-        v
-    } else {
-        0.72f
-    }
+    val pulse by animateFloatAsState(
+        targetValue = if (isActive) 0.96f else 0.72f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "ring_pulse_alpha_$label"
+    )
 
     val haloSize = ringSize + 14.dp
     val interactionSource = remember { MutableInteractionSource() }

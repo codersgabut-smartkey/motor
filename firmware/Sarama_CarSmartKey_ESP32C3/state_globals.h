@@ -97,6 +97,9 @@ bool     siapAlarmRem            = true;
 bool     bengkelModeActive       = false;
 bool     remoteStartActive       = false;
 unsigned long remoteStartEndAtMs = 0;
+bool     wifiModemSleepActive    = false; // True saat WiFi diturunkan ke modem sleep saat parkir (hemat aki)
+bool     wifiCutoffByLowBatt     = false; // True saat WiFi STA dimatikan sementara akibat aki kritis (<11.4V)
+unsigned long battLowSinceMs     = 0;
 bool     otaRebootPending        = false;
 unsigned long otaRebootAtMs      = 0;
 

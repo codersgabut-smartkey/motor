@@ -663,12 +663,16 @@ internal fun WifiMotorAppRoot(
     }
 
     // Continuous foreground Hotspot/WiFi auto-reconnect & auto-IP watcher while offline
+    // Uses progressive backoff (3s -> 6s -> 12s -> 20s) so idle foreground screens away from vehicle don't drain battery,
+    // while immediately resetting to 3s fast-connect whenever WiFi/Hotspot state changes.
     LaunchedEffect(
         lifecycleOwner,
         uiState.hasLoadedSettings,
         uiState.isModuleConnected,
         uiState.settings.autoReconnectEnabled,
-        uiState.settings.autoIpMode
+        uiState.settings.autoIpMode,
+        uiState.localNetwork.isHotspotActive,
+        uiState.localNetwork.isWifiConnected
     ) {
         if (uiState.hasLoadedSettings &&
             !uiState.isModuleConnected &&
@@ -677,9 +681,17 @@ internal fun WifiMotorAppRoot(
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var tick = 0
                 while (true) {
-                    delay(3000L)
+                    val waitMs = when {
+                        tick < 4 -> 3_000L
+                        tick < 8 -> 6_000L
+                        tick < 12 -> 12_000L
+                        else -> 20_000L
+                    }
+                    delay(waitMs)
                     tick += 1
-                    viewModel.runForegroundHotspotAutoDetectCycle(forceScan = tick % 2 == 0)
+                    viewModel.runForegroundHotspotAutoDetectCycle(
+                        forceScan = tick <= 2 || tick % 3 == 0
+                    )
                 }
             }
         }

@@ -101,11 +101,14 @@ void setup() {
     const char* apPass = (COMMERCIAL_LOCKED_SETUP_AP && strlen(cfg.deviceSerial) >= 8)
                          ? cfg.deviceSerial : SETUP_AP_PASS;
     WiFi.mode(WIFI_AP);
+    WiFi.setTxPower(WIFI_POWER_17dBm); // Stabil & lebih dingin di dalam Box X3
     WiFi.softAP(apSsid, apPass, 6, false, 2);
     Serial.print(F("[WiFi] Mode Setup AP aktif (terkunci per unit): "));
     Serial.println(apSsid);
   } else {
     WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(WIFI_POWER_17dBm); // Stabil & hemat arus puncak di dalam Box X3
+    WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
     WiFi.begin(cfg.ssid, cfg.pass);
     startCarMdnsService();
@@ -152,7 +155,31 @@ void loop() {
     Serial.println(F("[WiFi] Setup AP otomatis dimatikan setelah 10 menit idle (BLE tetap aktif)."));
   }
 
-  bool wifiTerhubung = (WiFi.status() == WL_CONNECTED);
+  // Manajemen daya WiFi STA adaptif (modem-sleep saat parkir/kontak OFF, full power saat kontak ON)
+  if (!inSetupApMode && !wifiCutoffByLowBatt) {
+    if (!kontakHidup && !wifiModemSleepActive) {
+      WiFi.setSleep(true);
+      wifiModemSleepActive = true;
+    } else if (kontakHidup && wifiModemSleepActive) {
+      WiFi.setSleep(false);
+      wifiModemSleepActive = false;
+    }
+  }
+
+  // Bangunkan kembali WiFi STA otomatis jika kontak ON atau tegangan aki pulih >= 12.0V
+  if (wifiCutoffByLowBatt && !inSetupApMode && (kontakHidup || cachedBatteryVolts >= 12.00f)) {
+    wifiCutoffByLowBatt = false;
+    battLowSinceMs = 0;
+    WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(WIFI_POWER_17dBm);
+    WiFi.setSleep(!kontakHidup);
+    wifiModemSleepActive = !kontakHidup;
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(cfg.ssid, cfg.pass);
+    Serial.println(F("[POWER] Aki pulih / kontak ON -> WiFi STA diaktifkan kembali."));
+  }
+
+  bool wifiTerhubung = (!wifiCutoffByLowBatt && WiFi.status() == WL_CONNECTED);
   if (!inSetupApMode) {
     if (!wifiTerhubung && wifiTerhubungPrev) {
       bip(1, 350, 0);
@@ -181,7 +208,24 @@ void loop() {
         batteryLowActive = false;
         broadcastStatusAll();
       }
+
+      // Proteksi aki kritis (< 11.40V terus-menerus selama 30 detik saat parkir):
+      // Matikan WiFi STA sementara (BLE 5.0 + RF 433MHz + tombol fisik tetap aktif penuh)
+      if (!inSetupApMode && !wifiCutoffByLowBatt && cachedBatteryVolts > 5.0f && cachedBatteryVolts < 11.40f) {
+        if (battLowSinceMs == 0) {
+          battLowSinceMs = now;
+        } else if (elapsedSince(now, battLowSinceMs) >= 30000UL) {
+          wifiCutoffByLowBatt = true;
+          wifiModemSleepActive = false;
+          WiFi.disconnect(false);
+          WiFi.mode(WIFI_OFF);
+          Serial.println(F("[POWER] Aki kritis <11.4V (30 dtk) -> WiFi STA dimatikan sementara (BLE & RF tetap aktif)."));
+        }
+      } else {
+        battLowSinceMs = 0;
+      }
     } else {
+      battLowSinceMs = 0;
       if (startState == START_IDLE && cachedBatteryVolts >= BATTERY_ENGINE_RUNNING_V && !engineDetectedByVolt) {
         engineDetectedByVolt = true;
         broadcastStatusAll();

@@ -469,21 +469,6 @@ internal fun GloveStarterOrbCanvas(
         null
     }
 
-    val breathState = if (ignitionOn && !isStarterPressed && !isStarterLocked && !isSmartActive) {
-        val transition = rememberInfiniteTransition(label = "glove_starter_breath_transition")
-        transition.animateFloat(
-            initialValue = 0.20f,
-            targetValue = 0.48f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1100, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "glove_starter_breath"
-        )
-    } else {
-        null
-    }
-
     val spinState = if (isStarterPressed || isSmartProcessing) {
         val transition = rememberInfiniteTransition(label = "glove_starter_spin_transition")
         transition.animateFloat(
@@ -507,7 +492,8 @@ internal fun GloveStarterOrbCanvas(
             isSmartActive -> (pulseGlow ?: 0.5f) * 0.85f
             isStarterLocked -> 0.08f
             isStarterPressed -> 0.54f
-            ignitionOn -> breathState?.value ?: 0.20f
+            // Static glow when riding with ignition ON to avoid continuous 60-120fps GPU redraws in Mode Stang
+            ignitionOn -> 0.34f
             else -> 0.08f
         }
         drawCircle(
