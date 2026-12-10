@@ -61,10 +61,36 @@ void actionKontakOn() {
   broadcastWsStatus();
 }
 
+inline bool isStarterInCooldown(unsigned long now) {
+  if (starterCooldownUntilMs == 0) return false;
+  if ((long)(now - starterCooldownUntilMs) >= 0) {
+    starterCooldownUntilMs = 0;
+    starterCrankBurstCount = 0;
+    starterBurstWindowStartMs = 0;
+    return false;
+  }
+  return true;
+}
+
+inline void recordStarterCrankAttempt(unsigned long now) {
+  if (starterBurstWindowStartMs == 0 || elapsedSince(now, starterBurstWindowStartMs) > STARTER_COOLDOWN_WINDOW_MS) {
+    starterBurstWindowStartMs = now;
+    starterCrankBurstCount = 1;
+  } else {
+    starterCrankBurstCount++;
+  }
+  if (starterCrankBurstCount >= STARTER_COOLDOWN_MAX_CRANKS) {
+    starterCooldownUntilMs = now + STARTER_COOLDOWN_LOCK_MS;
+    Serial.println(F("[STARTER] 3x crank berturut -> aktifkan jeda pendinginan dinamo 5 detik."));
+  }
+}
+
 void actionKontakOff() {
   stopFinderSequenceCompletely();
   if (!kontakOn && dsPhase == DS_IDLE && !starterOn && !starterPreDelayActive) {
     // Sudah OFF — perintah ke-2 diblokir/ditolak
+    warmupActive = false;
+    warmupEndAtMs = 0;
     broadcastWsStatus();
     return;
   }
@@ -75,11 +101,12 @@ void actionKontakOff() {
   physicalKeyOwnsKontak = false;
   physicalStarterOwnsCrank = false;
   rfAuthorizedStart = false;
+  warmupActive = false;
+  warmupEndAtMs = 0;
   autoStartReady = false; // Cegah langsung menyala lagi saat motor baru dimatikan di dekat motor
   nearCount = 0;
   awayCount = 0;
   setRelay(PIN_RELAY_STARTER, false);
-  setRelay(PIN_RELAY_REM, false);
   setRelay(PIN_RELAY_STANDAR, false);
   kontakOn = false;
   kontakTurnedOnAtMs = 0;
@@ -100,11 +127,18 @@ void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
     broadcastWsStatus();
     return;
   }
+  unsigned long nowMs = millis();
+  if (isStarterInCooldown(nowMs)) {
+    Serial.println(F("[STARTER] Dinamo dalam jeda pendinginan 5 dtk — perintah start ditahan."));
+    broadcastWsStatus();
+    return;
+  }
   if (dsPhase != DS_IDLE || starterOn || starterPreDelayActive || (kontakOn && engineStartedInCycle)) {
     // Proses starter/langsung hidup sudah berjalan atau mesin sudah hidup di siklus ini — perintah ke-2 diblokir
     broadcastWsStatus();
     return;
   }
+  recordStarterCrankAttempt(nowMs);
   stopFinderSequenceCompletely();
   bool wasAlarmActive = alarmTriggered;
   alarmTriggered = false;
@@ -122,8 +156,6 @@ void actionLangsungHidup(bool skipDefaultBeep = false, bool fromRf = false) {
   starterPreDelayActive = false;
   starterOwnerWsClient = -1;
   setRelay(PIN_RELAY_STARTER, false);
-  setRelay(PIN_RELAY_REM, false);
-  unsigned long nowMs = millis();
   bool wasKontakOn = kontakOn && kontakTurnedOnAtMs != 0;
   kontakOn = true;
   if (!wasKontakOn) {
@@ -149,6 +181,9 @@ void applyModeAman(bool withBeep) {
   stopFinderSequenceCompletely();
   autoStartReady = false;
   rfAuthorizedStart = false;
+  bengkelModeActive = false;
+  warmupActive = false;
+  warmupEndAtMs = 0;
   starterOwnerWsClient = -1;
   if (cfg.modeAman && !kontakOn && dsPhase == DS_IDLE && !starterOn && !starterPreDelayActive && !alarmTriggered) {
     // Mode Aman sudah aktif dan motor sudah mati — perintah ke-2 diblokir
@@ -172,7 +207,6 @@ void applyModeAman(bool withBeep) {
   smartKeyStarterActive = false;
   engineStartedInCycle = false;
   setRelay(PIN_RELAY_STARTER, false);
-  setRelay(PIN_RELAY_REM, false);
   setRelay(PIN_RELAY_STANDAR, false);
   setRelay(PIN_RELAY_KONTAK, false);
   if (wasAlarmActive) {
@@ -297,7 +331,6 @@ void stopStarterOutputKeepKontak() {
   starterOwnerWsClient = -1;
   physicalStarterOwnsCrank = false;
   setRelay(PIN_RELAY_STARTER, false);
-  setRelay(PIN_RELAY_REM, false);
   // Jika memakai kunci fisik (Mode Normal), biarkan D7 OFF agar standar samping bekerja sesuai pabrik;
   // jika dari Aplikasi/RF, pertahankan D7 ON selama Kontak ON agar motor tidak mati oleh standar samping
   if (physicalKeyOwnsKontak || !kontakOn) {
@@ -315,12 +348,19 @@ void actionStarterPress(int8_t wsClientNum = -1) {
     broadcastWsStatus();
     return;
   }
+  unsigned long nowMs = millis();
+  if (isStarterInCooldown(nowMs)) {
+    Serial.println(F("[STARTER] Dinamo dalam jeda pendinginan 5 dtk — tekan starter ditahan."));
+    broadcastWsStatus();
+    return;
+  }
   // Tanpa sensor RPM/mesin, tombol Starter manual boleh ditekan berulang selama Kontak ON (jika mesin belum menyala)
   if (starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
     // Starter sudah aktif / sedang proses Direct Start — cegah tumpang tindih
     broadcastWsStatus();
     return;
   }
+  recordStarterCrankAttempt(nowMs);
   stopFinderSequenceCompletely();
   bool wasAlarmActive = alarmTriggered;
   alarmTriggered = false;
@@ -335,10 +375,9 @@ void actionStarterPress(int8_t wsClientNum = -1) {
   autoStartLockedAway = false;
 
   setRelay(PIN_RELAY_STANDAR, true);
-  setRelay(PIN_RELAY_REM, true);
 
   starterPreDelayActive = true; // Jeda sinkron 180ms sebelum crank D5
-  starterPreDelayMs = millis();
+  starterPreDelayMs = nowMs;
   starterOn = false;
   starterOwnerWsClient = wsClientNum;
 
@@ -525,4 +564,80 @@ bool actionSetStarterCalibration(uint16_t crankMs, uint16_t pumpDelayMs) {
   Serial.println(F("ms"));
   broadcastWsStatus();
   return true;
+}
+
+void actionModeBengkelOn() {
+  stopFinderSequenceCompletely();
+  if (bengkelModeActive && !cfg.modeAman && !alarmTriggered) {
+    broadcastWsStatus();
+    return;
+  }
+  bengkelModeActive = true;
+  bool wasAlarmActive = alarmTriggered;
+  alarmTriggered = false;
+  alarmHornPulse = false;
+  if (wasAlarmActive) {
+    setRelay(PIN_RELAY_BEEP, false);
+  }
+  autoStartReady = false;
+  autoStartLockedAway = false;
+  if (cfg.modeAman) {
+    cfg.modeAman = false;
+    saveConfig();
+  }
+  if ((physicalKeyStable || readPhysicalKontakOn()) && !kontakOn) {
+    physicalKeyLastRaw = true;
+    physicalKeyStable = true;
+    physicalKeyOwnsKontak = true;
+    actionKontakOnPhysicalFactory(false);
+  }
+  queueBeep(2);
+  Serial.println(F("[BENGKEL] Mode Bengkel/Valet AKTIF (sensor getar, auto-start & failsafe hotspot nonaktif sementara)."));
+  broadcastWsStatus();
+}
+
+void actionModeBengkelOff() {
+  if (!bengkelModeActive) {
+    broadcastWsStatus();
+    return;
+  }
+  bengkelModeActive = false;
+  queueBeep(1);
+  Serial.println(F("[BENGKEL] Mode Bengkel/Valet NONAKTIF (proteksi normal aktif kembali)."));
+  broadcastWsStatus();
+}
+
+void actionPemanasanStart(unsigned long durationMs = WARMUP_DEFAULT_MS) {
+  if (!isAppWifiControlAllowed() || inSetupApMode) {
+    broadcastWsStatus();
+    return;
+  }
+  unsigned long safeDur = constrain(durationMs, WARMUP_MIN_MS, WARMUP_MAX_MS);
+  if (!kontakOn || !engineStartedInCycle) {
+    unsigned long nowMs = millis();
+    if (isStarterInCooldown(nowMs)) {
+      broadcastWsStatus();
+      return;
+    }
+    actionLangsungHidup();
+    if (!kontakOn) return;
+  }
+  warmupActive = true;
+  warmupEndAtMs = millis() + safeDur;
+  Serial.print(F("[WARMUP] Pemanasan mesin native aktif -> auto-cutoff "));
+  Serial.print(safeDur / 1000UL);
+  Serial.println(F(" dtk."));
+  broadcastWsStatus();
+}
+
+void actionPemanasanBatal() {
+  if (!warmupActive) {
+    broadcastWsStatus();
+    return;
+  }
+  warmupActive = false;
+  warmupEndAtMs = 0;
+  queueBeep(1);
+  Serial.println(F("[WARMUP] Timer pemanasan mesin dibatalkan."));
+  broadcastWsStatus();
 }

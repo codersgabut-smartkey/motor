@@ -94,6 +94,9 @@ bool     alarmPintuAktif         = false;
 bool     alarmRemAktif           = false;
 bool     alarmRemBunyi           = false;
 bool     siapAlarmRem            = true;
+bool     bengkelModeActive       = false;
+bool     remoteStartActive       = false;
+unsigned long remoteStartEndAtMs = 0;
 bool     otaRebootPending        = false;
 unsigned long otaRebootAtMs      = 0;
 
@@ -154,7 +157,6 @@ bool                    aux1Latched     = false;
 bool                    aux2Latched     = false;
 
 inline void flushRelayShiftRegister() {
-#if PCB_V43_X3
   portENTER_CRITICAL(&srMux);
   uint8_t val = relayShiftState;
   digitalWrite(PIN_SR_LATCH, LOW);
@@ -165,11 +167,9 @@ inline void flushRelayShiftRegister() {
   }
   digitalWrite(PIN_SR_LATCH, HIGH);
   portEXIT_CRITICAL(&srMux);
-#endif
 }
 
 inline void setRelayPin(uint8_t pinOrBit, bool on) {
-#if PCB_V43_X3
   if (pinOrBit < 8) {
     portENTER_CRITICAL(&srMux);
     if (on) relayShiftState |= (uint8_t)(1U << pinOrBit);
@@ -179,9 +179,6 @@ inline void setRelayPin(uint8_t pinOrBit, bool on) {
   } else {
     digitalWrite(pinOrBit, on ? HIGH : LOW);
   }
-#else
-  digitalWrite(pinOrBit, on ? HIGH : LOW);
-#endif
 }
 
 // Forward declarations
@@ -193,7 +190,7 @@ void flushConfigNow();
 void setModeAman(bool aktif);
 void aksiKunciPintu();
 void aksiBukaPintu();
-void aksiStartMesin();
+void aksiStartMesin(bool isRemoteStart = false, unsigned long cutoffMs = REMOTE_START_CUTOFF_MS);
 void aksiMatikanMesin(bool autoUnlockPintu = false);
 void aksiKontakOn();
 void aksiAcOn();

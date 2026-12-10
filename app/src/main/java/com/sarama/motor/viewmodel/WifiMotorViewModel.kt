@@ -1688,21 +1688,32 @@ class WifiMotorViewModel(
         viewModelScope.launch {
             repository.updateValetModeEnabled(next)
             if (isConnectedLive) {
-                if (next) {
-                    // Mode Bengkel / Cuci Steam: nonaktifkan sementara alarm, sensor dekat & sensor getar
-                    // Beri jeda 380ms antar perintah agar tidak terkena debounce 320ms atau antrean ESP/BLE
-                    executeAction(if (isCar) MotorAction.CAR_MODE_NORMAL else MotorAction.MODE_NORMAL)
-                    if (effectiveAutoStart) {
-                        delay(380L)
-                        executeAction(if (isCar) MotorAction.CAR_PROXIMITY_OFF else MotorAction.AUTO_START_OFF)
-                    }
-                    if (!isCar && effectiveVib) {
-                        delay(380L)
-                        executeAction(MotorAction.VIBRATION_SENSOR_OFF)
-                    }
+                val nativeAction = when {
+                    isCar && next -> MotorAction.CAR_VALET_ON
+                    isCar -> MotorAction.CAR_VALET_OFF
+                    next -> MotorAction.VALET_ON
+                    else -> MotorAction.VALET_OFF
+                }
+                val nativeRes = repository.executeAction(action = nativeAction)
+                if (nativeRes is com.sarama.motor.network.MotorCommandResult.Success) {
+                    applyParsedStatus(
+                        nativeRes.parsedStatus,
+                        nativeRes.latencyMs,
+                        if (next) "Mode Bengkel aktif di modul" else "Mode Bengkel dinonaktifkan"
+                    )
                 } else {
-                    // Keluar Mode Bengkel: aktifkan kembali sensor getar motor bila sebelumnya mati
-                    if (!isCar && !effectiveVib) {
+                    // Fallback aman untuk firmware lama yang belum mendukung fitur/bengkel/on|off
+                    if (next) {
+                        executeAction(if (isCar) MotorAction.CAR_MODE_NORMAL else MotorAction.MODE_NORMAL)
+                        if (effectiveAutoStart) {
+                            delay(380L)
+                            executeAction(if (isCar) MotorAction.CAR_PROXIMITY_OFF else MotorAction.AUTO_START_OFF)
+                        }
+                        if (!isCar && effectiveVib) {
+                            delay(380L)
+                            executeAction(MotorAction.VIBRATION_SENSOR_OFF)
+                        }
+                    } else if (!isCar && !effectiveVib) {
                         executeAction(MotorAction.VIBRATION_SENSOR_ON)
                     }
                 }

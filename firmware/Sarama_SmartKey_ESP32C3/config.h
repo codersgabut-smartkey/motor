@@ -35,6 +35,8 @@ const char*    BLE_NAME_PREFIX   = "Bikora_";
 // Saklar Produksi Massal Setup AP (true = terkunci Serial unik per unit, bukan sandi default)
 #define        COMMERCIAL_LOCKED_SETUP_AP true
 #define        SETUP_AP_USE_SERIAL_PASS   COMMERCIAL_LOCKED_SETUP_AP
+#define        HTTP_HMAC_REQUIRED         true  // Strict HTTP HMAC-SHA256 anti-replay untuk semua perintah kontrol
+#define        RF_STATIC_ALLOW_UNLOCK_START false // Anti-replay: RF 433MHz statis hanya boleh LOCK/STOP/FINDER kecuali BLE HP terautentikasi dekat
 const char*    SETUP_AP_PASS     = "srmkey1234"; // Hanya fallback jika COMMERCIAL_LOCKED_SETUP_AP=false
 const unsigned long SETUP_AP_IDLE_TIMEOUT_MS = 600000UL;
 const uint16_t HTTP_PORT          = 80;
@@ -47,7 +49,6 @@ const char*    UDP_DISCOVERY_MAGIC = "BIKORA_DISCOVER_V1";
 #define PIN_RELAY_KONTAK         5    // GPIO5  -> ULN2003 IN2/OUT2 -> K1 KONTAK (Relay HKE 15A, Active-HIGH)
 #define PIN_RELAY_STARTER        6    // GPIO6  -> ULN2003 IN1+IN6  -> K2 STARTER + K3 REM paralel (2x Relay HKE 15A, Active-HIGH)
 #define PIN_RELAY_STANDAR        7    // GPIO7  -> ULN2003 IN5/OUT5 -> K4 STANDAR (Relay HKE 15A, Active-HIGH)
-#define PIN_RELAY_REM            255  // NC (koil Relay REM paralel dgn STARTER di GPIO6)
 #define PIN_RELAY_JOK            20   // GPIO20 -> ULN2003 IN4/OUT4 -> K5 JOK (Relay HKE 15A, Active-HIGH, bebas boot-glitch!)
 #define PIN_RELAY_BEEP           21   // GPIO21 -> ULN2003 IN3/OUT3 -> K6 BEEP (Relay HKE 15A, Active-HIGH)
 #define PIN_BEEP_ACTIVE_LOW      false
@@ -96,6 +97,10 @@ const unsigned long FUEL_PUMP_MAX_MS           = 4000UL;
 const unsigned long AUTO_CRANK_MS              = 1000UL;
 const unsigned long STARTER_CRANK_MIN_MS       = 400UL;
 const unsigned long STARTER_CRANK_MAX_MS       = 2500UL;
+const unsigned long WARMUP_DEFAULT_MS          = 180000UL;    // Default pemanasan mesin native 3 menit (auto-cutoff aman meski HP padam)
+const unsigned long WARMUP_MIN_MS              = 30000UL;     // Minimum 30 detik
+const unsigned long WARMUP_MAX_MS              = 600000UL;    // Maksimum 10 menit
+const unsigned long AUTO_RELOCK_IDLE_MS        = 45000UL;     // OEM Re-Arm: auto-lock kembali ke Mode Aman bila 45 dtk tidak ada kontak ON setelah Unlock
 const unsigned long JOK_PULSE_MS               = 1000UL;
 const unsigned long MODE_AMAN_ALARM_MS         = 10000UL;
 const unsigned long ALARM_ON_MS                = 180UL;
@@ -135,9 +140,6 @@ const unsigned long FINDER_BURST_GAP_MS        = 3000UL;
 const uint8_t       FINDER_TOTAL_BURSTS        = 3;
 
 // --- Parameter Sistem Internal ---
-const uint8_t       EEPROM_MAGIC_V1                  = 0xC4;
-const uint8_t       EEPROM_MAGIC_V2                  = 0xC5;
-const uint8_t       EEPROM_MAGIC_V3                  = 0xC6;
 const uint8_t       EEPROM_MAGIC_V4                  = 0xC7;
 const uint8_t       EEPROM_MAGIC                     = 0xC8;
 const unsigned long EEPROM_DEBOUNCE_MS               = 4500UL;

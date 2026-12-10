@@ -31,17 +31,9 @@ void prosesInputFisikMobil(unsigned long now) {
     resetBtnHoldStart = 0;
   }
 
-  // 1. Debounce Pedal Rem (U4 PC817C) & Rem Tangan/Netral HBK (U7 PC817C)
-#if PCB_V43_X3
-  // PCB V4.3 Box X3: Pin mandiri masing-masing (Active-LOW saat optocoupler ON)
+  // 1. Debounce Pedal Rem (U4 PC817C) & Rem Tangan/Netral HBK (U7 PC817C) — PCB V4.3 Box X3
   bool rawRem       = (digitalRead(PIN_REM) == LOW);
   bool rawHandbrake = (digitalRead(PIN_HBK) == LOW);
-#else
-  // PCB V4.1/V4.2 Legacy: 2-level ADC ladder pada GPIO3
-  uint32_t remAdcMv = (uint32_t)analogReadMilliVolts(PIN_REM);
-  bool rawRem = (remAdcMv >= 1750UL);
-  bool rawHandbrake = (remAdcMv >= 700UL && remAdcMv < 1750UL) || (remAdcMv >= 2240UL && remAdcMv < 2650UL);
-#endif
   if (rawHandbrake != handbrakeLastRaw) {
     handbrakeLastRaw = rawHandbrake;
     handbrakeChangedMs = now;
@@ -58,7 +50,27 @@ void prosesInputFisikMobil(unsigned long now) {
   if (elapsedSince(now, remChangedMs) >= DEBOUNCE_INPUT_MS && rawRem != remStable) {
     remStable = rawRem;
     if (remStable) {
-      if (alarmRemAktif && siapAlarmRem) {
+      // OEM Keyless Takeover / Anti-Hijack saat mesin menyala dari Remote Start
+      if (remoteStartActive && mesinHidup) {
+        const bool ownerPresent = (bleClientConnected && bleClientAuthed) ||
+                                  (WiFi.status() == WL_CONNECTED) ||
+                                  bengkelModeActive;
+        if (ownerPresent) {
+          remoteStartActive  = false;
+          remoteStartEndAtMs = 0;
+          bip(1, 90, 0);
+          Serial.println(F("[TAKEOVER] Rem diinjak dengan HP terautentikasi -> berpindah mulus ke mode berkendara!"));
+          broadcastStatusAll();
+        } else {
+          Serial.println(F("[ANTI-HIJACK] Rem diinjak saat Remote Start TANPA HP terautentikasi -> matikan mesin & kunci!"));
+          aksiMatikanMesin(false);
+          setModeAman(true);
+          aksiKunciPintu();
+          bip(10, 140, 140, true);
+          return;
+        }
+      }
+      if (alarmRemAktif && siapAlarmRem && !bengkelModeActive) {
         alarmRemBunyi = true;
         siapAlarmRem  = false;
         bip(30, 100, 150, true);
@@ -66,7 +78,7 @@ void prosesInputFisikMobil(unsigned long now) {
       }
       if (mesinHidup) {
         countInjakRem++;
-        if (countInjakRem == 2 && !pintuTerkunci && cfg.autoLockRem) {
+        if (countInjakRem == 2 && !pintuTerkunci && cfg.autoLockRem && !bengkelModeActive) {
           countInjakRem = 0;
           aksiKunciPintu();
         } else if (countInjakRem >= 3) {
@@ -89,7 +101,7 @@ void prosesInputFisikMobil(unsigned long now) {
       if (tombolStable) {
         if (remStable) {
           if (!mesinHidup && startState == START_IDLE) {
-            aksiStartMesin();
+            aksiStartMesin(false);
           } else {
             aksiMatikanMesin(true);
           }
@@ -109,27 +121,13 @@ void prosesInputFisikMobil(unsigned long now) {
     }
   }
 
-  // 3. Sensor Pintu (U5 PC817C) & Sensor Getar SW-420
+  // 3. Sensor Pintu (U5 PC817C, GPIO4 Active-LOW) & Sensor Getar SW-420 (GPIO6 HIGH)
   static unsigned long vibStartMs = 0;
   static unsigned long doorStartMs = 0;
-#if PCB_V43_X3
-  // PCB V4.3 Box X3: Pin mandiri (GPIO4 Active-LOW pintu buka, GPIO6 HIGH getar SW-420)
   bool pintuBuka  = (digitalRead(PIN_SENSOR) == LOW);
   bool getarAktif = (digitalRead(PIN_VIB) == HIGH);
-#else
-  int samples[5];
-  for (int i = 0; i < 5; i++) samples[i] = analogRead(PIN_SENSOR);
-  for (int i = 0; i < 4; i++) {
-    for (int j = i + 1; j < 5; j++) {
-      if (samples[j] < samples[i]) { int t = samples[i]; samples[i] = samples[j]; samples[j] = t; }
-    }
-  }
-  int adcSensor = samples[2]; // Median 5 sampel (kebal spike EMI busi/alternator)
-  bool pintuBuka = (adcSensor >= 2100);
-  bool getarAktif = (adcSensor >= 900 && adcSensor < 2100);
-#endif
 
-  if (pintuTerkunci && !mesinHidup && !alarmPintuAktif) {
+  if (pintuTerkunci && !mesinHidup && !alarmPintuAktif && !bengkelModeActive) {
     if (pintuBuka) {
       vibStartMs = 0;
       if (doorStartMs == 0) doorStartMs = now;
@@ -211,7 +209,7 @@ void prosesRemoteRF(unsigned long now) {
         aksiMatikanMesin(false);
       } else if (rfSensitiveAllowed) {
         setModeAman(false);
-        aksiStartMesin();
+        aksiStartMesin(true);
       } else {
         Serial.println(F("[RF] Remote Start ditolak (anti-replay: hubungkan BLE terautentikasi)."));
       }

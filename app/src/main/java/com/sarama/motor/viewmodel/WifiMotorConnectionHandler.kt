@@ -194,6 +194,9 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             if (event.vibrationSensorOn != null && inFlightVibrationSensorSeq == 0L && event.vibrationSensorOn != currentSettings.vibrationSensorEnabled) {
                 repository.updateVibrationSensorEnabled(event.vibrationSensorOn)
             }
+            if (event.valetModeOn != null && event.valetModeOn != currentSettings.valetModeEnabled) {
+                repository.updateValetModeEnabled(event.valetModeOn)
+            }
 
             val prevStateBeforePush = transientState.value
             val validThreshold = event.rssiThreshold?.takeIf { it in -95..-40 }

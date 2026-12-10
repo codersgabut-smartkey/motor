@@ -9,55 +9,6 @@ WebSocketsServer webSocket(WS_PORT);
 WiFiUDP          discoveryUdp;
 RCSwitch rfSwitch = RCSwitch();
 
-struct LegacyPersistStateV1 {
-  uint8_t  magic;
-  bool     modeAman;
-  bool     silentMode;
-  bool     remoteFisikOn;
-  bool     autoStartOn;
-  int8_t   rssiThreshold;
-  uint32_t rfNormal;
-  uint32_t rfAman;
-  uint32_t rfBeep;
-  uint32_t rfStartStop;
-};
-
-struct LegacyPersistStateV2 {
-  uint8_t  magic;
-  bool     modeAman;
-  bool     silentMode;
-  bool     remoteFisikOn;
-  bool     autoStartOn;
-  int8_t   rssiThreshold;
-  uint32_t rfNormal;
-  uint32_t rfAman;
-  uint32_t rfBeep;
-  uint32_t rfStartStop;
-  bool     wifiProvisioned;
-  char     wifiSsid[33];
-  char     wifiPass[65];
-  char     deviceSerial[24];
-};
-
-struct LegacyPersistStateV3 {
-  uint8_t  magic;
-  bool     modeAman;
-  bool     silentMode;
-  bool     remoteFisikOn;
-  bool     autoStartOn;
-  int8_t   rssiThreshold;
-  uint32_t rfNormal;
-  uint32_t rfAman;
-  uint32_t rfBeep;
-  uint32_t rfStartStop;
-  bool     wifiProvisioned;
-  char     wifiSsid[33];
-  char     wifiPass[65];
-  char     deviceSerial[24];
-  uint16_t starterCrankMs;
-  uint16_t fuelPumpDelayMs;
-};
-
 struct LegacyPersistStateV4 {
   uint8_t  magic;
   bool     modeAman;
@@ -184,10 +135,16 @@ unsigned long wsClientConnectedMs[WEBSOCKETS_SERVER_CLIENT_MAX]   = { 0 };
 uint8_t       authFailCount                                       = 0;
 unsigned long authLockedUntilMs                                   = 0;
 
-// --- Direct Start & Buzzer ---
+// --- Direct Start, Pemanasan Native, Mode Bengkel & OEM Auto-Relock ---
 enum DirectStartPhase { DS_IDLE, DS_WAIT_PUMP, DS_CRANKING };
 DirectStartPhase dsPhase   = DS_IDLE;
 unsigned long    dsTimerMs = 0;
+
+bool             bengkelModeActive   = false;
+bool             warmupActive        = false;
+unsigned long    warmupEndAtMs       = 0;
+bool             autoRelockArmed     = false;
+unsigned long    autoRelockStartedMs = 0;
 
 uint8_t       beepRemaining           = 0;
 bool          beepIsHigh              = false;

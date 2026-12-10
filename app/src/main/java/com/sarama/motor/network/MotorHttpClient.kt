@@ -141,6 +141,172 @@ class MotorHttpClient(
         }
     }
 
+    private val httpNonceCache = ConcurrentHashMap<String, String>()
+
+    private fun isUtilityLegacyPath(cleanCmd: String): Boolean {
+        val lower = cleanCmd.trim().lowercase(java.util.Locale.US)
+        return lower == "sistem/info" ||
+            lower == "sistem/diagnostik" ||
+            lower == "ota" ||
+            lower == "startercal" ||
+            lower == "rf" ||
+            lower.startsWith("rf") ||
+            lower.startsWith("setup/")
+    }
+
+    private fun computeHttpHmacHex(serial: String, nonce: String, cmdPath: String): String {
+        val upperKey = serial.trim().uppercase(java.util.Locale.US).toByteArray(Charsets.UTF_8)
+        val normCmd = cmdPath.trim().removePrefix("/").lowercase(java.util.Locale.US)
+        val message = "${nonce.trim().lowercase(java.util.Locale.US)}:$normCmd".toByteArray(Charsets.UTF_8)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(upperKey, "HmacSHA256"))
+        val digest = mac.doFinal(message)
+        val hex = StringBuilder(digest.size * 2)
+        for (b in digest) {
+            val v = b.toInt() and 0xFF
+            hex.append("0123456789abcdef"[v ushr 4])
+            hex.append("0123456789abcdef"[v and 0x0F])
+        }
+        return hex.toString()
+    }
+
+    private fun fetchHttpNonce(client: OkHttpClient, ip: String, port: Int): String? {
+        val nonceUrl = HttpUrl.Builder()
+            .scheme("http")
+            .host(ip)
+            .port(port)
+            .addPathSegment("auth")
+            .addPathSegment("nonce")
+            .build()
+        val req = Request.Builder()
+            .url(nonceUrl)
+            .get()
+            .header("Connection", "close")
+            .header("User-Agent", "Sarama_SmartKey-Android/${BuildConfig.VERSION_NAME}")
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val headerNonce = resp.header("X-Next-Nonce")?.trim().orEmpty()
+                if (headerNonce.length == 32) {
+                    httpNonceCache["$ip:$port"] = headerNonce
+                    return headerNonce
+                }
+                val bodyStr = resp.peekBody(1024L).string().trim()
+                val jsonNonce = JSONObject(bodyStr).optString("nonce", "").trim()
+                if (jsonNonce.length == 32) {
+                    httpNonceCache["$ip:$port"] = jsonNonce
+                    jsonNonce
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Mengirim perintah kontrol melalui jalur HTTP + HMAC-SHA256 (/cmd/<perintah>) tanpa mengirim
+     * plaintext Serial Number di URL. Mengembalikan null jika modul adalah firmware lama (404)
+     * agar pemanggil otomatis fallback ke jalur legacy.
+     */
+    private fun trySendHttpHmacCommand(
+        client: OkHttpClient,
+        cleanIp: String,
+        port: Int,
+        cleanSerial: String,
+        cleanCmd: String
+    ): MotorCommandResult? {
+        val hostKey = "$cleanIp:$port"
+        val hmacUrl = try {
+            val b = HttpUrl.Builder()
+                .scheme("http")
+                .host(cleanIp)
+                .port(port)
+                .addPathSegment("cmd")
+            cleanCmd.split("/").filter { it.isNotBlank() }.forEach { seg ->
+                if (PERCENT_ENCODED_REGEX.containsMatchIn(seg)) {
+                    b.addEncodedPathSegment(seg)
+                } else {
+                    b.addPathSegment(seg)
+                }
+            }
+            b.build()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+
+        var nonce = httpNonceCache.remove(hostKey) ?: fetchHttpNonce(client, cleanIp, port) ?: return null
+        repeat(2) { attempt ->
+            val sig = computeHttpHmacHex(cleanSerial, nonce, cleanCmd)
+            val request = Request.Builder()
+                .url(hmacUrl)
+                .get()
+                .header("Connection", "close")
+                .header("User-Agent", "Sarama_SmartKey-Android/${BuildConfig.VERSION_NAME}")
+                .header("X-Auth-Nonce", nonce)
+                .header("X-Auth-Sig", sig)
+                .build()
+            val startTime = System.currentTimeMillis()
+            try {
+                client.newCall(request).execute().use { response ->
+                    val latency = (System.currentTimeMillis() - startTime).coerceAtLeast(1L)
+                    response.header("X-Next-Nonce")?.trim()?.takeIf { it.length == 32 }?.let {
+                        httpNonceCache[hostKey] = it
+                    }
+                    if (response.code == 404) {
+                        // Firmware lama belum mendukung /cmd/ HMAC -> fallback ke jalur legacy
+                        return null
+                    }
+                    if (response.code == 401 && attempt == 0) {
+                        // Nonce mungkin kedaluwarsa/reset -> ambil nonce segar dari header atau /auth/nonce lalu coba 1x lagi
+                        val retryNonce = httpNonceCache.remove(hostKey) ?: fetchHttpNonce(client, cleanIp, port)
+                        if (retryNonce != null) {
+                            nonce = retryNonce
+                            return@repeat
+                        }
+                    }
+                    val rawBody = response.peekBody(MAX_RESPONSE_BYTES).string().trim()
+                    val parsed = parseModuleResponse(rawBody)
+                    val handshake = if (parsed == null || rawBody.indexOf('{') >= 0) {
+                        EspHandshakeParser.detectAndParseJson(rawBody)
+                    } else {
+                        null
+                    }
+                    val summary = when {
+                        handshake != null -> "Perangkat dikenali (${handshake.features.size} fitur)"
+                        parsed != null -> "Terhubung"
+                        else -> rawBody.take(120).ifEmpty { "Berhasil" }
+                    }
+                    return if (response.isSuccessful) {
+                        MotorCommandResult.Success(
+                            statusCode = response.code,
+                            body = summary,
+                            parsedStatus = parsed,
+                            latencyMs = latency,
+                            url = hmacUrl.toString(),
+                            rawBody = rawBody,
+                            parsedHandshake = handshake
+                        )
+                    } else {
+                        MotorCommandResult.Failure(
+                            message = rawBody.take(160).ifBlank { "Perintah HTTP HMAC ditolak (HTTP ${response.code})" },
+                            statusCode = response.code,
+                            url = hmacUrl.toString()
+                        )
+                    }
+                }
+            } catch (e: IOException) {
+                return MotorCommandResult.Failure(
+                    message = "Koneksi HTTP HMAC terputus: ${e.message ?: "timeout"}",
+                    url = hmacUrl.toString()
+                )
+            }
+        }
+        return null
+    }
+
     suspend fun sendModuleCommand(
         ip: String,
         port: Int,
@@ -166,6 +332,22 @@ class MotorHttpClient(
         val cleanCmd = sanitizeCommandPath(encodedCommand)
         if (cleanCmd.isBlank() || cleanCmd.contains("..") || cleanSerial.contains("..")) {
             return@withContext MotorCommandResult.Failure("Format perintah tidak valid.")
+        }
+
+        val client = clientForTimeout(timeoutMs)
+
+        // Prioritaskan jalur HTTP + HMAC-SHA256 (/cmd/<perintah>) agar Serial tidak pernah muncul di URL
+        if (cleanSerial.isNotBlank() && queryParam == null && !isUtilityLegacyPath(cleanCmd)) {
+            val hmacResult = trySendHttpHmacCommand(
+                client = client,
+                cleanIp = cleanIp,
+                port = port,
+                cleanSerial = cleanSerial,
+                cleanCmd = cleanCmd
+            )
+            if (hmacResult != null) {
+                return@withContext hmacResult
+            }
         }
 
         val finalUrl = try {
@@ -197,8 +379,6 @@ class MotorHttpClient(
             .header("Connection", "close")
             .header("User-Agent", "Sarama_SmartKey-Android/${BuildConfig.VERSION_NAME}")
             .build()
-
-        val client = clientForTimeout(timeoutMs)
 
         val startTime = System.currentTimeMillis()
         try {

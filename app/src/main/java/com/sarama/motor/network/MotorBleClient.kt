@@ -347,6 +347,8 @@ class MotorBleClient(private val context: Context) {
             val moduleTempC = (parsed["tempC"] as? Number)?.toFloat()?.takeIf { it > -30.0f && it < 140.0f && it != 0.0f }
             val batteryLow = parsed["battLow"] as? Boolean
             val batteryOvercharge = parsed["battHigh"] as? Boolean
+            val valetMode = parsed["bengkel"] as? Boolean
+            val firmwareWarmup = (parsed["warmup"] as? Boolean) ?: (parsed["remote_start"] as? Boolean)
 
             val cmdDeferredToComplete: Pair<CompletableDeferred<MotorCommandResult.Success>, Long>? =
                 synchronized(lock) {
@@ -392,7 +394,9 @@ class MotorBleClient(private val context: Context) {
                     moduleTempC = moduleTempC,
                     batteryLow = batteryLow,
                     batteryOvercharge = batteryOvercharge,
-                    bleConnected = true
+                    bleConnected = true,
+                    valetModeOn = valetMode,
+                    firmwareWarmupOn = firmwareWarmup
                 )
             )
             onStatusJson(text)

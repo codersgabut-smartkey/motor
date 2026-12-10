@@ -347,8 +347,8 @@ void updateWifiStation(unsigned long now) {
   unsigned long lostMs = (disconnectStartedMs > 0) ? elapsedSince(now, disconnectStartedMs) : 0UL;
 
   // Peringatan buzzer cepat pada 4 detik terakhir (detik 6..10) jika kontak masih ON dari kontrol WiFi App
-  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2 atau Remote Fisik RF Tombol 4)
-  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak && !bleClientConnected;
+  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2, Remote RF, BLE, atau Mode Bengkel)
+  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak && !bleClientConnected && !bengkelModeActive;
   if (hotspotEverConnected &&
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
@@ -381,7 +381,7 @@ void updateWifiStation(unsigned long now) {
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
       lostMs >= HOTSPOT_LOSS_TIMEOUT_MS) {
-    if (rfAuthorizedStart || physicalKeyOwnsKontak || bleClientConnected) {
+    if (rfAuthorizedStart || physicalKeyOwnsKontak || bleClientConnected || bengkelModeActive) {
       failSafeTriggered = true;
     } else {
       bool wasEngineOrKontakActive = kontakOn || dsPhase != DS_IDLE || starterOn || starterPreDelayActive;
@@ -400,6 +400,7 @@ void updateWifiStation(unsigned long now) {
   // 12 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing)
   if (!kontakOn &&
       !bleClientConnected &&
+      !bengkelModeActive &&
       cfg.rfNormal != 0 &&
       (elapsedSince(now, lastConnectedActivityMs) >= IDLE_SLEEP_TIMEOUT_MS)) {
     enterPowerSaveSleep();
@@ -440,7 +441,7 @@ void updateWifiStation(unsigned long now) {
 }
 
 void updateAutoStartRssi(unsigned long now) {
-  if (!cfg.autoStartOn || sleepModeActive) return;
+  if (!cfg.autoStartOn || sleepModeActive || bengkelModeActive) return;
   if (cfg.modeAman && !autoStartLockedAway) return;
   if (elapsedSince(now, lastAutoCheckMs) < AUTO_START_CHECK_MS) return;
   lastAutoCheckMs = now;

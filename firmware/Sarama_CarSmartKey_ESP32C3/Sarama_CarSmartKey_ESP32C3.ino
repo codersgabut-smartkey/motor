@@ -43,8 +43,7 @@ void startCarMdnsService() {
 }
 
 void setup() {
-  // Amankan seluruh relay & output sebelum apapun (anti-glitch saat boot)
-#if PCB_V43_X3
+  // Amankan seluruh relay & output sebelum apapun (anti-glitch saat boot PCB V4.3 X3)
   digitalWrite(PIN_SR_LATCH, LOW); pinMode(PIN_SR_LATCH, OUTPUT);
   digitalWrite(PIN_SR_CLK, LOW);   pinMode(PIN_SR_CLK, OUTPUT);
   digitalWrite(PIN_SR_DATA, LOW);  pinMode(PIN_SR_DATA, OUTPUT);
@@ -60,24 +59,12 @@ void setup() {
   pinMode(PIN_SENSOR, INPUT);      // Optocoupler U5 Active-LOW
   pinMode(PIN_HBK, INPUT);         // Optocoupler U7 Active-LOW
   pinMode(PIN_VIB, INPUT_PULLDOWN);// SW-420 HIGH saat getar
-#else
-  digitalWrite(PIN_KONTAK, LOW);  pinMode(PIN_KONTAK, OUTPUT);
-  digitalWrite(PIN_AC, LOW);      pinMode(PIN_AC, OUTPUT);
-  digitalWrite(PIN_STARTER, LOW); pinMode(PIN_STARTER, OUTPUT);
-  digitalWrite(PIN_BUKA, LOW);    pinMode(PIN_BUKA, OUTPUT);
-  digitalWrite(PIN_KUNCI, LOW);   pinMode(PIN_KUNCI, OUTPUT);
-  digitalWrite(PIN_BUZZER, LOW);  pinMode(PIN_BUZZER, OUTPUT);
-  digitalWrite(PIN_SEIN, LOW);    pinMode(PIN_SEIN, OUTPUT);
-
-  pinMode(PIN_REM, INPUT_PULLDOWN);
-  pinMode(PIN_SENSOR, INPUT_PULLDOWN);
-#endif
   pinMode(PIN_RESET_BTN, INPUT_PULLUP);
   pinMode(PIN_RF_RX, INPUT);
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
 
-#if !PCB_V43_X3 || ARDUINO_USB_CDC_ON_BOOT
+#if ARDUINO_USB_CDC_ON_BOOT
   // Pada PCB V4.3, GPIO20/21 adalah AUX1/AUX2 — hanya buka Serial jika USB-CDC aktif
   // agar UART0 tidak membajak pin AUX1/AUX2 saat compile manual tanpa CDCOnBoot=cdc.
   Serial.begin(115200);

@@ -64,6 +64,10 @@ enum class MotorAction(
     REMOTE_OFF("Remote RF OFF", "fitur/remote_rf/off"),
     VIBRATION_SENSOR_ON("Sensor Getar ON", "fitur/getar/on"),
     VIBRATION_SENSOR_OFF("Sensor Getar OFF", "fitur/getar/off"),
+    VALET_ON("Mode Bengkel ON", "fitur/bengkel/on"),
+    VALET_OFF("Mode Bengkel OFF", "fitur/bengkel/off"),
+    WARMUP_START("Pemanasan Mesin", "mesin/pemanasan"),
+    WARMUP_CANCEL("Batal Pemanasan", "mesin/pemanasan/batal"),
     JARAK_PLUS("Jarak Auto-Start Jauh", "fitur/proximity/jauh"),
     JARAK_MIN("Jarak Auto-Start Dekat", "fitur/proximity/dekat"),
     FIND_MOTOR("Cari Motor", "pencarian/bunyi"),
@@ -97,7 +101,10 @@ enum class MotorAction(
     CAR_PROXIMITY_ON("Proximity Mobil ON", "fitur/proximity/on"),
     CAR_PROXIMITY_OFF("Proximity Mobil OFF", "fitur/proximity/off"),
     CAR_SILENT_ON("Senyap Mobil ON", "fitur/senyap/on"),
-    CAR_SILENT_OFF("Senyap Mobil OFF", "fitur/senyap/off");
+    CAR_SILENT_OFF("Senyap Mobil OFF", "fitur/senyap/off"),
+    CAR_VALET_ON("Mode Bengkel Mobil ON", "fitur/bengkel/on"),
+    CAR_VALET_OFF("Mode Bengkel Mobil OFF", "fitur/bengkel/off"),
+    CAR_WARMUP_CANCEL("Batal Pemanasan Mobil", "mesin/pemanasan/batal");
 
     val isCarOnlyAction: Boolean
         get() = name.startsWith("CAR_")
@@ -120,6 +127,10 @@ enum class MotorAction(
             this == SOUND ||
             this == VIBRATION_SENSOR_ON ||
             this == VIBRATION_SENSOR_OFF ||
+            this == VALET_ON ||
+            this == VALET_OFF ||
+            this == WARMUP_START ||
+            this == WARMUP_CANCEL ||
             this == JARAK_PLUS ||
             this == JARAK_MIN
 }

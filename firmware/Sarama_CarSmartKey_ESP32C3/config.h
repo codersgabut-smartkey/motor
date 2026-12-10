@@ -6,6 +6,7 @@
 // ============================================================================
 #define REQUIRE_SERIAL_LOCK         true
 #define COMMERCIAL_LOCKED_SETUP_AP  true
+#define HTTP_HMAC_REQUIRED          true    // Strict HTTP HMAC-SHA256 anti-replay untuk semua perintah kontrol
 #define RF_STATIC_ALLOW_UNLOCK_START false  // Anti-replay: RF 433MHz statis hanya boleh LOCK/AMAN kecuali BLE terautentikasi dekat
 #define FIRMWARE_VERSION            "2.6.25-beta3"
 #define OTA_MAGIC_MARKER            "SARAMA_CAR_SMARTKEY_ESP32C3_V4"
@@ -38,13 +39,9 @@ static const char*    UDP_DISCOVERY_MAGIC = "SARAMA_CAR_DISCOVER_V1";
 #define CAR_BLE_STATUS_CHAR_UUID  "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
 // ============================================================================
-// 2. PEMETAAN PIN HARDWARE PCB BIKORA CAR PRO (ESP32-C3 SUPERMINI)
-//    PCB_V43_X3 = 1 : V4.3 Box X3 Flagship (8x Relay via 74HC595+ULN2803, 2x AUX, VBAT)
-//    PCB_V43_X3 = 0 : V4.1/V4.2 Legacy (7x Relay direct ULN2003)
+// 2. PEMETAAN PIN HARDWARE PCB BIKORA CAR PRO V4.3 BOX X3 (ESP32-C3 SUPERMINI)
+//    8x Relay via 74HC595 + ULN2803A, 2x AUX MOSFET, VBAT ADC, 0 Shared Pin
 // ============================================================================
-#define PCB_V43_X3 1
-
-#if PCB_V43_X3
 // 74HC595 Shift Register -> ULN2803A -> 8x Relay CMA51H-S-DC12V-C (15A)
 static const uint8_t PIN_SR_DATA   = 2;   // GPIO2  -> 74HC595 DS   (10k pull-up, strapping HIGH)
 static const uint8_t PIN_SR_CLK    = 8;   // GPIO8  -> 74HC595 SHCP (10k pull-up, strapping HIGH)
@@ -75,24 +72,6 @@ static const uint8_t PIN_RESET_BTN   = 9; // GPIO9 <- Tombol RESET SMD (SW1 sisi
 static const uint8_t PIN_RF_RX       = 10;// GPIO10 <- Receiver RF 433MHz RX500 (Direct-Plug JP1)
 
 static const float BATTERY_DIVIDER_RATIO       = (100.0f + 22.0f) / 22.0f; // 5.5455x (15V = 2.70V ADC)
-#else
-static const uint8_t PIN_KONTAK    = 5;   // GPIO5  -> ULN2003 IN1 -> K1 ON / IGN
-static const uint8_t PIN_AC        = 6;   // GPIO6  -> ULN2003 IN2 -> K2 ACC / AC
-static const uint8_t PIN_STARTER   = 7;   // GPIO7  -> ULN2003 IN3 -> K3 STARTER
-static const uint8_t PIN_BUKA      = 20;  // GPIO20 -> ULN2003 IN4 -> K4 UNLOCK SPDT
-static const uint8_t PIN_KUNCI     = 21;  // GPIO21 -> ULN2003 IN5 -> K5 LOCK SPDT
-static const uint8_t PIN_BUZZER    = 2;   // GPIO2  -> ULN2003 IN6 -> K6 BUZZER/SIRINE
-static const uint8_t PIN_SEIN      = 8;   // GPIO8  -> ULN2003 IN7 -> K7 SEIN/HAZARD
-
-static const uint8_t PIN_BATTERY_ADC = 0; // GPIO0 (ADC1_CH0) <- Pembagi aki 100k/15k + 100nF
-static const uint8_t PIN_TOMBOL      = 1; // GPIO1 (ADC1_CH1) <- Tombol Push Start/Stop
-static const uint8_t PIN_REM         = 3; // GPIO3 <- Optocoupler U4 (+U7 di V4.2)
-static const uint8_t PIN_SENSOR      = 4; // GPIO4 <- Optocoupler U5 Pintu + SW-420
-static const uint8_t PIN_RESET_BTN   = 9; // GPIO9 <- Tombol RESET fisik (SW1)
-static const uint8_t PIN_RF_RX       = 10;// GPIO10 <- Receiver RF 433MHz RX500
-
-static const float BATTERY_DIVIDER_RATIO       = (100.0f + 15.0f) / 15.0f; // 7.6667x
-#endif
 
 // ============================================================================
 // 3. PARAMETER TIMING, VOLTASE AKI & PROXIMITY
@@ -119,6 +98,9 @@ static const unsigned long RF_LEARN_TIMEOUT_MS = 15000UL;
 static const unsigned long AUTH_LOCKOUT_MS      = 20000UL;
 static const uint8_t       AUTH_MAX_FAILS       = 6;
 static const unsigned long SIRINE_MANUAL_MAX_MS = 20000UL; // Pengaman auto-off sirine manual 20 dtk agar aki aman
+static const unsigned long REMOTE_START_CUTOFF_MS = 600000UL; // OEM Remote-Start auto-cutoff 10 menit bila tanpa takeover
+static const unsigned long REMOTE_START_MIN_MS    = 60000UL;  // Minimum 1 menit
+static const unsigned long REMOTE_START_MAX_MS    = 900000UL; // Maksimum 15 menit
 
 static const int8_t BLE_PROXIMITY_UNLOCK_RSSI  = -68;
 static const int8_t BLE_PROXIMITY_LOCK_RSSI    = -82;

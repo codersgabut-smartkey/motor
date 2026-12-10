@@ -14,6 +14,16 @@ import kotlinx.coroutines.launch
  * 2. Counts down [durationMinutes] using monotonic elapsedRealtime (anti-drift) and automatically sends IGNITION_OFF (s1off) when finished.
  */
 internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
+    val snapshot = uiState.value
+    if (snapshot.isVehicleModeHardwareMismatch) {
+        val hwIsCar = snapshot.connectedHardwareIsCar == true
+        emitCommandFeedback(
+            if (hwIsCar) "Modul Mobil sedang terhubung — Pemanasan Motor diblokir."
+            else "Modul Motor sedang terhubung — Pemanasan Mobil diblokir.",
+            isError = true
+        )
+        return
+    }
     val current = transientState.value
     if (current.warmUpTimer.isRunning || directStartInFlight) return
     if (!current.isModuleConnected && !current.isWebSocketConnected) {
@@ -23,14 +33,14 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
 
     val safeMinutes = durationMinutes.coerceIn(1, 15)
     val totalSeconds = safeMinutes * 60
-    val motorName = uiState.value.selectedMotor?.name ?: "Bikora SmartKey"
+    val motorName = snapshot.selectedMotor?.name ?: "Bikora SmartKey"
     val alreadyRunning = current.isModuleConnected &&
         !current.lockModeAman &&
         current.ignitionOn &&
         engineStartedInCycle
 
     warmUpJob?.cancel()
-    val isCarMode = uiState.value.isCarMode
+    val isCarMode = snapshot.isCarMode
     val startAction = if (isCarMode) MotorAction.CAR_ENGINE_START else MotorAction.DIRECT_START
     if (!alreadyRunning) {
         directStartInFlight = true
@@ -41,7 +51,13 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
                 transientState.update {
                     it.copy(connectionState = ConnectionBannerState.Sending("Menghidupkan mesin untuk pemanasan $safeMinutes menit..."))
                 }
-                val startResult = repository.executeAction(action = startAction)
+                val nativeWarmupRes = repository.sendRawCommand("mesin/pemanasan/$totalSeconds")
+                val startResult = if (nativeWarmupRes is MotorCommandResult.Success) {
+                    nativeWarmupRes
+                } else {
+                    // Fallback aman untuk firmware lama yang belum mendukung mesin/pemanasan
+                    repository.executeAction(action = startAction)
+                }
                 when (startResult) {
                     is MotorCommandResult.Failure -> {
                         transientState.update {
@@ -93,6 +109,8 @@ internal fun WifiMotorViewModel.performStartWarmUpTimer(durationMinutes: Int) {
                 warmUpJob = null
             }
         } else {
+            // Mesin sudah menyala: sinkronkan juga countdown pemanasan native ke modul agar aman bila HP padam
+            repository.sendRawCommand("mesin/pemanasan/$totalSeconds")
             warmUpEndElapsedMs = SystemClock.elapsedRealtime() + totalSeconds * 1000L
             transientState.update {
                 it.copy(
@@ -123,14 +141,21 @@ internal fun WifiMotorViewModel.performExtendWarmUpTimer(extraMinutes: Int) {
         warmUpEndElapsedMs += extraSec * 1000L
     }
     com.sarama.motor.service.WarmUpTimerService.extend(repository.appContext, extraSec)
+    var updatedRemaining = 0
     transientState.update { current ->
         val timer = current.warmUpTimer
+        updatedRemaining = timer.remainingSeconds + extraSec
         current.copy(
             warmUpTimer = timer.copy(
                 totalSeconds = timer.totalSeconds + extraSec,
-                remainingSeconds = timer.remainingSeconds + extraSec
+                remainingSeconds = updatedRemaining
             )
         )
+    }
+    if (updatedRemaining > 0) {
+        viewModelScope.launch {
+            repository.sendRawCommand("mesin/pemanasan/$updatedRemaining")
+        }
     }
 }
 
@@ -152,6 +177,10 @@ internal fun WifiMotorViewModel.performCancelWarmUpKeepRunning() {
     warmUpJob = null
     com.sarama.motor.service.WarmUpTimerService.cancelKeepRunning(repository.appContext)
     transientState.update { it.copy(warmUpTimer = WarmUpTimerState()) }
+    if (transientState.value.isModuleConnected || transientState.value.isWebSocketConnected) {
+        val cancelAction = if (uiState.value.isCarMode) MotorAction.CAR_WARMUP_CANCEL else MotorAction.WARMUP_CANCEL
+        executeAction(cancelAction)
+    }
 }
 
 internal fun WifiMotorViewModel.performCaptureParkingSpotNow(
