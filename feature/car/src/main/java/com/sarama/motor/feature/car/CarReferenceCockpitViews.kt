@@ -23,11 +23,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sarama.motor.core.designsystem.R
 import com.sarama.motor.ui.theme.CarCockpitTheme
 import com.sarama.motor.ui.theme.ChakraPetchFamily
@@ -563,11 +572,11 @@ private fun CarPanelTile(
 }
 
 /**
- * Grid Aksi Harian Cepat Khusus Mobil (PCB V4.3 X3 — 0 duplikasi, seragam di seluruh 6 tema Mobil):
- * Baris 1: AC KABIN | BAGASI | HAZARD
- * Baris 2: SIRINE | MODE AMAN | MODE SENYAP
- * Baris 3: ALARM REM | REMOTE RF | MODE BENGKEL
- * Baris 4: AUX 1 | AUX 2 | ATUR AUX
+ * Grid Aksi Harian Cepat Khusus Mobil (PCB V4.3 X3 — Opsi A, 0 duplikasi, tetap 1 layar):
+ * Dial Tengah: STARTER / MATIKAN (khusus mesin)
+ * Baris 1 (Saklar Kunci): ACC | KONTAK ON
+ * Baris 2 (Aksi Cepat):   BAGASI | HAZARD | SIRINE
+ * Baris 3 (Keamanan):     MODE AMAN | PEMANASAN | LAINNYA (Menu Tersembunyi)
  */
 @Composable
 private fun CarDailyActionGrid(
@@ -576,17 +585,33 @@ private fun CarDailyActionGrid(
     callbacks: CarCockpitCallbacks,
     tileShape: Shape = RoundedCornerShape(13.dp)
 ) {
+    var showMoreMenu by remember { mutableStateOf(false) }
+
+    val activeHiddenCount = remember(
+        state.silenceModeOn,
+        state.valetModeOn,
+        state.aux1On,
+        state.aux2On
+    ) {
+        var count = 0
+        if (state.silenceModeOn) count++
+        if (state.valetModeOn) count++
+        if (state.aux1On) count++
+        if (state.aux2On) count++
+        count
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Baris 1 (Kunci Mobil Familiar): ACC | ON | STARTER
+        // Baris 1 (Saklar Kunci Mobil Familiar — 0 duplikat dengan Dial Starter Tengah): ACC | KONTAK ON
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CarPanelTile(
-                title = "ACC",
+                title = if (state.acOn) "ACC ON" else "ACC",
                 subtitle = "",
                 iconRes = R.drawable.ic_car_climate,
                 accent = palette.neonCyan,
@@ -596,10 +621,10 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleAcc,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
-                title = "ON",
+                title = if (state.ignitionOn) "KONTAK ON" else "KONTAK",
                 subtitle = "",
                 iconRes = R.drawable.ic_dial_contact,
                 accent = palette.neonAmber,
@@ -609,27 +634,14 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleKontakOn,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
-            )
-            CarPanelTile(
-                title = if (state.engineStartedInCycle) "MATIKAN" else "STARTER",
-                subtitle = "",
-                iconRes = if (state.engineStartedInCycle) R.drawable.ic_dial_engine_stop else R.drawable.ic_dial_starter,
-                accent = if (state.engineStartedInCycle) palette.neonRed else palette.neonGreen,
-                isActive = state.engineStartedInCycle,
-                palette = palette,
-                shape = tileShape,
-                onClick = { if (state.engineStartedInCycle) callbacks.onStopEngine() else callbacks.onStartEngine() },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
+                    .height(40.dp)
             )
         }
 
-        // Baris 2: BAGASI | HAZARD | SIRINE
+        // Baris 2 (Aksi Harian): BAGASI | HAZARD | SIRINE
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CarPanelTile(
                 title = "BAGASI",
@@ -642,7 +654,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onOpenTrunk,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .height(42.dp)
             )
             CarPanelTile(
                 title = "HAZARD",
@@ -655,7 +667,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleHazard,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .height(42.dp)
             )
             CarPanelTile(
                 title = if (state.sirenActive) "STOP SIRINE" else "SIRINE",
@@ -668,14 +680,14 @@ private fun CarDailyActionGrid(
                 onClick = { if (state.sirenActive) callbacks.onSirenOff() else callbacks.onSirenOn() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .height(42.dp)
             )
         }
 
-        // Baris 3: MODE AMAN | MODE SENYAP | ALARM REM
+        // Baris 3 (Keamanan & Menu Tersembunyi): MODE AMAN | PEMANASAN | LAINNYA
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CarPanelTile(
                 title = if (state.lockModeAman) "MODE AMAN" else "MODE NORMAL",
@@ -688,66 +700,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleModeAman,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
-            )
-            CarPanelTile(
-                title = "MODE SENYAP",
-                subtitle = "",
-                iconRes = R.drawable.ic_car_silent,
-                accent = palette.neonRed,
-                isActive = state.silenceModeOn,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onToggleSilence,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-            )
-            CarPanelTile(
-                title = "ALARM REM",
-                subtitle = "",
-                iconRes = R.drawable.ic_car_brake_alarm,
-                accent = palette.neonAmber,
-                isActive = state.alarmBrakeOn,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onToggleAlarmBrake,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-            )
-        }
-
-        // Baris 4: REMOTE RF | MODE BENGKEL | PEMANASAN
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            CarPanelTile(
-                title = "REMOTE RF",
-                subtitle = "",
-                iconRes = R.drawable.ic_util_rf,
-                accent = palette.neonAmber,
-                isActive = state.remoteRfOn,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onToggleRemoteRf,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-            )
-            CarPanelTile(
-                title = "MODE BENGKEL",
-                subtitle = "",
-                iconRes = R.drawable.ic_util_workshop,
-                accent = palette.neonGold,
-                isActive = state.valetModeOn,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onToggleValetMode,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
+                    .height(42.dp)
             )
             CarPanelTile(
                 title = if (state.warmUpRunning) "PANAS ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
@@ -760,54 +713,228 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onOpenWarmUp,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .height(42.dp)
+            )
+            CarPanelTile(
+                title = if (activeHiddenCount > 0) "LAINNYA ($activeHiddenCount)" else "LAINNYA",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_more_menu,
+                accent = if (activeHiddenCount > 0) palette.neonGold else palette.neonCyan,
+                isActive = activeHiddenCount > 0,
+                palette = palette,
+                shape = tileShape,
+                onClick = { showMoreMenu = true },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
             )
         }
+    }
 
-        // Baris 5 (AUX V4.3 X3): AUX 1 | AUX 2 | ATUR AUX
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+    if (showMoreMenu) {
+        CarHiddenMenuDialog(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = tileShape,
+            onDismiss = { showMoreMenu = false }
+        )
+    }
+}
+
+@Composable
+private fun CarHiddenMenuDialog(
+    state: CarCockpitState,
+    palette: CarCockpitPalette,
+    callbacks: CarCockpitCallbacks,
+    tileShape: Shape,
+    onDismiss: () -> Unit
+) {
+    val isDark = palette.isDark
+    val dialogBg = if (isDark) Color(0xFF0E1622) else Color(0xFFF8FAFC)
+    val borderCol = if (isDark) Color(0xFF28374D) else Color(0xFFCBD5E1)
+    val titleCol = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val subCol = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = dialogBg,
+            tonalElevation = 8.dp
         ) {
-            CarPanelTile(
-                title = state.aux1Config.label.uppercase(),
-                subtitle = "",
-                iconRes = R.drawable.ic_car_aux,
-                accent = palette.neonCyan,
-                isActive = state.aux1On,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onTriggerAux1,
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-            )
-            CarPanelTile(
-                title = state.aux2Config.label.uppercase(),
-                subtitle = "",
-                iconRes = R.drawable.ic_car_aux,
-                accent = palette.neonGold,
-                isActive = state.aux2On,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onTriggerAux2,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-            )
-            CarPanelTile(
-                title = "ATUR AUX",
-                subtitle = "",
-                iconRes = R.drawable.ic_btn_palette_theme,
-                accent = palette.neonCyan,
-                isActive = false,
-                palette = palette,
-                shape = tileShape,
-                onClick = callbacks.onOpenAuxConfig,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-            )
+                    .fillMaxWidth()
+                    .border(1.dp, borderCol, RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Menu Tambahan Mobil",
+                            fontFamily = ChakraPetchFamily,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = titleCol
+                        )
+                        Text(
+                            text = "Proteksi, Remote & Kontrol AUX",
+                            fontSize = 11.sp,
+                            color = subCol
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Tutup",
+                            tint = subCol,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "KEAMANAN & PROTEKSI",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = subCol
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CarPanelTile(
+                        title = "MODE SENYAP",
+                        subtitle = if (state.silenceModeOn) "Aktif" else "Nonaktif",
+                        iconRes = R.drawable.ic_car_silent,
+                        accent = palette.neonRed,
+                        isActive = state.silenceModeOn,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = callbacks.onToggleSilence,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                    CarPanelTile(
+                        title = "ALARM REM",
+                        subtitle = if (state.alarmBrakeOn) "Aktif" else "Nonaktif",
+                        iconRes = R.drawable.ic_car_brake_alarm,
+                        accent = palette.neonAmber,
+                        isActive = state.alarmBrakeOn,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = callbacks.onToggleAlarmBrake,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CarPanelTile(
+                        title = "REMOTE RF",
+                        subtitle = if (state.remoteRfOn) "Aktif" else "Nonaktif",
+                        iconRes = R.drawable.ic_util_rf,
+                        accent = palette.neonAmber,
+                        isActive = state.remoteRfOn,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = callbacks.onToggleRemoteRf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                    CarPanelTile(
+                        title = "MODE BENGKEL",
+                        subtitle = if (state.valetModeOn) "Aktif" else "Nonaktif",
+                        iconRes = R.drawable.ic_util_workshop,
+                        accent = palette.neonGold,
+                        isActive = state.valetModeOn,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = callbacks.onToggleValetMode,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                }
+
+                Text(
+                    text = "KONTROL AUX (V4.3 X3)",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = subCol
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CarPanelTile(
+                        title = state.aux1Config.label.uppercase(),
+                        subtitle = if (state.aux1On) "Aktif" else "Mati",
+                        iconRes = R.drawable.ic_car_aux,
+                        accent = palette.neonCyan,
+                        isActive = state.aux1On,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = callbacks.onTriggerAux1,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                    CarPanelTile(
+                        title = state.aux2Config.label.uppercase(),
+                        subtitle = if (state.aux2On) "Aktif" else "Mati",
+                        iconRes = R.drawable.ic_car_aux,
+                        accent = palette.neonGold,
+                        isActive = state.aux2On,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = callbacks.onTriggerAux2,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                    CarPanelTile(
+                        title = "ATUR AUX",
+                        subtitle = "Konfigurasi",
+                        iconRes = R.drawable.ic_btn_palette_theme,
+                        accent = palette.neonCyan,
+                        isActive = false,
+                        palette = palette.copy(isGlassMode = false),
+                        shape = tileShape,
+                        onClick = {
+                            onDismiss()
+                            callbacks.onOpenAuxConfig()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                    )
+                }
+            }
         }
     }
 }

@@ -114,40 +114,34 @@ private data class MotorCockpitBindings(
     val onToggleRemoteRf: () -> Unit get() = callbacks.onToggleRemoteRf
 
     val centerLabel: String
-        get() = when {
-            engineStarted -> "MATIKAN"
-            ignitionOn -> "STARTER"
-            else -> "KONTAK"
-        }
+        get() = if (engineStarted) "MATIKAN" else "STARTER"
 
     val centerSubtitle: String
         get() = when {
             engineStarted -> "Mesin Hidup"
-            ignitionOn -> "Tahan: Matikan"
-            else -> "Tekan Nyala"
+            ignitionOn -> "Siap • Tahan OFF"
+            else -> "Nyalakan Mesin"
         }
 
     @get:DrawableRes
     val centerIconRes: Int
-        get() = when {
-            engineStarted -> R.drawable.ic_hud_power_off
-            ignitionOn -> R.drawable.ic_motor_start
-            else -> R.drawable.ic_motor_ignition
-        }
+        get() = if (engineStarted) R.drawable.ic_hud_power_off else R.drawable.ic_motor_start
 
     fun onCenterClick() {
-        when {
-            engineStarted -> callbacks.onIgnitionOff()
-            ignitionOn -> callbacks.onDirectStart()
-            else -> callbacks.onToggleIgnition()
+        if (engineStarted) {
+            callbacks.onIgnitionOff()
+        } else {
+            callbacks.onDirectStart()
         }
     }
 
     val centerLongClick: (() -> Unit)?
-        get() = if (ignitionOn && !engineStarted) {
-            { callbacks.onIgnitionOff() }
-        } else {
-            null
+        get() = {
+            if (ignitionOn) {
+                callbacks.onIgnitionOff()
+            } else {
+                callbacks.onToggleIgnition()
+            }
         }
 }
 
@@ -629,11 +623,72 @@ private fun ReferencePanelTile(
     }
 }
 
+@Composable
+private fun MotorIgnitionSwitchBar(
+    ignitionOn: Boolean,
+    palette: MotorCockpitPalette,
+    shape: Shape,
+    onClick: () -> Unit
+) {
+    val isDark = palette.isDark
+    val isGlass = palette.isGlassMode
+    val accent = palette.neonAmber
+    val bgTop = when {
+        ignitionOn && isDark -> accent.copy(alpha = if (isGlass) 0.30f else 0.22f)
+        ignitionOn && !isDark -> accent.copy(alpha = if (isGlass) 0.24f else 0.14f)
+        isDark -> if (isGlass) Color(0x800D1622) else Color(0xFF131D2B)
+        else -> if (isGlass) Color(0xA6FFFFFF) else Color(0xFFFFFFFF)
+    }
+    val bgBottom = when {
+        ignitionOn && isDark -> if (isGlass) Color(0x8809101A) else Color(0xFF0E1723)
+        ignitionOn && !isDark -> accent.copy(alpha = if (isGlass) 0.14f else 0.06f)
+        isDark -> if (isGlass) Color(0x78080E17) else Color(0xFF0C131D)
+        else -> if (isGlass) Color(0x94F1F6FC) else Color(0xFFF5F8FC)
+    }
+    val borderColor = if (ignitionOn) {
+        accent.copy(alpha = if (isDark) 0.90f else 0.78f)
+    } else if (isDark) {
+        if (isGlass) Color.White.copy(alpha = 0.20f) else Color(0xFF263549)
+    } else {
+        if (isGlass) Color(0xFF1E3A5F).copy(alpha = 0.20f) else Color(0xFFD7E2EE)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
+            .border(width = if (ignitionOn) 1.5.dp else 1.dp, color = borderColor, shape = shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_dial_contact),
+            contentDescription = "Kontak",
+            tint = if (ignitionOn) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = if (ignitionOn) "KONTAK ON" else "KONTAK OFF",
+            fontFamily = ChakraPetchFamily,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+            letterSpacing = 0.6.sp
+        )
+    }
+}
+
 /**
- * Grid 3x3 Aksi Harian Cepat Khusus Motor (9 fungsi nyata seragam di seluruh 6 tema Motor):
+ * Grid 3x3 Aksi Harian Cepat Khusus Motor (Opsi A — 0 duplikat dengan Dial Starter Tengah):
+ * Saklar Atas: KONTAK ON / OFF
  * Baris 1: CARI MOTOR | REMOTE RF | PEMANASAN
  * Baris 2: SENSOR GETAR | MODE SENYAP | MODE STANG
- * Baris 3: AUTO-START* | HEMAT AKI* | MODE BENGKEL
+ * Baris 3: AUTO-START* | HEMAT DAYA* | MODE BENGKEL
  */
 @Composable
 private fun MotorDailyActionGrid3x3(
@@ -649,44 +704,13 @@ private fun MotorDailyActionGrid3x3(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Strip Kunci Motor Familiar: KONTAK (ON/OFF) | STARTER (START/MATIKAN)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            ReferencePanelTile(
-                title = if (actions.ignitionOn) "KONTAK ON" else "KONTAK",
-                subtitle = "",
-                iconRes = R.drawable.ic_dial_contact,
-                accent = palette.neonAmber,
-                isActive = actions.ignitionOn,
-                palette = palette,
-                shape = tileShape,
-                onClick = { actions.callbacks.onToggleIgnition() },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-            )
-            ReferencePanelTile(
-                title = if (actions.engineStarted) "MATIKAN" else "STARTER",
-                subtitle = "",
-                iconRes = if (actions.engineStarted) R.drawable.ic_dial_engine_stop else R.drawable.ic_dial_starter,
-                accent = if (actions.engineStarted) palette.neonRed else palette.neonGreen,
-                isActive = actions.engineStarted,
-                palette = palette,
-                shape = tileShape,
-                onClick = {
-                    if (actions.engineStarted) {
-                        actions.callbacks.onIgnitionOff()
-                    } else {
-                        actions.callbacks.onDirectStart()
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(38.dp)
-            )
-        }
+        // Saklar Kunci Motor Khusus: KONTAK ON / OFF (0 duplikat dengan Dial Starter Tengah)
+        MotorIgnitionSwitchBar(
+            ignitionOn = actions.ignitionOn,
+            palette = palette,
+            shape = tileShape,
+            onClick = { actions.callbacks.onToggleIgnition() }
+        )
 
         // Baris 1: CARI MOTOR | REMOTE RF | PEMANASAN
         Row(
@@ -704,7 +728,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { actions.callbacks.onFindMotor() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(38.dp)
+                    .height(39.dp)
             )
             ReferencePanelTile(
                 title = "REMOTE RF",
@@ -717,7 +741,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleRemoteRf,
                 modifier = Modifier
                     .weight(1f)
-                    .height(38.dp)
+                    .height(39.dp)
             )
             ReferencePanelTile(
                 title = if (actions.warmUpRunning) "PANAS ${actions.warmUpRemainingSeconds}d" else "PEMANASAN",
@@ -730,14 +754,14 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onOpenWarmUpSheet,
                 modifier = Modifier
                     .weight(1f)
-                    .height(38.dp)
+                    .height(39.dp)
             )
         }
 
         // Baris 2: SENSOR GETAR | MODE SENYAP | MODE STANG
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             ReferencePanelTile(
                 title = "SENSOR GETAR",
@@ -750,7 +774,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleVibrationSensor,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(39.dp)
             )
             ReferencePanelTile(
                 title = "MODE SENYAP",
@@ -763,7 +787,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleSilence,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(39.dp)
             )
             ReferencePanelTile(
                 title = "MODE STANG",
@@ -776,14 +800,14 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { actions.callbacks.onToggleGloveMode() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(39.dp)
             )
         }
 
-        // Baris 3: AUTO-START* | HEMAT AKI* | MODE BENGKEL
+        // Baris 3: AUTO-START* | HEMAT DAYA* | MODE BENGKEL
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             ReferencePanelTile(
                 title = "AUTO-START",
@@ -796,7 +820,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { if (autoStartEditable) actions.onToggleAutoStart() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(39.dp)
                     .alpha(if (autoStartEditable) 1f else 0.45f)
             )
             ReferencePanelTile(
@@ -810,7 +834,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onRequestPowerSave,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(39.dp)
                     .alpha(if (powerSaveAllowed) 1f else 0.45f)
             )
             ReferencePanelTile(
@@ -824,7 +848,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleValetMode,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(39.dp)
             )
         }
     }
