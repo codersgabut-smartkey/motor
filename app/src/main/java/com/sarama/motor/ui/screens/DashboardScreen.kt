@@ -760,7 +760,7 @@ private fun AutoFitCockpitLayout(
     ) { measurables, constraints ->
         val maxW = constraints.maxWidth
         val maxH = constraints.maxHeight
-        val minDockPx = 152.dp.roundToPx()
+        val minDockPx = 134.dp.roundToPx()
 
         val topPlaceable = measurables[0].measure(
             constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
@@ -777,24 +777,24 @@ private fun AutoFitCockpitLayout(
         )
 
         val totalH = topPlaceable.height + bottomPlaceable.height
-        val scale = if (maxH != Constraints.Infinity && totalH > maxH && totalH > 0) {
-            (maxH.toFloat() / totalH.toFloat()).coerceIn(0.72f, 1f)
+        val scaleYFactor = if (maxH != Constraints.Infinity && totalH > maxH && totalH > 0) {
+            (maxH.toFloat() / totalH.toFloat()).coerceIn(0.80f, 1f)
         } else {
             1f
         }
         val layoutH = if (maxH != Constraints.Infinity) maxH else totalH
 
         layout(maxW, layoutH) {
-            if (scale < 0.999f) {
+            if (scaleYFactor < 0.999f) {
                 topPlaceable.placeWithLayer(0, 0) {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = 1f
+                    scaleY = scaleYFactor
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
-                val scaledTopY = (topPlaceable.height * scale).toInt()
+                val scaledTopY = (topPlaceable.height * scaleYFactor).toInt()
                 bottomPlaceable.placeWithLayer(0, scaledTopY) {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = 1f
+                    scaleY = scaleYFactor
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
             } else {

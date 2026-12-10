@@ -256,7 +256,7 @@ private fun HexagonOrbitalMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp),
+                .height(104.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -307,7 +307,7 @@ private fun HexagonOrbitalMotorCockpit(
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 110.dp,
+                dialSize = 98.dp,
                 showTicks = false
             )
         }
@@ -316,7 +316,7 @@ private fun HexagonOrbitalMotorCockpit(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(44.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferencePanelTile(
@@ -455,11 +455,11 @@ private fun CyberArcHudMotorCockpit(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Twin Top Arcs directly above the oversized Start Dial
+        // Twin Top Arcs directly above the compact Start Dial
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
+                .height(46.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ReferencePanelTile(
@@ -494,13 +494,13 @@ private fun CyberArcHudMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp),
+                .height(104.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(82.dp)
             ) {
                 val cy = size.height / 2f
                 val cx = size.width / 2f
@@ -519,13 +519,13 @@ private fun CyberArcHudMotorCockpit(
                     strokeWidth = 3f
                 )
                 // Left & Right curved bracket arcs
-                val arcSpan = 76f
+                val arcSpan = 64f
                 drawArc(
                     color = finColor,
                     startAngle = 140f,
                     sweepAngle = 80f,
                     useCenter = false,
-                    topLeft = Offset(cx - 175f, cy - arcSpan),
+                    topLeft = Offset(cx - 160f, cy - arcSpan),
                     size = Size(arcSpan * 2f, arcSpan * 2f),
                     style = Stroke(width = 4f, cap = StrokeCap.Round)
                 )
@@ -534,7 +534,7 @@ private fun CyberArcHudMotorCockpit(
                     startAngle = -40f,
                     sweepAngle = 80f,
                     useCenter = false,
-                    topLeft = Offset(cx + 175f - arcSpan * 2f, cy - arcSpan),
+                    topLeft = Offset(cx + 160f - arcSpan * 2f, cy - arcSpan),
                     size = Size(arcSpan * 2f, arcSpan * 2f),
                     style = Stroke(width = 4f, cap = StrokeCap.Round)
                 )
@@ -543,7 +543,7 @@ private fun CyberArcHudMotorCockpit(
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 114.dp,
+                dialSize = 98.dp,
                 showTicks = true
             )
         }

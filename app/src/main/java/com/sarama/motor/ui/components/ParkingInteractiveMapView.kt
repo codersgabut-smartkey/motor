@@ -436,7 +436,11 @@ private fun buildParkingMapHtml(
   };
 
   window.addEventListener('resize', render);
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(render).observe(mapEl);
+  }
   render();
+  requestAnimationFrame(render);
 })();
 </script>
 </body>

@@ -158,52 +158,57 @@ fun ThemedCockpitUtilityDock(
                             .fillMaxHeight()
                     )
 
-                    // Sisi Kanan 44%: Hari & Tanggal Lengkap, Lat & Long Sejajar, Pintasan Navigasi Google Maps
+                    // Sisi Kanan 44%: Rata tengah atas-bawah, line spacing ideal (Hari+Tanggal, Pukul, Lat/Lon sejajar, Navigasi)
                     Column(
                         modifier = Modifier
                             .weight(0.44f)
                             .fillMaxHeight()
                             .clickable(onClick = onOpenParkingSheet)
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 3.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = fullDayDateLabel,
-                                fontFamily = ChakraPetchFamily,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.inkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Pukul $timeOnlyLabel",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.neonCyan,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = String.format(
-                                    java.util.Locale.US,
-                                    "%.4f, %.4f",
-                                    savedSpot.latitude,
-                                    savedSpot.longitude
-                                ),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.inkPrimary.copy(alpha = 0.82f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = fullDayDateLabel,
+                            fontFamily = ChakraPetchFamily,
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.inkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Pukul $timeOnlyLabel",
+                            fontSize = 9.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.neonCyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = String.format(
+                                java.util.Locale.US,
+                                "%.4f, %.4f",
+                                savedSpot.latitude,
+                                savedSpot.longitude
+                            ),
+                            fontSize = 9.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.inkPrimary.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         val navShape = RoundedCornerShape(9.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(28.dp)
                                 .clip(navShape)
                                 .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.22f else 0.14f))
                                 .border(1.dp, palette.neonCyan.copy(alpha = 0.65f), navShape)
@@ -215,7 +220,7 @@ fun ThemedCockpitUtilityDock(
                                         label = pinLabel
                                     )
                                 }
-                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                                .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {

@@ -264,7 +264,7 @@ private fun CarRadialHubCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp),
+                .height(104.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -310,7 +310,7 @@ private fun CarRadialHubCockpit(
                 state = state,
                 palette = palette,
                 callbacks = callbacks,
-                dialSize = 110.dp,
+                dialSize = 98.dp,
                 showTicks = false
             )
         }
@@ -318,7 +318,7 @@ private fun CarRadialHubCockpit(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(44.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CarPanelTile(
@@ -458,7 +458,7 @@ private fun CarArcHudCockpit(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp),
+                .height(46.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CarPanelTile(
@@ -492,13 +492,13 @@ private fun CarArcHudCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp),
+                .height(104.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(82.dp)
             ) {
                 val cy = size.height / 2f
                 val cx = size.width / 2f
@@ -520,7 +520,7 @@ private fun CarArcHudCockpit(
                 state = state,
                 palette = palette,
                 callbacks = callbacks,
-                dialSize = 114.dp,
+                dialSize = 98.dp,
                 showTicks = true
             )
         }
