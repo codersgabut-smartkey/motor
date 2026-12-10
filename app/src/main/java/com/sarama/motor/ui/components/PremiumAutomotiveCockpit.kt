@@ -398,7 +398,7 @@ fun ThemedCockpitUtilityDock(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(126.dp)
+                        .height(104.dp)
                         .clip(mapCardShape)
                         .background(
                             when {
@@ -412,8 +412,8 @@ fun ThemedCockpitUtilityDock(
                             color = palette.neonCyan.copy(alpha = if (hasCustomBg) 0.55f else 0.40f),
                             shape = mapCardShape
                         )
-                        .padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Sisi Kiri 40%: Waktu parkir, Lat/Long, dan Pintasan "Ke Lokasi"
@@ -422,10 +422,10 @@ fun ThemedCockpitUtilityDock(
                             .weight(0.40f)
                             .fillMaxHeight()
                             .clickable(onClick = onOpenParkingSheet)
-                            .padding(horizontal = 2.dp, vertical = 1.dp),
+                            .padding(horizontal = 2.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -436,12 +436,12 @@ fun ThemedCockpitUtilityDock(
                                     ),
                                     contentDescription = "Lokasi Parkir",
                                     tint = palette.neonCyan,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = "Parkir",
                                     fontFamily = ChakraPetchFamily,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.inkPrimary,
                                     maxLines = 1,
@@ -450,7 +450,7 @@ fun ThemedCockpitUtilityDock(
                             }
                             Text(
                                 text = savedTimeLabel,
-                                fontSize = 9.sp,
+                                fontSize = 8.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.neonCyan,
                                 maxLines = 1,
@@ -458,21 +458,21 @@ fun ThemedCockpitUtilityDock(
                             )
                             Text(
                                 text = String.format(java.util.Locale.US, "Lat %.5f", savedSpot.latitude),
-                                fontSize = 8.5.sp,
+                                fontSize = 8.sp,
                                 color = palette.inkPrimary.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = String.format(java.util.Locale.US, "Lon %.5f", savedSpot.longitude),
-                                fontSize = 8.5.sp,
+                                fontSize = 8.sp,
                                 color = palette.inkPrimary.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        val navShape = RoundedCornerShape(9.dp)
+                        val navShape = RoundedCornerShape(8.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -487,14 +487,14 @@ fun ThemedCockpitUtilityDock(
                                         label = savedSpot.motorName
                                     )
                                 }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = "Ke Lokasi",
                                 fontFamily = ChakraPetchFamily,
-                                fontSize = 9.5.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.neonCyan,
                                 maxLines = 1
@@ -509,7 +509,7 @@ fun ThemedCockpitUtilityDock(
                         accuracyMeters = savedSpot.accuracyMeters,
                         label = savedSpot.motorName,
                         interactive = false,
-                        mapHeight = 114.dp,
+                        mapHeight = 94.dp,
                         onTapMap = onOpenParkingSheet,
                         modifier = Modifier.weight(0.60f)
                     )

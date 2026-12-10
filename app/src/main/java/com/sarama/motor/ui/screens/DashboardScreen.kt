@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -36,10 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.sarama.motor.data.MotorAction
 import com.sarama.motor.data.MotorEntity
@@ -276,15 +278,18 @@ fun DashboardScreen(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        AutoFitCockpitLayout(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .widthIn(max = 680.dp)
         ) {
-            // ZONE 1: Kokpit Otomotif Premium 6-Tema
-            item(key = "zone_1_premium_automotive_cockpit") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // ZONE 1: Kokpit Otomotif Premium 6-Tema
                 com.sarama.motor.ui.components.PremiumAutomotiveCockpit(
                     uiState = uiState,
                     onSelectVehicleMode = onUpdateVehicleMode,
@@ -340,12 +345,8 @@ fun DashboardScreen(
                     onSaveCarAuxConfig = onSaveCarAuxConfig,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
-            }
 
-
-
-            if (uiState.lowBatteryAlertMessage != null) {
-                item(key = "low_battery_safeguard_banner") {
+                if (uiState.lowBatteryAlertMessage != null) {
                     Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                         LowBatterySafeguardBanner(
                             message = uiState.lowBatteryAlertMessage,
@@ -355,10 +356,8 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
 
-            if (uiState.walkAwayAlertMessage != null) {
-                item(key = "walkaway_banner") {
+                if (uiState.walkAwayAlertMessage != null) {
                     Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                         WalkAwayAlertBanner(
                             message = uiState.walkAwayAlertMessage,
@@ -366,10 +365,8 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
 
-            if (uiState.alarmVibrationAlert != null) {
-                item(key = "vibration_banner") {
+                if (uiState.alarmVibrationAlert != null) {
                     Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                         VibrationAlertBanner(
                             message = uiState.alarmVibrationAlert,
@@ -381,10 +378,8 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
 
-            if (!uiState.settings.isSerialConfigured) {
-                item(key = "missing_serial_banner") {
+                if (!uiState.settings.isSerialConfigured) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -393,7 +388,7 @@ fun DashboardScreen(
                             .clip(DashboardBannerShape)
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .clickable(onClick = onOpenSerialScreen)
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                             .testTag("banner_missing_serial"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -428,10 +423,8 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
 
-            if (uiState.warmUpTimer.isRunning) {
-                item(key = "active_warmup_card") {
+                if (uiState.warmUpTimer.isRunning) {
                     Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                         ActiveWarmUpCard(
                             warmUpState = uiState.warmUpTimer,
@@ -441,10 +434,8 @@ fun DashboardScreen(
                         )
                     }
                 }
-            }
 
-            // ZONE 2: Dock Utilitas & Asisten Suara menyatu penuh dengan tema kokpit aktif (muat 1 layar)
-            item(key = "zone_2_clean_utilities") {
+                // ZONE 2: Dock Utilitas & Asisten Suara menyatu penuh dengan tema kokpit aktif (muat 1 layar)
                 com.sarama.motor.ui.components.ThemedCockpitUtilityDock(
                     uiState = uiState,
                     onToggleRemoteFisik = {
@@ -738,5 +729,44 @@ private fun CleanUtilityChip(
             color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
+    }
+}
+
+/**
+ * Automatically fits the entire cockpit (all 6 Motor & 6 Car themes + 40/60 parking map + utility dock)
+ * into the available screen height with ZERO vertical scrolling / slider.
+ * Renders at crisp 1.0x when content fits naturally, and smoothly scales proportionally if a screen is shorter.
+ */
+@Composable
+private fun AutoFitCockpitLayout(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth
+        val maxH = constraints.maxHeight
+        val childConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val placeable = measurables.first().measure(childConstraints)
+        val scale = if (maxH != Constraints.Infinity && placeable.height > maxH && placeable.height > 0) {
+            (maxH.toFloat() / placeable.height.toFloat()).coerceIn(0.72f, 1f)
+        } else {
+            1f
+        }
+        val layoutH = if (maxH != Constraints.Infinity) maxH else placeable.height
+        layout(maxW, layoutH) {
+            if (scale < 0.999f) {
+                placeable.placeWithLayer(0, 0) {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+            } else {
+                val yOffset = ((layoutH - placeable.height) / 2).coerceAtLeast(0)
+                placeable.placeRelative(0, yOffset)
+            }
+        }
     }
 }

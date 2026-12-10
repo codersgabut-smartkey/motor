@@ -194,29 +194,31 @@ fun ParkingInteractiveMapView(
             }
         }
 
-        // Top-left live vehicle badge or offline hint
-        Surface(
-            color = if (isDark) Color(0xCC0D1623) else Color(0xE6FFFFFF),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(8.dp)
-        ) {
-            Text(
-                text = when {
-                    tileErrorSeen -> "Offline"
-                    !interactive -> "±${accuracyMeters.toInt().coerceAtLeast(1)}m"
-                    else -> "Peta Parkir • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (tileErrorSeen) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+        // Top-left live vehicle badge (only in full interactive map or when offline in mini-map)
+        if (interactive || tileErrorSeen) {
+            Surface(
+                color = if (isDark) Color(0xCC0D1623) else Color(0xE6FFFFFF),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = if (tileErrorSeen) {
+                        "Offline"
+                    } else {
+                        "Peta Parkir • ±${accuracyMeters.toInt().coerceAtLeast(1)}m"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (tileErrorSeen) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
         }
 
         // Compact OSM attribution (required by OSM tile usage policy)

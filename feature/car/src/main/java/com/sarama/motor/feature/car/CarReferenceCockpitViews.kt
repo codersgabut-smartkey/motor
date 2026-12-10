@@ -596,7 +596,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleAcc,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = "BAGASI",
@@ -609,7 +609,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onOpenTrunk,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = "HAZARD",
@@ -622,7 +622,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleHazard,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
         }
 
@@ -642,7 +642,7 @@ private fun CarDailyActionGrid(
                 onClick = { if (state.sirenActive) callbacks.onSirenOff() else callbacks.onSirenOn() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = if (state.lockModeAman) "MODE AMAN" else "MODE NORMAL",
@@ -655,7 +655,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleModeAman,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = "MODE SENYAP",
@@ -668,7 +668,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleSilence,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
         }
 
@@ -688,7 +688,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleAlarmBrake,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = "REMOTE RF",
@@ -701,7 +701,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleRemoteRf,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = "MODE BENGKEL",
@@ -714,7 +714,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleValetMode,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
         }
 
@@ -734,7 +734,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onTriggerAux1,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = state.aux2Config.label.uppercase(),
@@ -747,7 +747,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onTriggerAux2,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
             CarPanelTile(
                 title = "ATUR AUX",
@@ -760,7 +760,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onOpenAuxConfig,
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(40.dp)
             )
         }
     }
