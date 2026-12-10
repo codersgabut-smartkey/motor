@@ -736,17 +736,20 @@ class WifiMotorRepository(
         )
         if (result is ParkingCaptureResult.Locked) {
             val captured = result.location
-            val motorName = dao.getSelectedMotorOnce()?.name ?: "Bikora SmartKey"
-            val existingNote = settingsStore.getSettingsOnce().lastParkingSpot?.note.orEmpty()
+            val currentSettings = settingsStore.getSettingsOnce()
+            val isCarMode = currentSettings.vehicleMode == VehicleMode.CAR
+            val defaultLabel = if (isCarMode) "Autora" else "Bikora"
+            val vehicleName = dao.getSelectedMotorOnce()?.name?.takeIf { it.isNotBlank() } ?: defaultLabel
+            val existingNote = currentSettings.lastParkingSpot?.note.orEmpty()
             val spot = ParkingSpot(
                 latitude = captured.latitude,
                 longitude = captured.longitude,
                 accuracyMeters = captured.accuracyMeters,
                 savedAtMs = System.currentTimeMillis(),
-                motorName = motorName,
+                motorName = vehicleName,
                 note = note.ifBlank { existingNote }
             )
-            settingsStore.saveParkingSpot(spot)
+            settingsStore.saveParkingSpot(spot, isCarMode = isCarMode)
         }
         return result
     }

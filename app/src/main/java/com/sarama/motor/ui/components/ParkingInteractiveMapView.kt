@@ -317,9 +317,9 @@ private fun buildParkingMapHtml(
   .tile{position:absolute;width:256px;height:256px;image-rendering:auto;pointer-events:none;}
   #overlay{position:absolute;inset:0;pointer-events:none;}
   #acc{position:absolute;border-radius:50%;background:rgba(34,211,238,0.18);border:1.5px solid rgba(34,211,238,0.65);transform:translate(-50%,-50%);}
-  #pinWrap{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;}
-  #pinLabel{background:$labelBg;color:$labelFg;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.28);margin-bottom:3px;white-space:nowrap;}
-  #pinDot{width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:$pinBg;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.45);}
+  #pinWrap{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;}
+  #pinLabel{position:absolute;bottom:14px;background:$labelBg;color:$labelFg;font-size:10px;font-weight:700;padding:1.5px 6px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,0.28);white-space:nowrap;}
+  #pinDot{width:14px;height:14px;border-radius:50%;background:$pinBg;border:2.5px solid #fff;box-shadow:0 0 0 3px rgba(34,211,238,0.35),0 2px 6px rgba(0,0,0,0.45);}
 </style>
 </head>
 <body>

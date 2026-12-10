@@ -386,19 +386,31 @@ fun ThemedCockpitUtilityDock(
                 ),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Baris 1: Lokasi Parkir — 40% kiri (waktu, lat/long, pintasan Ke Lokasi) & 60% kanan (peta)
+            // Baris 1: Lokasi Parkir — Kiri 56% (peta), Kanan 44% (hari+tanggal lengkap, lat/long sejajar, pintasan navigasi)
             val savedSpot = uiState.settings.lastParkingSpot
             if (savedSpot != null) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val mapCardShape = RoundedCornerShape(16.dp)
-                val savedTimeLabel = remember(savedSpot.savedAtMs) {
-                    java.text.SimpleDateFormat("dd MMM, HH:mm", java.util.Locale.forLanguageTag("id-ID"))
+                val fullDayDateLabel = remember(savedSpot.savedAtMs) {
+                    java.text.SimpleDateFormat("EEEE, dd MMM yyyy", java.util.Locale.forLanguageTag("id-ID"))
                         .format(java.util.Date(savedSpot.savedAtMs))
+                }
+                val timeOnlyLabel = remember(savedSpot.savedAtMs) {
+                    java.text.SimpleDateFormat("HH:mm", java.util.Locale.forLanguageTag("id-ID"))
+                        .format(java.util.Date(savedSpot.savedAtMs))
+                }
+                val pinLabel = remember(savedSpot.motorName, uiState.isCarMode) {
+                    val trimmed = savedSpot.motorName.trim()
+                    if (trimmed.isBlank() || trimmed.equals("Bikora SmartKey", ignoreCase = true)) {
+                        if (uiState.isCarMode) "Autora" else "Bikora"
+                    } else {
+                        trimmed
+                    }
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
+                        .height(106.dp)
                         .clip(mapCardShape)
                         .background(
                             when {
@@ -413,43 +425,42 @@ fun ThemedCockpitUtilityDock(
                             shape = mapCardShape
                         )
                         .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Sisi Kiri 40%: Waktu parkir, Lat/Long, dan Pintasan "Ke Lokasi"
+                    // Sisi Kiri 56%: Tampilan Peta Mini Langsung (titik Bikora/Autora di tengah)
+                    ParkingInteractiveMapView(
+                        latitude = savedSpot.latitude,
+                        longitude = savedSpot.longitude,
+                        accuracyMeters = savedSpot.accuracyMeters,
+                        label = pinLabel,
+                        interactive = false,
+                        mapHeight = 96.dp,
+                        onTapMap = onOpenParkingSheet,
+                        modifier = Modifier.weight(0.56f)
+                    )
+
+                    // Sisi Kanan 44%: Hari & Tanggal Lengkap, Lat & Long Sejajar, Pintasan Navigasi Google Maps
                     Column(
                         modifier = Modifier
-                            .weight(0.40f)
+                            .weight(0.44f)
                             .fillMaxHeight()
                             .clickable(onClick = onOpenParkingSheet)
-                            .padding(horizontal = 2.dp),
+                            .padding(horizontal = 2.dp, vertical = 1.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    painter = androidx.compose.ui.res.painterResource(
-                                        id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin
-                                    ),
-                                    contentDescription = "Lokasi Parkir",
-                                    tint = palette.neonCyan,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = "Parkir",
-                                    fontFamily = ChakraPetchFamily,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.inkPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = savedTimeLabel,
+                                text = fullDayDateLabel,
+                                fontFamily = ChakraPetchFamily,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Pukul $timeOnlyLabel",
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.neonCyan,
@@ -457,62 +468,58 @@ fun ThemedCockpitUtilityDock(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = String.format(java.util.Locale.US, "Lat %.5f", savedSpot.latitude),
-                                fontSize = 8.sp,
-                                color = palette.inkPrimary.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = String.format(java.util.Locale.US, "Lon %.5f", savedSpot.longitude),
-                                fontSize = 8.sp,
-                                color = palette.inkPrimary.copy(alpha = 0.78f),
+                                text = String.format(
+                                    java.util.Locale.US,
+                                    "%.4f, %.4f",
+                                    savedSpot.latitude,
+                                    savedSpot.longitude
+                                ),
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.inkPrimary.copy(alpha = 0.82f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        val navShape = RoundedCornerShape(8.dp)
+                        val navShape = RoundedCornerShape(9.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(navShape)
                                 .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.22f else 0.14f))
-                                .border(1.dp, palette.neonCyan.copy(alpha = 0.60f), navShape)
+                                .border(1.dp, palette.neonCyan.copy(alpha = 0.65f), navShape)
                                 .clickable {
                                     com.sarama.motor.network.ParkingLocationHelper.openWalkingNavigation(
                                         context = context,
                                         latitude = savedSpot.latitude,
                                         longitude = savedSpot.longitude,
-                                        label = savedSpot.motorName
+                                        label = pinLabel
                                     )
                                 }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(
+                                    id = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin
+                                ),
+                                contentDescription = "Arahkan ke Google Maps",
+                                tint = palette.neonCyan,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Ke Lokasi",
+                                text = "Navigasi",
                                 fontFamily = ChakraPetchFamily,
-                                fontSize = 9.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.neonCyan,
                                 maxLines = 1
                             )
                         }
                     }
-
-                    // Sisi Kanan 60%: Tampilan Peta Mini Langsung
-                    ParkingInteractiveMapView(
-                        latitude = savedSpot.latitude,
-                        longitude = savedSpot.longitude,
-                        accuracyMeters = savedSpot.accuracyMeters,
-                        label = savedSpot.motorName,
-                        interactive = false,
-                        mapHeight = 94.dp,
-                        onTapMap = onOpenParkingSheet,
-                        modifier = Modifier.weight(0.60f)
-                    )
                 }
             } else {
                 CockpitCompactUtilityCard(

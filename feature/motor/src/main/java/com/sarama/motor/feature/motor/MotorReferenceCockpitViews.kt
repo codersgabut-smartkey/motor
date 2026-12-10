@@ -647,12 +647,51 @@ private fun MotorDailyActionGrid3x3(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // Strip Kunci Motor Familiar: KONTAK (ON/OFF) | STARTER (START/MATIKAN)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            ReferencePanelTile(
+                title = if (actions.ignitionOn) "KONTAK ON" else "KONTAK",
+                subtitle = "",
+                iconRes = R.drawable.ic_dial_contact,
+                accent = palette.neonAmber,
+                isActive = actions.ignitionOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = { actions.callbacks.onToggleIgnition() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+            )
+            ReferencePanelTile(
+                title = if (actions.engineStarted) "MATIKAN" else "STARTER",
+                subtitle = "",
+                iconRes = if (actions.engineStarted) R.drawable.ic_dial_engine_stop else R.drawable.ic_dial_starter,
+                accent = if (actions.engineStarted) palette.neonRed else palette.neonGreen,
+                isActive = actions.engineStarted,
+                palette = palette,
+                shape = tileShape,
+                onClick = {
+                    if (actions.engineStarted) {
+                        actions.callbacks.onIgnitionOff()
+                    } else {
+                        actions.callbacks.onDirectStart()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+            )
+        }
+
         // Baris 1: CARI MOTOR | REMOTE RF | PEMANASAN
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             ReferencePanelTile(
                 title = "CARI MOTOR",
@@ -665,7 +704,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = { actions.callbacks.onFindMotor() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(38.dp)
             )
             ReferencePanelTile(
                 title = "REMOTE RF",
@@ -678,7 +717,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onToggleRemoteRf,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(38.dp)
             )
             ReferencePanelTile(
                 title = if (actions.warmUpRunning) "PANAS ${actions.warmUpRemainingSeconds}d" else "PEMANASAN",
@@ -691,7 +730,7 @@ private fun MotorDailyActionGrid3x3(
                 onClick = actions.onOpenWarmUpSheet,
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(38.dp)
             )
         }
 

@@ -578,15 +578,15 @@ private fun CarDailyActionGrid(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Baris 1: AC KABIN | BAGASI | HAZARD
+        // Baris 1 (Kunci Mobil Familiar): ACC | ON | STARTER
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             CarPanelTile(
-                title = "AC KABIN",
+                title = "ACC",
                 subtitle = "",
                 iconRes = R.drawable.ic_car_climate,
                 accent = palette.neonCyan,
@@ -596,8 +596,41 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleAcc,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
+            CarPanelTile(
+                title = "ON",
+                subtitle = "",
+                iconRes = R.drawable.ic_dial_contact,
+                accent = palette.neonAmber,
+                isActive = state.ignitionOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleKontakOn,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+            )
+            CarPanelTile(
+                title = if (state.engineStartedInCycle) "MATIKAN" else "STARTER",
+                subtitle = "",
+                iconRes = if (state.engineStartedInCycle) R.drawable.ic_dial_engine_stop else R.drawable.ic_dial_starter,
+                accent = if (state.engineStartedInCycle) palette.neonRed else palette.neonGreen,
+                isActive = state.engineStartedInCycle,
+                palette = palette,
+                shape = tileShape,
+                onClick = { if (state.engineStartedInCycle) callbacks.onStopEngine() else callbacks.onStartEngine() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+            )
+        }
+
+        // Baris 2: BAGASI | HAZARD | SIRINE
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
             CarPanelTile(
                 title = "BAGASI",
                 subtitle = "",
@@ -609,7 +642,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onOpenTrunk,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
             CarPanelTile(
                 title = "HAZARD",
@@ -622,15 +655,8 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleHazard,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
-        }
-
-        // Baris 2: SIRINE | MODE AMAN | MODE SENYAP
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
             CarPanelTile(
                 title = if (state.sirenActive) "STOP SIRINE" else "SIRINE",
                 subtitle = "",
@@ -642,8 +668,15 @@ private fun CarDailyActionGrid(
                 onClick = { if (state.sirenActive) callbacks.onSirenOff() else callbacks.onSirenOn() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
+        }
+
+        // Baris 3: MODE AMAN | MODE SENYAP | ALARM REM
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
             CarPanelTile(
                 title = if (state.lockModeAman) "MODE AMAN" else "MODE NORMAL",
                 subtitle = "",
@@ -655,7 +688,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleModeAman,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
             CarPanelTile(
                 title = "MODE SENYAP",
@@ -668,15 +701,8 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleSilence,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
-        }
-
-        // Baris 3: ALARM REM | REMOTE RF | MODE BENGKEL
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
             CarPanelTile(
                 title = "ALARM REM",
                 subtitle = "",
@@ -688,8 +714,15 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleAlarmBrake,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
+        }
+
+        // Baris 4: REMOTE RF | MODE BENGKEL | PEMANASAN
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
             CarPanelTile(
                 title = "REMOTE RF",
                 subtitle = "",
@@ -701,7 +734,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleRemoteRf,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
             CarPanelTile(
                 title = "MODE BENGKEL",
@@ -714,14 +747,27 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onToggleValetMode,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
+            )
+            CarPanelTile(
+                title = if (state.warmUpRunning) "PANAS ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
+                subtitle = "",
+                iconRes = R.drawable.ic_quick_warmup,
+                accent = palette.neonAmber,
+                isActive = state.warmUpRunning,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onOpenWarmUp,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
             )
         }
 
-        // Baris 4 (AUX V4.3 X3): AUX 1 | AUX 2 | ATUR AUX
+        // Baris 5 (AUX V4.3 X3): AUX 1 | AUX 2 | ATUR AUX
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             CarPanelTile(
                 title = state.aux1Config.label.uppercase(),
@@ -734,7 +780,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onTriggerAux1,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
             CarPanelTile(
                 title = state.aux2Config.label.uppercase(),
@@ -747,7 +793,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onTriggerAux2,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
             CarPanelTile(
                 title = "ATUR AUX",
@@ -760,7 +806,7 @@ private fun CarDailyActionGrid(
                 onClick = callbacks.onOpenAuxConfig,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(36.dp)
             )
         }
     }

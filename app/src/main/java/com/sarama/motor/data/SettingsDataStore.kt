@@ -218,6 +218,12 @@ class SettingsDataStore(private val context: Context) {
         val PARKING_SAVED_AT = longPreferencesKey("parking_saved_at")
         val PARKING_MOTOR_NAME = stringPreferencesKey("parking_motor_name")
         val PARKING_NOTE = stringPreferencesKey("parking_note")
+        val CAR_PARKING_LAT = doublePreferencesKey("car_parking_lat")
+        val CAR_PARKING_LNG = doublePreferencesKey("car_parking_lng")
+        val CAR_PARKING_ACCURACY = floatPreferencesKey("car_parking_accuracy")
+        val CAR_PARKING_SAVED_AT = longPreferencesKey("car_parking_saved_at")
+        val CAR_PARKING_VEHICLE_NAME = stringPreferencesKey("car_parking_vehicle_name")
+        val CAR_PARKING_NOTE = stringPreferencesKey("car_parking_note")
         val STARTER_CRANK_MS = intPreferencesKey("starter_crank_ms")
         val FUEL_PUMP_DELAY_MS = intPreferencesKey("fuel_pump_delay_ms")
         val LOCK_FAILED_ATTEMPTS = intPreferencesKey("lock_failed_attempts")
@@ -229,19 +235,36 @@ class SettingsDataStore(private val context: Context) {
             if (err is IOException) emit(emptyPreferences()) else throw err
         }
         .map { prefs ->
+        val resolvedVehicleMode = VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE])
         val pLat = prefs[Keys.PARKING_LAT]
         val pLng = prefs[Keys.PARKING_LNG]
         val pTime = prefs[Keys.PARKING_SAVED_AT] ?: 0L
-        val parkingSpot = if (pLat != null && pLng != null && pTime > 0L) {
+        val motorParkingSpot = if (pLat != null && pLng != null && pTime > 0L) {
             ParkingSpot(
                 latitude = pLat,
                 longitude = pLng,
                 accuracyMeters = prefs[Keys.PARKING_ACCURACY] ?: 0f,
                 savedAtMs = pTime,
-                motorName = prefs[Keys.PARKING_MOTOR_NAME] ?: "Bikora SmartKey",
+                motorName = prefs[Keys.PARKING_MOTOR_NAME] ?: "Bikora",
                 note = prefs[Keys.PARKING_NOTE] ?: ""
             )
         } else null
+
+        val cLat = prefs[Keys.CAR_PARKING_LAT]
+        val cLng = prefs[Keys.CAR_PARKING_LNG]
+        val cTime = prefs[Keys.CAR_PARKING_SAVED_AT] ?: 0L
+        val carParkingSpot = if (cLat != null && cLng != null && cTime > 0L) {
+            ParkingSpot(
+                latitude = cLat,
+                longitude = cLng,
+                accuracyMeters = prefs[Keys.CAR_PARKING_ACCURACY] ?: 0f,
+                savedAtMs = cTime,
+                motorName = prefs[Keys.CAR_PARKING_VEHICLE_NAME] ?: "Autora",
+                note = prefs[Keys.CAR_PARKING_NOTE] ?: ""
+            )
+        } else null
+
+        val parkingSpot = if (resolvedVehicleMode == VehicleMode.CAR) carParkingSpot else motorParkingSpot
 
         val serialDecrypt = LocalCryptoHelper.decryptAtRestDetailed(prefs[Keys.DEVICE_SERIAL] ?: "")
         val storedSerial = serialDecrypt.value
@@ -624,31 +647,56 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun saveParkingSpot(spot: ParkingSpot) {
+    suspend fun saveParkingSpot(spot: ParkingSpot, isCarMode: Boolean? = null) {
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.PARKING_LAT] = spot.latitude
-            prefs[Keys.PARKING_LNG] = spot.longitude
-            prefs[Keys.PARKING_ACCURACY] = spot.accuracyMeters
-            prefs[Keys.PARKING_SAVED_AT] = spot.savedAtMs
-            prefs[Keys.PARKING_MOTOR_NAME] = spot.motorName
-            prefs[Keys.PARKING_NOTE] = spot.note.trim()
+            val useCar = isCarMode ?: (VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]) == VehicleMode.CAR)
+            if (useCar) {
+                prefs[Keys.CAR_PARKING_LAT] = spot.latitude
+                prefs[Keys.CAR_PARKING_LNG] = spot.longitude
+                prefs[Keys.CAR_PARKING_ACCURACY] = spot.accuracyMeters
+                prefs[Keys.CAR_PARKING_SAVED_AT] = spot.savedAtMs
+                prefs[Keys.CAR_PARKING_VEHICLE_NAME] = spot.motorName
+                prefs[Keys.CAR_PARKING_NOTE] = spot.note.trim()
+            } else {
+                prefs[Keys.PARKING_LAT] = spot.latitude
+                prefs[Keys.PARKING_LNG] = spot.longitude
+                prefs[Keys.PARKING_ACCURACY] = spot.accuracyMeters
+                prefs[Keys.PARKING_SAVED_AT] = spot.savedAtMs
+                prefs[Keys.PARKING_MOTOR_NAME] = spot.motorName
+                prefs[Keys.PARKING_NOTE] = spot.note.trim()
+            }
         }
     }
 
-    suspend fun updateParkingNote(note: String) {
+    suspend fun updateParkingNote(note: String, isCarMode: Boolean? = null) {
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.PARKING_NOTE] = note.trim()
+            val useCar = isCarMode ?: (VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]) == VehicleMode.CAR)
+            if (useCar) {
+                prefs[Keys.CAR_PARKING_NOTE] = note.trim()
+            } else {
+                prefs[Keys.PARKING_NOTE] = note.trim()
+            }
         }
     }
 
-    suspend fun clearParkingSpot() {
+    suspend fun clearParkingSpot(isCarMode: Boolean? = null) {
         context.wifiMotorDataStore.edit { prefs ->
-            prefs.remove(Keys.PARKING_LAT)
-            prefs.remove(Keys.PARKING_LNG)
-            prefs.remove(Keys.PARKING_ACCURACY)
-            prefs.remove(Keys.PARKING_SAVED_AT)
-            prefs.remove(Keys.PARKING_MOTOR_NAME)
-            prefs.remove(Keys.PARKING_NOTE)
+            val useCar = isCarMode ?: (VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]) == VehicleMode.CAR)
+            if (useCar) {
+                prefs.remove(Keys.CAR_PARKING_LAT)
+                prefs.remove(Keys.CAR_PARKING_LNG)
+                prefs.remove(Keys.CAR_PARKING_ACCURACY)
+                prefs.remove(Keys.CAR_PARKING_SAVED_AT)
+                prefs.remove(Keys.CAR_PARKING_VEHICLE_NAME)
+                prefs.remove(Keys.CAR_PARKING_NOTE)
+            } else {
+                prefs.remove(Keys.PARKING_LAT)
+                prefs.remove(Keys.PARKING_LNG)
+                prefs.remove(Keys.PARKING_ACCURACY)
+                prefs.remove(Keys.PARKING_SAVED_AT)
+                prefs.remove(Keys.PARKING_MOTOR_NAME)
+                prefs.remove(Keys.PARKING_NOTE)
+            }
         }
     }
 
