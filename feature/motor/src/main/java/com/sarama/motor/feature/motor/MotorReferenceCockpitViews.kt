@@ -3,7 +3,6 @@ package com.sarama.motor.feature.motor
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,14 +25,12 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -107,10 +104,15 @@ private data class MotorCockpitBindings(
     val silentOn: Boolean get() = state.silenceModeOn
     val warmUpRunning: Boolean get() = state.warmUpRunning
     val warmUpRemainingSeconds: Int get() = state.warmUpRemainingSeconds
+    val valetOn: Boolean get() = state.valetModeOn
+    val remoteRfOn: Boolean get() = state.remoteRfOn
     val onToggleAutoStart: () -> Unit get() = callbacks.onToggleKeyless
     val onToggleSilence: () -> Unit get() = callbacks.onToggleSilence
     val onToggleVibrationSensor: () -> Unit get() = callbacks.onToggleVibration
     val onOpenWarmUpSheet: () -> Unit get() = callbacks.onOpenWarmUp
+    val onRequestPowerSave: () -> Unit get() = callbacks.onRequestPowerSave
+    val onToggleValetMode: () -> Unit get() = callbacks.onToggleValetMode
+    val onToggleRemoteRf: () -> Unit get() = callbacks.onToggleRemoteRf
 
     val centerLabel: String
         get() = when {
@@ -148,14 +150,6 @@ private data class MotorCockpitBindings(
         } else {
             null
         }
-
-    val secondaryRightTitle: String get() = if (hasSeat) "Buka Jok" else "Mode Stang"
-    val secondaryRightSub: String get() = if (hasSeat) "Kunci Bagasi" else "Layar Lega"
-    @get:DrawableRes
-    val secondaryRightIcon: Int get() = if (hasSeat) R.drawable.ic_motor_seat_open else R.drawable.ic_motor_glove
-    fun onSecondaryRightClick() {
-        if (hasSeat) callbacks.onOpenSeat() else callbacks.onToggleGloveMode()
-    }
 }
 
 // ============================================================================
@@ -621,178 +615,164 @@ private fun ReferencePanelTile(
     }
 }
 
+/**
+ * Grid 3x3 Aksi Harian Cepat Khusus Motor (9 fungsi nyata seragam di seluruh 6 tema Motor):
+ * Baris 1: CARI MOTOR | REMOTE RF | PEMANASAN
+ * Baris 2: SENSOR GETAR | MODE SENYAP | MODE STANG
+ * Baris 3: AUTO-START* | HEMAT AKI* | MODE BENGKEL
+ */
 @Composable
-private fun ReferenceKeylessToggleCard(
-    keylessOn: Boolean,
-    palette: MotorCockpitPalette,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = palette.isDark
-    val accent = palette.neonCyan
-    val shape = RoundedCornerShape(14.dp)
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = if (keylessOn) accent.copy(alpha = 0.55f) else if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE),
-                shape = shape
-            )
-            .clip(shape)
-            .clickable(onClick = onToggle),
-        shape = shape,
-        color = if (isDark) Color(0xFF111A26) else Color(0xFFFFFFFF),
-        shadowElevation = if (isDark) 3.dp else 1.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_motor_radar),
-                    contentDescription = "Sensor Dekat",
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "SENSOR DEKAT (OTOMATIS)",
-                    fontFamily = ChakraPetchFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (keylessOn) "Aktif • Otomatis saat mendekat" else "Nonaktif • Kontrol manual",
-                    fontSize = 9.5.sp,
-                    color = if (keylessOn) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Switch(
-                checked = keylessOn,
-                onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = accent
-                )
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReferenceFooterPairRow(
+private fun MotorDailyActionGrid3x3(
     actions: MotorCockpitBindings,
     palette: MotorCockpitPalette,
-    shape: Shape = RoundedCornerShape(14.dp)
+    tileShape: Shape = RoundedCornerShape(13.dp)
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ReferenceHorizontalPill(
-            title = "Pemanasan",
-            subtitle = if (actions.warmUpRunning) "Aktif ${actions.warmUpRemainingSeconds} dtk" else "Timer Mesin",
-            iconRes = R.drawable.ic_cockpit_warmup,
-            accent = palette.neonAmber,
-            isActive = actions.warmUpRunning,
-            palette = palette,
-            shape = shape,
-            onClick = actions.onOpenWarmUpSheet,
-            modifier = Modifier.weight(1f)
-        )
-        ReferenceHorizontalPill(
-            title = "Sensor Getar",
-            subtitle = if (actions.vibOn) "Aktif" else "Nonaktif",
-            iconRes = R.drawable.ic_motor_shake,
-            accent = if (actions.vibOn) palette.neonRed else palette.neonGold,
-            isActive = actions.vibOn,
-            palette = palette,
-            shape = shape,
-            onClick = actions.onToggleVibrationSensor,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
+    val autoStartEditable = !actions.engineStarted
+    val autoStartLit = actions.keylessOn && autoStartEditable
+    val powerSaveAllowed = !actions.ignitionOn && !actions.engineStarted
 
-@Composable
-private fun ReferenceHorizontalPill(
-    title: String,
-    subtitle: String,
-    @DrawableRes iconRes: Int,
-    accent: Color,
-    isActive: Boolean,
-    palette: MotorCockpitPalette,
-    shape: Shape = RoundedCornerShape(14.dp),
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = palette.isDark
-    Surface(
-        modifier = modifier
-            .border(
-                width = if (isActive) 1.4.dp else 1.dp,
-                color = if (isActive) accent.copy(alpha = 0.72f) else if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE),
-                shape = shape
-            )
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = when {
-            isActive && isDark -> accent.copy(alpha = 0.15f)
-            isActive && !isDark -> accent.copy(alpha = 0.10f)
-            isDark -> Color(0xFF111A26)
-            else -> Color(0xFFFFFFFF)
-        },
-        shadowElevation = if (isDark) 2.dp else 1.dp
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Baris 1: CARI MOTOR | REMOTE RF | PEMANASAN
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = title,
-                tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
-                modifier = Modifier.size(19.dp)
+            ReferencePanelTile(
+                title = "CARI MOTOR",
+                subtitle = "",
+                iconRes = R.drawable.ic_act_find_bike,
+                accent = palette.neonCyan,
+                isActive = false,
+                palette = palette,
+                shape = tileShape,
+                onClick = { actions.callbacks.onFindMotor() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontFamily = ChakraPetchFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 9.sp,
-                    color = if (isActive) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            ReferencePanelTile(
+                title = "REMOTE RF",
+                subtitle = "",
+                iconRes = R.drawable.ic_util_rf,
+                accent = palette.neonAmber,
+                isActive = actions.remoteRfOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = actions.onToggleRemoteRf,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            ReferencePanelTile(
+                title = if (actions.warmUpRunning) "PANAS ${actions.warmUpRemainingSeconds}d" else "PEMANASAN",
+                subtitle = "",
+                iconRes = R.drawable.ic_quick_warmup,
+                accent = palette.neonAmber,
+                isActive = actions.warmUpRunning,
+                palette = palette,
+                shape = tileShape,
+                onClick = actions.onOpenWarmUpSheet,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+        }
+
+        // Baris 2: SENSOR GETAR | MODE SENYAP | MODE STANG
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ReferencePanelTile(
+                title = "SENSOR GETAR",
+                subtitle = "",
+                iconRes = R.drawable.ic_act_shock,
+                accent = palette.neonAmber,
+                isActive = actions.vibOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = actions.onToggleVibrationSensor,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            ReferencePanelTile(
+                title = "MODE SENYAP",
+                subtitle = "",
+                iconRes = R.drawable.ic_act_silent,
+                accent = palette.neonRed,
+                isActive = actions.silentOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = actions.onToggleSilence,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            ReferencePanelTile(
+                title = "MODE STANG",
+                subtitle = "",
+                iconRes = R.drawable.ic_quick_handlebar,
+                accent = palette.neonGreen,
+                isActive = false,
+                palette = palette,
+                shape = tileShape,
+                onClick = { actions.callbacks.onToggleGloveMode() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+        }
+
+        // Baris 3: AUTO-START* | HEMAT AKI* | MODE BENGKEL
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ReferencePanelTile(
+                title = "AUTO-START",
+                subtitle = "",
+                iconRes = R.drawable.ic_act_autostart,
+                accent = palette.neonCyan,
+                isActive = autoStartLit,
+                palette = palette,
+                shape = tileShape,
+                onClick = { if (autoStartEditable) actions.onToggleAutoStart() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .alpha(if (autoStartEditable) 1f else 0.45f)
+            )
+            ReferencePanelTile(
+                title = "HEMAT AKI",
+                subtitle = "",
+                iconRes = R.drawable.ic_act_batt_saver,
+                accent = palette.neonRed,
+                isActive = false,
+                palette = palette,
+                shape = tileShape,
+                onClick = { if (powerSaveAllowed) actions.onRequestPowerSave() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .alpha(if (powerSaveAllowed) 1f else 0.45f)
+            )
+            ReferencePanelTile(
+                title = "MODE BENGKEL",
+                subtitle = "",
+                iconRes = R.drawable.ic_util_workshop,
+                accent = palette.neonGold,
+                isActive = actions.valetOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = actions.onToggleValetMode,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
         }
     }
 }
@@ -812,79 +792,43 @@ private fun SaramaQuadrantMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(182.dp),
+                .height(138.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(106.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
+                ReferencePanelTile(
+                    title = "MODE AMAN",
+                    subtitle = if (actions.lockAman) "Proteksi Aktif" else "Kunci Alarm",
+                    iconRes = R.drawable.ic_motor_antitheft,
+                    accent = if (palette.isDark) palette.neonAmber else Color(0xFF06B6D4),
+                    isActive = actions.lockAman,
+                    palette = palette,
+                    shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END),
+                    onClick = { actions.callbacks.onModeAman() },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ReferencePanelTile(
-                        title = "MODE AMAN",
-                        subtitle = if (actions.lockAman) "Proteksi Aktif" else "Kunci Alarm",
-                        iconRes = R.drawable.ic_motor_antitheft,
-                        accent = if (palette.isDark) palette.neonAmber else Color(0xFF06B6D4),
-                        isActive = actions.lockAman,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END),
-                        onClick = { actions.callbacks.onModeAman() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    ReferencePanelTile(
-                        title = "MODE NORMAL",
-                        subtitle = if (!actions.lockAman) "Siap Jalan" else "Buka Kunci",
-                        iconRes = R.drawable.ic_motor_ignition,
-                        accent = palette.neonCyan,
-                        isActive = !actions.lockAman,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START),
-                        onClick = { actions.callbacks.onModeNormal() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
-                Row(
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+                Spacer(modifier = Modifier.width(108.dp))
+                ReferencePanelTile(
+                    title = "MODE NORMAL",
+                    subtitle = if (!actions.lockAman) "Siap Jalan" else "Buka Kunci",
+                    iconRes = R.drawable.ic_motor_ignition,
+                    accent = palette.neonCyan,
+                    isActive = !actions.lockAman,
+                    palette = palette,
+                    shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START),
+                    onClick = { actions.callbacks.onModeNormal() },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ReferencePanelTile(
-                        title = "CARI MOTOR",
-                        subtitle = "Bunyi & Radar",
-                        iconRes = R.drawable.ic_motor_radar,
-                        accent = palette.neonCyan,
-                        isActive = false,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.TOP_END),
-                        onClick = { actions.callbacks.onFindMotor() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    ReferencePanelTile(
-                        title = actions.secondaryRightTitle.uppercase(),
-                        subtitle = actions.secondaryRightSub,
-                        iconRes = actions.secondaryRightIcon,
-                        accent = palette.neonGreen,
-                        isActive = false,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.TOP_START),
-                        onClick = actions::onSecondaryRightClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
+                        .weight(1f)
+                        .fillMaxSize()
+                )
             }
 
             MetallicCenterStartDial(
@@ -895,32 +839,11 @@ private fun SaramaQuadrantMotorCockpit(
             )
         }
 
-        ReferenceFooterPairRow(actions = actions, palette = palette)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ReferenceHorizontalPill(
-                title = "Mode Senyap",
-                subtitle = if (actions.silentOn) "Senyap" else "Bersuara",
-                iconRes = R.drawable.ic_car_siren,
-                accent = palette.neonGreen,
-                isActive = actions.silentOn,
-                palette = palette,
-                onClick = actions.onToggleSilence,
-                modifier = Modifier.weight(1f)
-            )
-            ReferenceHorizontalPill(
-                title = "Sensor Dekat",
-                subtitle = if (actions.keylessOn) "Aktif" else "Manual",
-                iconRes = R.drawable.ic_motor_radar,
-                accent = palette.neonCyan,
-                isActive = actions.keylessOn,
-                palette = palette,
-                onClick = actions.onToggleAutoStart,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        MotorDailyActionGrid3x3(
+            actions = actions,
+            palette = palette,
+            tileShape = RoundedCornerShape(13.dp)
+        )
     }
 }
 
@@ -987,75 +910,10 @@ private fun TurbineWingMotorCockpit(
             )
         }
 
-        // 2x2 Chamfered Hexagonal Controls (like Mockup #7)
-        val hexShape = chamferedHexShape()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ReferencePanelTile(
-                title = "CARI MOTOR",
-                subtitle = "Bunyi & Radar",
-                iconRes = R.drawable.ic_motor_radar,
-                accent = palette.neonCyan,
-                isActive = false,
-                palette = palette,
-                shape = hexShape,
-                onClick = { actions.callbacks.onFindMotor() },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(60.dp)
-            )
-            ReferencePanelTile(
-                title = actions.secondaryRightTitle.uppercase(),
-                subtitle = actions.secondaryRightSub,
-                iconRes = actions.secondaryRightIcon,
-                accent = palette.neonAmber,
-                isActive = false,
-                palette = palette,
-                shape = hexShape,
-                onClick = actions::onSecondaryRightClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(60.dp)
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ReferencePanelTile(
-                title = "PEMANASAN",
-                subtitle = if (actions.warmUpRunning) "Aktif ${actions.warmUpRemainingSeconds} dtk" else "Timer Mesin",
-                iconRes = R.drawable.ic_cockpit_warmup,
-                accent = palette.neonGold,
-                isActive = actions.warmUpRunning,
-                palette = palette,
-                shape = hexShape,
-                onClick = actions.onOpenWarmUpSheet,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(60.dp)
-            )
-            ReferencePanelTile(
-                title = "SENSOR GETAR",
-                subtitle = if (actions.vibOn) "Alarm Aktif" else "Nonaktif",
-                iconRes = R.drawable.ic_motor_shake,
-                accent = palette.neonRed,
-                isActive = actions.vibOn,
-                palette = palette,
-                shape = hexShape,
-                onClick = actions.onToggleVibrationSensor,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(60.dp)
-            )
-        }
-
-        ReferenceKeylessToggleCard(
-            keylessOn = actions.keylessOn,
+        MotorDailyActionGrid3x3(
+            actions = actions,
             palette = palette,
-            onToggle = actions.onToggleAutoStart
+            tileShape = chamferedHexShape(0.11f)
         )
     }
 }
@@ -1107,48 +965,13 @@ private fun HexagonOrbitalMotorCockpit(
             )
         }
 
-        // Middle 2 side petals + Center Metallic Dial
+        // Center Metallic Dial below twin orbital top petals
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp),
+                .height(142.dp),
             contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(98.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ReferencePanelTile(
-                    title = "CARI\nMOTOR",
-                    subtitle = "",
-                    iconRes = R.drawable.ic_motor_radar,
-                    accent = palette.neonCyan,
-                    isActive = false,
-                    palette = palette,
-                    shape = curvedWingShape(isLeft = true),
-                    onClick = { actions.callbacks.onFindMotor() },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                )
-                Spacer(modifier = Modifier.width(126.dp))
-                ReferencePanelTile(
-                    title = if (actions.hasSeat) "BUKA\nJOK" else "MODE\nSTANG",
-                    subtitle = "",
-                    iconRes = actions.secondaryRightIcon,
-                    accent = palette.neonAmber,
-                    isActive = false,
-                    palette = palette,
-                    shape = curvedWingShape(isLeft = false),
-                    onClick = actions::onSecondaryRightClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                )
-            }
-
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
@@ -1157,17 +980,10 @@ private fun HexagonOrbitalMotorCockpit(
             )
         }
 
-        // Bottom 2 petals: Pemanasan & Sensor Getar
-        ReferenceFooterPairRow(
+        MotorDailyActionGrid3x3(
             actions = actions,
             palette = palette,
-            shape = chamferedHexShape(0.10f)
-        )
-
-        ReferenceKeylessToggleCard(
-            keylessOn = actions.keylessOn,
-            palette = palette,
-            onToggle = actions.onToggleAutoStart
+            tileShape = chamferedHexShape(0.10f)
         )
     }
 }
@@ -1244,79 +1060,11 @@ private fun ChronoConsoleMotorCockpit(
             )
         }
 
-        // Framed 2x2 Console Box (like Mockup #9)
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    if (isDark) Color(0xFF233245) else Color(0xFFD5E1EE),
-                    RoundedCornerShape(18.dp)
-                ),
-            shape = RoundedCornerShape(18.dp),
-            color = if (isDark) Color(0xFF0E1621) else Color(0xFFF6F9FD)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ReferenceHorizontalPill(
-                        title = "Cari Motor",
-                        subtitle = "Bunyi & Radar",
-                        iconRes = R.drawable.ic_motor_radar,
-                        accent = palette.neonCyan,
-                        isActive = false,
-                        palette = palette,
-                        onClick = { actions.callbacks.onFindMotor() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ReferenceHorizontalPill(
-                        title = actions.secondaryRightTitle,
-                        subtitle = actions.secondaryRightSub,
-                        iconRes = actions.secondaryRightIcon,
-                        accent = palette.neonAmber,
-                        isActive = false,
-                        palette = palette,
-                        onClick = actions::onSecondaryRightClick,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                ReferenceFooterPairRow(actions = actions, palette = palette)
-            }
-        }
-
-        // Signature Bottom Accent Pill (Mode Senyap + Sensor Dekat)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ReferenceHorizontalPill(
-                title = "Mode Senyap",
-                subtitle = if (actions.silentOn) "Senyap" else "Bersuara",
-                iconRes = R.drawable.ic_car_siren,
-                accent = palette.neonRed,
-                isActive = actions.silentOn,
-                palette = palette,
-                onClick = actions.onToggleSilence,
-                modifier = Modifier.weight(1f)
-            )
-            ReferenceHorizontalPill(
-                title = "Sensor Dekat",
-                subtitle = if (actions.keylessOn) "Aktif" else "Manual",
-                iconRes = R.drawable.ic_motor_radar,
-                accent = palette.neonCyan,
-                isActive = actions.keylessOn,
-                palette = palette,
-                onClick = actions.onToggleAutoStart,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        MotorDailyActionGrid3x3(
+            actions = actions,
+            palette = palette,
+            tileShape = RoundedCornerShape(13.dp)
+        )
     }
 }
 
@@ -1426,37 +1174,10 @@ private fun CyberArcHudMotorCockpit(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ReferenceHorizontalPill(
-                title = "Cari Motor",
-                subtitle = "Bunyi & Radar",
-                iconRes = R.drawable.ic_motor_radar,
-                accent = palette.neonCyan,
-                isActive = false,
-                palette = palette,
-                onClick = { actions.callbacks.onFindMotor() },
-                modifier = Modifier.weight(1f)
-            )
-            ReferenceHorizontalPill(
-                title = actions.secondaryRightTitle,
-                subtitle = actions.secondaryRightSub,
-                iconRes = actions.secondaryRightIcon,
-                accent = palette.neonAmber,
-                isActive = false,
-                palette = palette,
-                onClick = actions::onSecondaryRightClick,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        ReferenceFooterPairRow(actions = actions, palette = palette)
-        ReferenceKeylessToggleCard(
-            keylessOn = actions.keylessOn,
+        MotorDailyActionGrid3x3(
+            actions = actions,
             palette = palette,
-            onToggle = actions.onToggleAutoStart
+            tileShape = RoundedCornerShape(13.dp)
         )
     }
 }
@@ -1476,94 +1197,57 @@ private fun TacticalShieldMotorCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(232.dp),
+                .height(144.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(116.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
+                ReferencePanelTile(
+                    title = "MODE AMAN",
+                    subtitle = if (actions.lockAman) "TERKUNCI" else "Kunci",
+                    iconRes = R.drawable.ic_motor_antitheft,
+                    accent = palette.neonRed,
+                    isActive = actions.lockAman,
+                    palette = palette,
+                    shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END, cutoutFraction = 0.42f),
+                    onClick = { actions.callbacks.onModeAman() },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.15f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ReferencePanelTile(
-                        title = "MODE AMAN",
-                        subtitle = if (actions.lockAman) "TERKUNCI" else "Kunci",
-                        iconRes = R.drawable.ic_motor_antitheft,
-                        accent = palette.neonRed,
-                        isActive = actions.lockAman,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END, cutoutFraction = 0.46f),
-                        onClick = { actions.callbacks.onModeAman() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    ReferencePanelTile(
-                        title = "MODE NORMAL",
-                        subtitle = if (!actions.lockAman) "TERBUKA" else "Buka",
-                        iconRes = R.drawable.ic_motor_ignition,
-                        accent = palette.neonCyan,
-                        isActive = !actions.lockAman,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START, cutoutFraction = 0.46f),
-                        onClick = { actions.callbacks.onModeNormal() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
-                Row(
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+                Spacer(modifier = Modifier.width(108.dp))
+                ReferencePanelTile(
+                    title = "MODE NORMAL",
+                    subtitle = if (!actions.lockAman) "TERBUKA" else "Buka",
+                    iconRes = R.drawable.ic_motor_ignition,
+                    accent = palette.neonCyan,
+                    isActive = !actions.lockAman,
+                    palette = palette,
+                    shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START, cutoutFraction = 0.42f),
+                    onClick = { actions.callbacks.onModeNormal() },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(0.95f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ReferencePanelTile(
-                        title = "CARI MOTOR",
-                        subtitle = "Bunyi",
-                        iconRes = R.drawable.ic_motor_radar,
-                        accent = palette.neonGold,
-                        isActive = false,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.TOP_END, cutoutFraction = 0.46f),
-                        onClick = { actions.callbacks.onFindMotor() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    ReferencePanelTile(
-                        title = actions.secondaryRightTitle.uppercase(),
-                        subtitle = actions.secondaryRightSub,
-                        iconRes = actions.secondaryRightIcon,
-                        accent = palette.neonGreen,
-                        isActive = false,
-                        palette = palette,
-                        shape = quadrantCutoutShape(CutoutCorner.TOP_START, cutoutFraction = 0.46f),
-                        onClick = actions::onSecondaryRightClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
+                        .weight(1f)
+                        .fillMaxSize()
+                )
             }
 
             MetallicCenterStartDial(
                 actions = actions,
                 palette = palette,
-                dialSize = 136.dp,
+                dialSize = 138.dp,
                 showTicks = false
             )
         }
 
-        ReferenceFooterPairRow(actions = actions, palette = palette)
-        ReferenceKeylessToggleCard(
-            keylessOn = actions.keylessOn,
+        MotorDailyActionGrid3x3(
+            actions = actions,
             palette = palette,
-            onToggle = actions.onToggleAutoStart
+            tileShape = chamferedHexShape(0.12f)
         )
     }
 }

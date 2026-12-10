@@ -958,7 +958,17 @@ internal fun WifiMotorAppRoot(
                                 hasLocationPermission = hasLocationPermission,
                                 onSelectMotor = viewModel::selectMotor,
                                 onUpdateVehicleMode = viewModel::setVehicleMode,
-                                onCycleThemeStyle = {},
+                                onCycleThemeStyle = {
+                                    if (uiState.isCarMode) {
+                                        val allCar = com.sarama.motor.ui.theme.CarCockpitTheme.entries
+                                        val nextIndex = (allCar.indexOf(uiState.settings.carTheme) + 1) % allCar.size
+                                        viewModel.setCarTheme(allCar[nextIndex])
+                                    } else {
+                                        val allMotor = com.sarama.motor.ui.theme.MotorCockpitTheme.entries
+                                        val nextIndex = (allMotor.indexOf(uiState.settings.motorTheme) + 1) % allMotor.size
+                                        viewModel.setMotorTheme(allMotor[nextIndex])
+                                    }
+                                },
                                 onToggleIgnition = viewModel::toggleIgnition,
                                 onStarterPressDown = viewModel::onStarterPressDown,
                                 onStarterRelease = viewModel::onStarterRelease,

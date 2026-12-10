@@ -288,6 +288,22 @@ fun DashboardScreen(
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
                     onToggleGloveMode = onToggleGloveMode,
+                    onRequestSleepMode = {
+                        if (!uiState.isModuleConnected) {
+                            onPromptOffline()
+                            return@PremiumAutomotiveCockpit
+                        }
+                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                        showSleepDialog = true
+                    },
+                    onToggleValetMode = {
+                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                        onToggleValetMode()
+                    },
+                    onToggleRemoteFisik = {
+                        if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
+                        onToggleRemoteFisik()
+                    },
                     onOpenWarmUpSheet = {
                         runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
                             showWarmUpSheet = true

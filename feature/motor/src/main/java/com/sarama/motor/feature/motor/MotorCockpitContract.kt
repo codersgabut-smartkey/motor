@@ -17,7 +17,9 @@ data class MotorCockpitState(
     val vibrationSensorOn: Boolean = true,
     val silenceModeOn: Boolean = false,
     val warmUpRunning: Boolean = false,
-    val warmUpRemainingSeconds: Int = 0
+    val warmUpRemainingSeconds: Int = 0,
+    val valetModeOn: Boolean = false,
+    val remoteRfOn: Boolean = true
 )
 
 @Immutable
@@ -42,5 +44,8 @@ data class MotorCockpitCallbacks(
     val onOpenWarmUp: () -> Unit,
     val onToggleVibration: () -> Unit,
     val onToggleSilence: () -> Unit,
-    val onToggleKeyless: () -> Unit
+    val onToggleKeyless: () -> Unit,
+    val onRequestPowerSave: () -> Unit = {},
+    val onToggleValetMode: () -> Unit = {},
+    val onToggleRemoteRf: () -> Unit = {}
 )

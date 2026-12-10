@@ -31,6 +31,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,13 +80,44 @@ fun CarReferenceCockpitSection(
     palette: CarCockpitPalette,
     callbacks: CarCockpitCallbacks
 ) {
-    when (carTheme) {
-        CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> CarQuadrantCockpit(state, palette, callbacks)
-        CarCockpitTheme.GT_GRAND_TOURER -> CarTurbineWingCockpit(state, palette, callbacks)
-        CarCockpitTheme.NORDIC_CABIN_MIST -> CarRadialHubCockpit(state, palette, callbacks)
-        CarCockpitTheme.URBAN_EV_MINIMAL -> CarConsoleCockpit(state, palette, callbacks)
-        CarCockpitTheme.MIDNIGHT_LOUNGE -> CarArcHudCockpit(state, palette, callbacks)
-        CarCockpitTheme.DAYLIGHT_CRYSTAL -> CarShieldCockpit(state, palette, callbacks)
+    var density by remember(state.density) { mutableStateOf(state.density) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        CarTelemetryAndStatusBar(
+            state = state,
+            density = density,
+            onToggleDensity = {
+                density = if (density == CarCockpitDensity.RINGKAS) {
+                    CarCockpitDensity.STANDAR
+                } else {
+                    CarCockpitDensity.RINGKAS
+                }
+            }
+        )
+
+        when (carTheme) {
+            CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> CarQuadrantCockpit(state, palette, callbacks)
+            CarCockpitTheme.GT_GRAND_TOURER -> CarTurbineWingCockpit(state, palette, callbacks)
+            CarCockpitTheme.NORDIC_CABIN_MIST -> CarRadialHubCockpit(state, palette, callbacks)
+            CarCockpitTheme.URBAN_EV_MINIMAL -> CarConsoleCockpit(state, palette, callbacks)
+            CarCockpitTheme.MIDNIGHT_LOUNGE -> CarArcHudCockpit(state, palette, callbacks)
+            CarCockpitTheme.DAYLIGHT_CRYSTAL -> CarShieldCockpit(state, palette, callbacks)
+        }
+
+        CarQuickUtilityRow(
+            state = state,
+            callbacks = callbacks
+        )
+
+        if (density == CarCockpitDensity.STANDAR) {
+            CarAdditionalFeaturesPanel(
+                state = state,
+                callbacks = callbacks
+            )
+        }
     }
 }
 
@@ -681,7 +715,7 @@ private fun CarProLowerSection(
         CarHorizontalPill(
             title = "Mode Aman",
             subtitle = if (state.lockModeAman) "Aktif" else "Normal",
-            iconRes = R.drawable.ic_motor_antitheft,
+            iconRes = R.drawable.ic_car_shield,
             accent = palette.neonGreen,
             isActive = state.lockModeAman,
             palette = palette,
@@ -735,7 +769,7 @@ private fun CarProLowerSection(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painter = painterResource(id = R.drawable.ic_motor_radar),
+                    painter = painterResource(id = R.drawable.ic_car_siren),
                     contentDescription = "Sensor Dekat",
                     tint = accent,
                     modifier = Modifier.size(18.dp)
@@ -850,7 +884,7 @@ private fun CarQuadrantCockpit(
                     CarPanelTile(
                         title = "KONTAK ON",
                         subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                        iconRes = R.drawable.ic_motor_ignition,
+                        iconRes = R.drawable.ic_car_ignition,
                         accent = palette.neonGold,
                         isActive = state.ignitionOn,
                         palette = palette,
@@ -957,7 +991,7 @@ private fun CarTurbineWingCockpit(
             CarPanelTile(
                 title = "KONTAK ON",
                 subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_motor_ignition,
+                iconRes = R.drawable.ic_car_ignition,
                 accent = palette.neonCyan,
                 isActive = state.ignitionOn,
                 palette = palette,
@@ -1046,7 +1080,7 @@ private fun CarRadialHubCockpit(
                 CarPanelTile(
                     title = "KONTAK\nON",
                     subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                    iconRes = R.drawable.ic_motor_ignition,
+                    iconRes = R.drawable.ic_car_ignition,
                     accent = palette.neonCyan,
                     isActive = state.ignitionOn,
                     palette = palette,
@@ -1152,7 +1186,7 @@ private fun CarConsoleCockpit(
             CarHorizontalPill(
                 title = "Kontak ON",
                 subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_motor_ignition,
+                iconRes = R.drawable.ic_car_ignition,
                 accent = palette.neonCyan,
                 isActive = state.ignitionOn,
                 palette = palette,
@@ -1263,7 +1297,7 @@ private fun CarArcHudCockpit(
             CarHorizontalPill(
                 title = "Kontak ON",
                 subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_motor_ignition,
+                iconRes = R.drawable.ic_car_ignition,
                 accent = palette.neonCyan,
                 isActive = state.ignitionOn,
                 palette = palette,
@@ -1351,7 +1385,7 @@ private fun CarShieldCockpit(
                     CarPanelTile(
                         title = "KONTAK ON",
                         subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                        iconRes = R.drawable.ic_motor_ignition,
+                        iconRes = R.drawable.ic_car_ignition,
                         accent = palette.neonGreen,
                         isActive = state.ignitionOn,
                         palette = palette,
