@@ -158,6 +158,53 @@ fun PremiumAutomotiveCockpit(
                 onToggleGloveMode = onToggleGloveMode
             )
 
+            val isHardwareMismatch = uiState.isVehicleModeHardwareMismatch
+            if (isHardwareMismatch) {
+                val hwIsCar = uiState.connectedHardwareIsCar == true
+                val targetMode = if (hwIsCar) VehicleMode.CAR else VehicleMode.MOTOR
+                val bannerShape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(bannerShape)
+                        .background(palette.neonRed.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+                        .border(1.dp, palette.neonRed.copy(alpha = 0.65f), bannerShape)
+                        .clickable { onSelectVehicleMode(targetMode) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (hwIsCar) {
+                            "Modul Mobil terhubung • Tombol Motor diblokir"
+                        } else {
+                            "Modul Motor terhubung • Tombol Mobil diblokir"
+                        },
+                        fontFamily = ChakraPetchFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.neonRed,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.neonRed.copy(alpha = 0.22f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (hwIsCar) "KE MOBIL" else "KE MOTOR",
+                            fontFamily = ChakraPetchFamily,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.neonRed
+                        )
+                    }
+                }
+            }
+
             AnimatedContent(
                 targetState = Triple(
                     if (uiState.isCarMode) layout else tokens.motorTheme,
@@ -165,6 +212,7 @@ fun PremiumAutomotiveCockpit(
                     palette.isDark
                 ),
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                modifier = Modifier.alpha(if (isHardwareMismatch) 0.42f else 1f),
                 label = "glowing_cockpit_layout"
             ) { (_, isCar, _) ->
                 if (!isCar) {

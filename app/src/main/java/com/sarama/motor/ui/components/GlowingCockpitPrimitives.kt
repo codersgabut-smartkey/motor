@@ -521,241 +521,85 @@ internal fun CockpitHeroStageCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Motor-only 1-tap Mode Stang (Glove Cockpit) pill
+                // Motor-only 1-tap Mode Stang (Glove Cockpit) icon button
                 if (!isCar) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .size(32.dp)
+                            .clip(CircleShape)
                             .background(palette.neonCyan.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
-                            .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                            .border(1.dp, palette.neonCyan.copy(alpha = 0.55f), CircleShape)
                             .clickable(onClick = onToggleGloveMode)
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .testTag("btn_cockpit_glove_mode")
+                            .testTag("btn_cockpit_glove_mode"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "STANG",
-                            fontFamily = ChakraPetchFamily,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.neonCyan
+                        Icon(
+                            painter = painterResource(id = com.sarama.motor.core.designsystem.R.drawable.ic_quick_handlebar),
+                            contentDescription = "Mode Stang",
+                            tint = palette.neonCyan,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
 
-                // Quick Motor / Mobil switcher pill
+                // Quick Motor / Mobil switcher icon button
                 val nextMode = if (isCar) VehicleMode.MOTOR else VehicleMode.CAR
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .size(32.dp)
+                        .clip(CircleShape)
                         .background(palette.cardBg)
-                        .border(1.dp, palette.themeAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .clickable { onSelectVehicleMode(nextMode) }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                        .border(1.dp, palette.themeAccent.copy(alpha = 0.55f), CircleShape)
+                        .clickable { onSelectVehicleMode(nextMode) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (isCar) "MOBIL" else "MOTOR",
-                        fontFamily = ChakraPetchFamily,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.themeAccent
-                    )
-                }
-
-                // 6-Theme quick cycle button
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
-                        .border(1.dp, palette.themeAccent.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                        .clickable(onClick = onCycleThemeStyle)
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                        .testTag("btn_cycle_cockpit_theme")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Palette,
-                            contentDescription = "Ganti Tema",
-                            tint = palette.themeAccent,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "TEMA",
-                            fontFamily = ChakraPetchFamily,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.inkPrimary
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Telemetry Pill Strip (WIFI/BLE + REM TANGAN + DROP + AKI + SUHU)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            val connColor = if (isOnline) palette.neonGreen else palette.neonRed
-            val connLabel = when {
-                isOnline && uiState.isBleActive -> "WIFI & BLE"
-                isOnline -> "TERHUBUNG"
-                else -> "TERPUTUS • SAMBUNG"
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(connColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
-                    .border(1.dp, connColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                    .clickable(onClick = onRefreshConnection)
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(connColor)
-                    )
-                    Text(
-                        text = connLabel,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = connColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Refresh koneksi",
-                        tint = connColor,
-                        modifier = Modifier.size(12.dp)
+                        painter = painterResource(
+                            id = if (isCar) {
+                                com.sarama.motor.core.designsystem.R.drawable.ic_vehicle_car
+                            } else {
+                                com.sarama.motor.core.designsystem.R.drawable.ic_vehicle_motor
+                            }
+                        ),
+                        contentDescription = if (isCar) "Mode Mobil" else "Mode Motor",
+                        tint = palette.themeAccent,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            }
 
-            if (isCar && isOnline) {
-                val hbColor = if (uiState.carHandbrakeOn) palette.neonGreen else palette.neonAmber
-                val hbLabel = if (uiState.carHandbrakeOn) "REM TANGAN" else "REM LEPAS"
+                // 6-Theme quick cycle icon button
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(hbColor.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
-                        .border(1.dp, hbColor.copy(alpha = 0.60f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(palette.themeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
+                        .border(1.dp, palette.themeAccent.copy(alpha = 0.65f), CircleShape)
+                        .clickable(onClick = onCycleThemeStyle)
+                        .testTag("btn_cycle_cockpit_theme"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = hbLabel,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = hbColor
-                    )
-                }
-            }
-
-            val crankMin = uiState.moduleCrankMinVolts
-            if (crankMin != null && crankMin in 4.0f..10.19f) {
-                val crankColor = if (crankMin < 9.4f) palette.neonRed else palette.neonAmber
-                val crankLabel = String.format(Locale.US, "AKI DROP %.1fV", crankMin)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(crankColor.copy(alpha = if (palette.isDark) 0.18f else 0.12f))
-                        .border(1.dp, crankColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = crankLabel,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = crankColor
-                    )
-                }
-            }
-
-            val tempC = uiState.moduleTempC
-            if (isOnline && tempC != null) {
-                val tempColor = when {
-                    tempC >= 75f -> palette.neonRed
-                    tempC >= 60f -> palette.neonAmber
-                    else -> palette.neonCyan
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(tempColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
-                        .border(1.dp, tempColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = String.format(Locale.US, "%.0f°C", tempC),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = tempColor
-                    )
-                }
-            }
-
-            if (uiState.selectedMotor?.isManualTransmission == true) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.neonAmber.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
-                        .border(1.dp, palette.neonAmber.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "MANUAL",
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.neonAmber
-                    )
-                }
-            }
-
-            if (battVolts != null && battVolts > 0f) {
-                val battColor = when {
-                    battVolts >= 12.2f -> palette.neonGreen
-                    battVolts >= 11.6f -> palette.neonAmber
-                    else -> palette.neonRed
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(battColor.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
-                        .border(1.dp, battColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = String.format(Locale.US, "AKI %.1fV", battVolts),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = battColor
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = "Ganti Tema",
+                        tint = palette.themeAccent,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
         }
 
-        // 3. Vehicle Hero Stage Box (with optional Radar HUD ring & glowing status pills)
+        // 2. Vehicle Hero Stage Box (naik mengisi ruang bekas strip terhubung, dengan status koneksi & telemetri di dalam kartu)
         val heroShape = RoundedCornerShape(18.dp)
+        val connColor = if (isOnline) palette.neonGreen else palette.neonRed
+        val connLabel = when {
+            isOnline && uiState.isBleActive -> "WIFI & BLE"
+            isOnline -> "TERHUBUNG"
+            else -> "TERPUTUS • SAMBUNG"
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (showRadarRing) 110.dp else 90.dp)
+                .height(if (showRadarRing) 126.dp else 114.dp)
                 .clip(heroShape)
                 .background(
                     Brush.verticalGradient(
@@ -795,9 +639,9 @@ internal fun CockpitHeroStageCard(
                     .background(
                         Brush.verticalGradient(
                             colors = if (palette.isDark) {
-                                listOf(Color(0x66060B11), Color(0x18060B11), Color(0x99060B11))
+                                listOf(Color(0x70060B11), Color(0x14060B11), Color(0xB8060B11))
                             } else {
-                                listOf(Color(0x55FFFFFF), Color(0x10FFFFFF), Color(0x70FFFFFF))
+                                listOf(Color(0x60FFFFFF), Color(0x10FFFFFF), Color(0x98FFFFFF))
                             }
                         )
                     )
@@ -846,7 +690,7 @@ internal fun CockpitHeroStageCard(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -860,6 +704,160 @@ internal fun CockpitHeroStageCard(
 
                 val engineText = if (isEngineRunning) "MESIN HIDUP" else "MESIN MATI • AMAN"
                 HeroGlowingBadge(text = engineText, accent = engineColor, isDark = palette.isDark)
+            }
+
+            // Bottom overlay: Connection status (clickable refresh) + live telemetry chips
+            val pillSurface = if (palette.isDark) Color(0xBB08101A) else Color(0xDDF8FAFC)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(pillSurface)
+                        .border(1.dp, connColor.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+                        .clickable(onClick = onRefreshConnection)
+                        .padding(horizontal = 8.dp, vertical = 3.5.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(connColor)
+                        )
+                        Text(
+                            text = connLabel,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = connColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Refresh koneksi",
+                            tint = connColor,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                if (isCar && isOnline) {
+                    val hbColor = if (uiState.carHandbrakeOn) palette.neonGreen else palette.neonAmber
+                    val hbLabel = if (uiState.carHandbrakeOn) "REM TANGAN" else "REM LEPAS"
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillSurface)
+                            .border(1.dp, hbColor.copy(alpha = 0.60f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.5.dp)
+                    ) {
+                        Text(
+                            text = hbLabel,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = hbColor
+                        )
+                    }
+                }
+
+                val crankMin = uiState.moduleCrankMinVolts
+                if (crankMin != null && crankMin in 4.0f..10.19f) {
+                    val crankColor = if (crankMin < 9.4f) palette.neonRed else palette.neonAmber
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillSurface)
+                            .border(1.dp, crankColor.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.5.dp)
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "DROP %.1fV", crankMin),
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = crankColor
+                        )
+                    }
+                }
+
+                val tempC = uiState.moduleTempC
+                if (isOnline && tempC != null) {
+                    val tempColor = when {
+                        tempC >= 75f -> palette.neonRed
+                        tempC >= 60f -> palette.neonAmber
+                        else -> palette.neonCyan
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillSurface)
+                            .border(1.dp, tempColor.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.5.dp)
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%.0f°C", tempC),
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tempColor
+                        )
+                    }
+                }
+
+                if (uiState.selectedMotor?.isManualTransmission == true) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillSurface)
+                            .border(1.dp, palette.neonAmber.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.5.dp)
+                    ) {
+                        Text(
+                            text = "MANUAL",
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.neonAmber
+                        )
+                    }
+                }
+
+                if (battVolts != null && battVolts > 0f) {
+                    val battColor = when {
+                        battVolts >= 12.2f -> palette.neonGreen
+                        battVolts >= 11.6f -> palette.neonAmber
+                        else -> palette.neonRed
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(pillSurface)
+                            .border(1.dp, battColor.copy(alpha = 0.60f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.5.dp)
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "AKI %.1fV", battVolts),
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = battColor
+                        )
+                    }
+                }
             }
 
             // Flagship Ambient Floor Glow Line at bottom edge of hero frame

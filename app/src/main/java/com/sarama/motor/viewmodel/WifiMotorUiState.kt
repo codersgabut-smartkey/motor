@@ -232,6 +232,38 @@ data class WifiMotorUiState(
         get() = effectiveVehicleMode == com.sarama.motor.data.VehicleMode.CAR
 
     /**
+     * Resolves whether the currently connected physical hardware is a Car module (`true`),
+     * a Motor module (`false`), or unknown/disconnected (`null`).
+     */
+    val connectedHardwareIsCar: Boolean?
+        get() {
+            if (!isModuleConnected && !isWebSocketConnected) return null
+            val board = espHandshakeConfig?.board.orEmpty()
+            val liveType = detectedVehicleType.trim()
+            return when {
+                liveType.equals("car", ignoreCase = true) ||
+                    board.contains("car", ignoreCase = true) -> true
+                liveType.equals("motor", ignoreCase = true) ||
+                    board.contains("wemos", ignoreCase = true) ||
+                    board.contains("esp8266", ignoreCase = true) ||
+                    board.contains("d1 mini", ignoreCase = true) ||
+                    board.contains("motor", ignoreCase = true) -> false
+                else -> null
+            }
+        }
+
+    /**
+     * True when the live connected hardware does NOT match the active UI vehicle mode.
+     * Enforces strict architectural isolation so Motor commands cannot actuate Car hardware
+     * and Car commands cannot actuate Motor hardware.
+     */
+    val isVehicleModeHardwareMismatch: Boolean
+        get() {
+            val hwIsCar = connectedHardwareIsCar ?: return false
+            return hwIsCar != isCarMode
+        }
+
+    /**
      * Hardware-first OTA target resolver.
      * Prioritizes live firmware telemetry (board / detectedVehicleType / BLE / battery ADC)
      * over manual UI VehicleMode overrides so toggling the UI preview cannot download

@@ -114,6 +114,10 @@ enum class MotorAction(
             this == IGNITION_OFF ||
             this == MODE_AMAN ||
             this == MODE_NORMAL ||
+            this == AUTO_START_ON ||
+            this == AUTO_START_OFF ||
+            this == SILENCE ||
+            this == SOUND ||
             this == VIBRATION_SENSOR_ON ||
             this == VIBRATION_SENSOR_OFF ||
             this == JARAK_PLUS ||
