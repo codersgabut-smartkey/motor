@@ -4,11 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.sarama.motor.data.AuxChannelConfig
 
-enum class CarCockpitDensity {
-    RINGKAS,
-    STANDAR
-}
-
 /**
  * Decoupled immutable state contract for :feature:car cabin cockpit (PCB V4.3 X3).
  * Completely isolated from :app ViewModel and :feature:motor.
@@ -43,7 +38,8 @@ data class CarCockpitState(
     val warmUpRemainingSeconds: Int = 0,
     val silenceModeOn: Boolean = false,
     val keylessAutoStartOn: Boolean = false,
-    val density: CarCockpitDensity = CarCockpitDensity.STANDAR
+    val remoteRfOn: Boolean = true,
+    val valetModeOn: Boolean = false
 )
 
 @Immutable
@@ -75,5 +71,7 @@ data class CarCockpitCallbacks(
     val onOpenWarmUp: () -> Unit,
     val onToggleSilence: () -> Unit,
     val onToggleAlarmBrake: () -> Unit = {},
-    val onToggleKeyless: () -> Unit
+    val onToggleKeyless: () -> Unit,
+    val onToggleRemoteRf: () -> Unit = {},
+    val onToggleValetMode: () -> Unit = {}
 )

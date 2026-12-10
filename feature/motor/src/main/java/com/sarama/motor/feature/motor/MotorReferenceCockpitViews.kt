@@ -95,7 +95,6 @@ private data class MotorCockpitBindings(
     val state: MotorCockpitState,
     val callbacks: MotorCockpitCallbacks
 ) {
-    val hasSeat: Boolean get() = state.hasSeatActuator
     val ignitionOn: Boolean get() = state.ignitionOn
     val engineStarted: Boolean get() = state.engineStartedInCycle
     val lockAman: Boolean get() = state.lockModeAman
@@ -309,7 +308,7 @@ private fun MetallicCenterStartDial(
         targetValue = when {
             actions.engineStarted -> redGlow
             actions.ignitionOn -> amberGlow
-            else -> amberGlow
+            else -> cyanGlow
         },
         animationSpec = tween(220),
         label = "dial_ring_primary"
@@ -318,12 +317,13 @@ private fun MetallicCenterStartDial(
         targetValue = when {
             actions.engineStarted -> amberGlow
             actions.ignitionOn -> cyanGlow
-            else -> cyanGlow
+            else -> amberGlow.copy(alpha = 0.72f)
         },
         animationSpec = tween(220),
         label = "dial_ring_secondary"
     )
     val useDarkFace = isDark || darkCenterOnLightMode
+    val lastDialTapAtMs = androidx.compose.runtime.remember { longArrayOf(0L) }
 
     Box(
         modifier = modifier
@@ -337,8 +337,13 @@ private fun MetallicCenterStartDial(
             .clip(CircleShape)
             .combinedClickable(
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onCenterClick()
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    // Emergency stop (engineStarted) selalu instan; KONTAK -> STARTER dijaga 350ms anti-double-tap
+                    if (actions.engineStarted || (now - lastDialTapAtMs[0]) >= 350L) {
+                        lastDialTapAtMs[0] = now
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onCenterClick()
+                    }
                 },
                 onLongClick = actions.centerLongClick?.let { lc ->
                     {
@@ -487,7 +492,11 @@ private fun MetallicCenterStartDial(
             Icon(
                 painter = painterResource(id = actions.centerIconRes),
                 contentDescription = actions.centerLabel,
-                tint = if (actions.engineStarted) redGlow else amberGlow,
+                tint = when {
+                    actions.engineStarted -> redGlow
+                    actions.ignitionOn -> amberGlow
+                    else -> cyanGlow
+                },
                 modifier = Modifier.size(if (dialSize >= 136.dp) 30.dp else 26.dp)
             )
             Spacer(modifier = Modifier.height(3.dp))
@@ -754,7 +763,7 @@ private fun MotorDailyActionGrid3x3(
                 isActive = false,
                 palette = palette,
                 shape = tileShape,
-                onClick = { if (powerSaveAllowed) actions.onRequestPowerSave() },
+                onClick = actions.onRequestPowerSave,
                 modifier = Modifier
                     .weight(1f)
                     .height(54.dp)
@@ -1372,7 +1381,67 @@ private fun MotorQuadrantLightPreview() {
         ) {
             MotorReferenceCockpitSection(
                 motorTheme = MotorCockpitTheme.MOTOSPORT_CYAN,
-                state = MotorCockpitState(hasSeatActuator = true, ignitionOn = true, lockModeAman = false),
+                state = MotorCockpitState(ignitionOn = true, lockModeAman = false),
+                palette = MotorCockpitPalette(
+                    isDark = false,
+                    neonCyan = Color(0xFF007791),
+                    neonAmber = Color(0xFFB45309),
+                    neonGreen = Color(0xFF047857),
+                    neonRed = Color(0xFFDC2626),
+                    neonGold = Color(0xFFA16207)
+                ),
+                callbacks = noopMotorCallbacks()
+            )
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Motor Tactical Split - Dark", showBackground = true)
+@Composable
+private fun MotorTacticalDarkPreview() {
+    com.sarama.motor.ui.theme.WifiMotorTheme(
+        darkTheme = true,
+        isCarMode = false,
+        motorTheme = MotorCockpitTheme.RETRO_STREET_VOLT
+    ) {
+        Box(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp)
+        ) {
+            MotorReferenceCockpitSection(
+                motorTheme = MotorCockpitTheme.RETRO_STREET_VOLT,
+                state = MotorCockpitState(ignitionOn = true, engineStartedInCycle = true, lockModeAman = false),
+                palette = MotorCockpitPalette(
+                    isDark = true,
+                    neonCyan = Color(0xFF00E5FF),
+                    neonAmber = Color(0xFFFF9800),
+                    neonGreen = Color(0xFF10B981),
+                    neonRed = Color(0xFFF43F5E),
+                    neonGold = Color(0xFFFACC15)
+                ),
+                callbacks = noopMotorCallbacks()
+            )
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Motor Tactical Split - Light", showBackground = true)
+@Composable
+private fun MotorTacticalLightPreview() {
+    com.sarama.motor.ui.theme.WifiMotorTheme(
+        darkTheme = false,
+        isCarMode = false,
+        motorTheme = MotorCockpitTheme.RETRO_STREET_VOLT
+    ) {
+        Box(
+            modifier = Modifier
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp)
+        ) {
+            MotorReferenceCockpitSection(
+                motorTheme = MotorCockpitTheme.RETRO_STREET_VOLT,
+                state = MotorCockpitState(ignitionOn = false, lockModeAman = true),
                 palette = MotorCockpitPalette(
                     isDark = false,
                     neonCyan = Color(0xFF007791),

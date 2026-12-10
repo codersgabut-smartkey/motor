@@ -1670,24 +1670,40 @@ class WifiMotorViewModel(
     }
 
     fun toggleValetMode() {
-        val next = !uiState.value.settings.valetModeEnabled
-        val isCar = uiState.value.isCarMode
+        val snapshot = uiState.value
+        if (snapshot.isVehicleModeHardwareMismatch) {
+            val hwIsCar = snapshot.connectedHardwareIsCar == true
+            emitCommandFeedback(
+                if (hwIsCar) "Modul Mobil sedang terhubung — Mode Bengkel Motor diblokir."
+                else "Modul Motor sedang terhubung — Mode Bengkel Mobil diblokir.",
+                isError = true
+            )
+            return
+        }
+        val next = !snapshot.settings.valetModeEnabled
+        val isCar = snapshot.isCarMode
+        val isConnectedLive = snapshot.isModuleConnected || snapshot.isWebSocketConnected
+        val effectiveAutoStart = transientState.value.optimisticAutoStart ?: snapshot.settings.autoStartEnabled
+        val effectiveVib = transientState.value.optimisticVibrationSensor ?: snapshot.settings.vibrationSensorEnabled
         viewModelScope.launch {
             repository.updateValetModeEnabled(next)
-            if (uiState.value.isModuleConnected) {
+            if (isConnectedLive) {
                 if (next) {
-                    // Mode Bengkel / Cuci Steam: nonaktifkan sementara alarm, sensor getar & sensor dekat
+                    // Mode Bengkel / Cuci Steam: nonaktifkan sementara alarm, sensor dekat & sensor getar
+                    // Beri jeda 380ms antar perintah agar tidak terkena debounce 320ms atau antrean ESP/BLE
                     executeAction(if (isCar) MotorAction.CAR_MODE_NORMAL else MotorAction.MODE_NORMAL)
-                    if (uiState.value.settings.autoStartEnabled) {
-                        toggleAutoStart()
+                    if (effectiveAutoStart) {
+                        delay(380L)
+                        executeAction(if (isCar) MotorAction.CAR_PROXIMITY_OFF else MotorAction.AUTO_START_OFF)
                     }
-                    if (!isCar && uiState.value.settings.vibrationSensorEnabled) {
-                        toggleVibrationSensor()
+                    if (!isCar && effectiveVib) {
+                        delay(380L)
+                        executeAction(MotorAction.VIBRATION_SENSOR_OFF)
                     }
                 } else {
                     // Keluar Mode Bengkel: aktifkan kembali sensor getar motor bila sebelumnya mati
-                    if (!isCar && !uiState.value.settings.vibrationSensorEnabled) {
-                        toggleVibrationSensor()
+                    if (!isCar && !effectiveVib) {
+                        executeAction(MotorAction.VIBRATION_SENSOR_ON)
                     }
                 }
             }

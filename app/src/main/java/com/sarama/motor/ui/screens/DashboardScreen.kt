@@ -227,38 +227,45 @@ fun DashboardScreen(
     }
 
     val guardedExecuteAction: (MotorAction) -> Unit = { action ->
-        val requiresFingerprintStart = when (action) {
-            MotorAction.IGNITION_ON,
-            MotorAction.DIRECT_START,
-            MotorAction.ENGINE_START,
-            MotorAction.STARTER_PRESS,
-            MotorAction.CAR_KONTAK_ON,
-            MotorAction.CAR_ENGINE_START -> true
-            else -> false
-        }
-        val requiresManualNeutralCheck = when (action) {
-            MotorAction.DIRECT_START,
-            MotorAction.ENGINE_START,
-            MotorAction.STARTER_PRESS,
-            MotorAction.CAR_ENGINE_START -> true
-            else -> false
-        }
-        val executeFinal = {
-            if (requiresFingerprintStart) {
-                runWithFingerprintIfNeeded(action.label) { onExecuteAction(action) }
-            } else {
-                onExecuteAction(action)
-            }
-        }
-        if (requiresManualNeutralCheck) {
-            runWithManualSafetyIfNeeded(action.label, executeFinal)
+        if (uiState.isVehicleModeHardwareMismatch) {
+            // Langsung teruskan ke executor agar pesan blokir tampil tanpa memunculkan dialog sidik jari/gigi netral
+            onExecuteAction(action)
         } else {
-            executeFinal()
+            val requiresFingerprintStart = when (action) {
+                MotorAction.IGNITION_ON,
+                MotorAction.DIRECT_START,
+                MotorAction.ENGINE_START,
+                MotorAction.STARTER_PRESS,
+                MotorAction.CAR_KONTAK_ON,
+                MotorAction.CAR_ENGINE_START -> true
+                else -> false
+            }
+            val requiresManualNeutralCheck = when (action) {
+                MotorAction.DIRECT_START,
+                MotorAction.ENGINE_START,
+                MotorAction.STARTER_PRESS,
+                MotorAction.CAR_ENGINE_START -> true
+                else -> false
+            }
+            val executeFinal = {
+                if (requiresFingerprintStart) {
+                    runWithFingerprintIfNeeded(action.label) { onExecuteAction(action) }
+                } else {
+                    onExecuteAction(action)
+                }
+            }
+            if (requiresManualNeutralCheck) {
+                runWithManualSafetyIfNeeded(action.label, executeFinal)
+            } else {
+                executeFinal()
+            }
         }
     }
 
     val guardedToggleIgnition: () -> Unit = {
-        if (!uiState.ignitionOn) {
+        if (uiState.isVehicleModeHardwareMismatch) {
+            onToggleIgnition()
+        } else if (!uiState.ignitionOn) {
             runWithFingerprintIfNeeded("Nyalakan Kontak $vehicleWord") { onToggleIgnition() }
         } else {
             onToggleIgnition()
@@ -276,7 +283,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // ZONE 1: Kokpit Otomotif Premium 5-Tema
+            // ZONE 1: Kokpit Otomotif Premium 6-Tema
             item(key = "zone_1_premium_automotive_cockpit") {
                 com.sarama.motor.ui.components.PremiumAutomotiveCockpit(
                     uiState = uiState,
@@ -287,16 +294,26 @@ fun DashboardScreen(
                     onToggleAutoStart = onToggleAutoStart,
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,
-                    onToggleGloveMode = onToggleGloveMode,
+                    onToggleGloveMode = {
+                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
+                        onToggleGloveMode()
+                    },
                     onRequestSleepMode = {
-                        if (!uiState.isModuleConnected) {
+                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
+                        val isConnectedLive = uiState.isModuleConnected || uiState.isWebSocketConnected
+                        if (!isConnectedLive) {
                             onPromptOffline()
+                            return@PremiumAutomotiveCockpit
+                        }
+                        if (uiState.ignitionOn || uiState.engineStartedInCycle) {
+                            Toast.makeText(context, "Matikan kontak & mesin dulu sebelum Hemat Aki.", Toast.LENGTH_SHORT).show()
                             return@PremiumAutomotiveCockpit
                         }
                         if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
                         showSleepDialog = true
                     },
                     onToggleValetMode = {
+                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
                         if (!acceptDockUiTap()) return@PremiumAutomotiveCockpit
                         onToggleValetMode()
                     },
@@ -305,6 +322,7 @@ fun DashboardScreen(
                         onToggleRemoteFisik()
                     },
                     onOpenWarmUpSheet = {
+                        if (uiState.isVehicleModeHardwareMismatch) return@PremiumAutomotiveCockpit
                         runWithManualSafetyIfNeeded("Panasin Mesin $vehicleWord") {
                             showWarmUpSheet = true
                         }

@@ -25,15 +25,9 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +37,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -80,44 +75,13 @@ fun CarReferenceCockpitSection(
     palette: CarCockpitPalette,
     callbacks: CarCockpitCallbacks
 ) {
-    var density by remember(state.density) { mutableStateOf(state.density) }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        CarTelemetryAndStatusBar(
-            state = state,
-            density = density,
-            onToggleDensity = {
-                density = if (density == CarCockpitDensity.RINGKAS) {
-                    CarCockpitDensity.STANDAR
-                } else {
-                    CarCockpitDensity.RINGKAS
-                }
-            }
-        )
-
-        when (carTheme) {
-            CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> CarQuadrantCockpit(state, palette, callbacks)
-            CarCockpitTheme.GT_GRAND_TOURER -> CarTurbineWingCockpit(state, palette, callbacks)
-            CarCockpitTheme.NORDIC_CABIN_MIST -> CarRadialHubCockpit(state, palette, callbacks)
-            CarCockpitTheme.URBAN_EV_MINIMAL -> CarConsoleCockpit(state, palette, callbacks)
-            CarCockpitTheme.MIDNIGHT_LOUNGE -> CarArcHudCockpit(state, palette, callbacks)
-            CarCockpitTheme.DAYLIGHT_CRYSTAL -> CarShieldCockpit(state, palette, callbacks)
-        }
-
-        CarQuickUtilityRow(
-            state = state,
-            callbacks = callbacks
-        )
-
-        if (density == CarCockpitDensity.STANDAR) {
-            CarAdditionalFeaturesPanel(
-                state = state,
-                callbacks = callbacks
-            )
-        }
+    when (carTheme) {
+        CarCockpitTheme.EXECUTIVE_CHAMPAGNE -> CarQuadrantCockpit(state, palette, callbacks)
+        CarCockpitTheme.GT_GRAND_TOURER -> CarTurbineWingCockpit(state, palette, callbacks)
+        CarCockpitTheme.NORDIC_CABIN_MIST -> CarRadialHubCockpit(state, palette, callbacks)
+        CarCockpitTheme.URBAN_EV_MINIMAL -> CarConsoleCockpit(state, palette, callbacks)
+        CarCockpitTheme.MIDNIGHT_LOUNGE -> CarArcHudCockpit(state, palette, callbacks)
+        CarCockpitTheme.DAYLIGHT_CRYSTAL -> CarShieldCockpit(state, palette, callbacks)
     }
 }
 
@@ -275,16 +239,25 @@ private fun CarMetallicStarterDial(
     val redGlow = Color(0xFFF43F5E)
 
     val ringPrimary by animateColorAsState(
-        targetValue = if (state.engineStartedInCycle) redGlow else goldAmber,
+        targetValue = when {
+            state.engineStartedInCycle -> redGlow
+            state.ignitionOn -> goldAmber
+            else -> cyanGlow
+        },
         animationSpec = tween(220),
         label = "car_dial_primary"
     )
     val ringSecondary by animateColorAsState(
-        targetValue = if (state.engineStartedInCycle) goldAmber else cyanGlow,
+        targetValue = when {
+            state.engineStartedInCycle -> goldAmber
+            state.ignitionOn -> cyanGlow
+            else -> goldAmber.copy(alpha = 0.72f)
+        },
         animationSpec = tween(220),
         label = "car_dial_secondary"
     )
     val useDarkFace = isDark || darkCenterOnLightMode
+    val lastDialTapAtMs = androidx.compose.runtime.remember { longArrayOf(0L) }
 
     val label = if (state.engineStartedInCycle) "MATIKAN" else "STARTER"
     val subtitle = when {
@@ -306,8 +279,12 @@ private fun CarMetallicStarterDial(
             .clip(CircleShape)
             .combinedClickable(
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (state.engineStartedInCycle) callbacks.onStopEngine() else callbacks.onStartEngine()
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (state.engineStartedInCycle || (now - lastDialTapAtMs[0]) >= 350L) {
+                        lastDialTapAtMs[0] = now
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (state.engineStartedInCycle) callbacks.onStopEngine() else callbacks.onStartEngine()
+                    }
                 },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -450,7 +427,11 @@ private fun CarMetallicStarterDial(
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
-                tint = if (state.engineStartedInCycle) redGlow else goldAmber,
+                tint = when {
+                    state.engineStartedInCycle -> redGlow
+                    state.ignitionOn -> goldAmber
+                    else -> cyanGlow
+                },
                 modifier = Modifier.size(if (dialSize >= 136.dp) 30.dp else 26.dp)
             )
             Spacer(modifier = Modifier.height(3.dp))
@@ -576,237 +557,212 @@ private fun CarPanelTile(
     }
 }
 
+/**
+ * Grid Aksi Harian Cepat Khusus Mobil (PCB V4.3 X3 — 0 duplikasi, seragam di seluruh 6 tema Mobil):
+ * Baris 1: AC KABIN | BAGASI | HAZARD
+ * Baris 2: SIRINE | MODE AMAN | MODE SENYAP
+ * Baris 3: ALARM REM | REMOTE RF | MODE BENGKEL
+ * Baris 4: AUX 1 | AUX 2 | ATUR AUX
+ */
 @Composable
-private fun CarHorizontalPill(
-    title: String,
-    subtitle: String,
-    @DrawableRes iconRes: Int,
-    accent: Color,
-    isActive: Boolean,
-    palette: CarCockpitPalette,
-    shape: Shape = RoundedCornerShape(14.dp),
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = palette.isDark
-    Surface(
-        modifier = modifier
-            .border(
-                width = if (isActive) 1.4.dp else 1.dp,
-                color = if (isActive) accent.copy(alpha = 0.72f) else if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE),
-                shape = shape
-            )
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = when {
-            isActive && isDark -> accent.copy(alpha = 0.15f)
-            isActive && !isDark -> accent.copy(alpha = 0.10f)
-            isDark -> Color(0xFF111A26)
-            else -> Color(0xFFFFFFFF)
-        },
-        shadowElevation = if (isDark) 2.dp else 1.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = title,
-                tint = if (isActive) accent else if (isDark) accent.copy(alpha = 0.85f) else Color(0xFF1E3A5F),
-                modifier = Modifier.size(19.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontFamily = ChakraPetchFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 9.sp,
-                    color = if (isActive) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CarProLowerSection(
+private fun CarDailyActionGrid(
     state: CarCockpitState,
     palette: CarCockpitPalette,
     callbacks: CarCockpitCallbacks,
-    tileShape: Shape = RoundedCornerShape(14.dp)
+    tileShape: Shape = RoundedCornerShape(13.dp)
 ) {
-    // Row 1: HAZARD & SIRINE
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        CarHorizontalPill(
-            title = "HAZARD",
-            subtitle = if (state.hazardOn) "Menyala" else "Lampu Sein",
-            iconRes = R.drawable.ic_car_hazard,
-            accent = palette.neonAmber,
-            isActive = state.hazardOn,
-            palette = palette,
-            shape = tileShape,
-            onClick = callbacks.onToggleHazard,
-            modifier = Modifier.weight(1f)
-        )
-        CarHorizontalPill(
-            title = "SIRINE",
-            subtitle = "Bunyikan / Cari",
-            iconRes = R.drawable.ic_car_siren,
-            accent = palette.neonRed,
-            isActive = false,
-            palette = palette,
-            shape = tileShape,
-            onClick = callbacks.onSirenOn,
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    // Row 2: Programmable AUX 1 & AUX 2 (V4.3 X3)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        CarHorizontalPill(
-            title = state.aux1Config.label.uppercase(),
-            subtitle = if (state.aux1On) "AUX 1 • AKTIF" else "AUX 1 • ${state.aux1Config.mode.shortLabel}",
-            iconRes = R.drawable.ic_car_trunk,
-            accent = palette.neonCyan,
-            isActive = state.aux1On,
-            palette = palette,
-            shape = tileShape,
-            onClick = callbacks.onTriggerAux1,
-            modifier = Modifier.weight(1f)
-        )
-        CarHorizontalPill(
-            title = state.aux2Config.label.uppercase(),
-            subtitle = if (state.aux2On) "AUX 2 • AKTIF" else "AUX 2 • ${state.aux2Config.mode.shortLabel}",
-            iconRes = R.drawable.ic_car_climate,
-            accent = palette.neonGold,
-            isActive = state.aux2On,
-            palette = palette,
-            shape = tileShape,
-            onClick = callbacks.onTriggerAux2,
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    // Row 3: Mode Aman + Pemanasan + Atur AUX
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        CarHorizontalPill(
-            title = "Mode Aman",
-            subtitle = if (state.lockModeAman) "Aktif" else "Normal",
-            iconRes = R.drawable.ic_car_shield,
-            accent = palette.neonGreen,
-            isActive = state.lockModeAman,
-            palette = palette,
-            shape = tileShape,
-            onClick = callbacks.onToggleModeAman,
-            modifier = Modifier.weight(1f)
-        )
-        CarHorizontalPill(
-            title = "Atur AUX",
-            subtitle = "Preset V4.3",
-            iconRes = R.drawable.ic_btn_palette_theme,
-            accent = palette.neonCyan,
-            isActive = false,
-            palette = palette,
-            shape = tileShape,
-            onClick = callbacks.onOpenAuxConfig,
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    // Row 4: Keyless Sensor Dekat Toggle Bar (persis mockup BIKORA CAR PRO)
-    val isDark = palette.isDark
-    val accent = palette.neonCyan
-    val toggleShape = RoundedCornerShape(14.dp)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = if (state.keylessAutoStartOn) accent.copy(alpha = 0.55f) else if (isDark) Color(0xFF263549) else Color(0xFFD7E2EE),
-                shape = toggleShape
-            )
-            .clip(toggleShape)
-            .clickable(onClick = callbacks.onToggleKeyless),
-        shape = toggleShape,
-        color = if (isDark) Color(0xFF111A26) else Color(0xFFFFFFFF),
-        shadowElevation = if (isDark) 3.dp else 1.dp
-    ) {
+        // Baris 1: AC KABIN | BAGASI | HAZARD
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
+            CarPanelTile(
+                title = "AC KABIN",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_climate,
+                accent = palette.neonCyan,
+                isActive = state.acOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleAcc,
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(accent.copy(alpha = if (isDark) 0.16f else 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_car_siren),
-                    contentDescription = "Sensor Dekat",
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "SENSOR DEKAT (OTOMATIS)",
-                    fontFamily = ChakraPetchFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (state.keylessAutoStartOn) "Aktif • Otomatis saat mendekat" else "Nonaktif • Kontrol manual",
-                    fontSize = 9.5.sp,
-                    color = if (state.keylessAutoStartOn) accent else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Switch(
-                checked = state.keylessAutoStartOn,
-                onCheckedChange = { callbacks.onToggleKeyless() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = accent
-                )
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            CarPanelTile(
+                title = "BAGASI",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_trunk,
+                accent = palette.neonCyan,
+                isActive = false,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onOpenTrunk,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            CarPanelTile(
+                title = "HAZARD",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_hazard,
+                accent = palette.neonAmber,
+                isActive = state.hazardOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleHazard,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+        }
+
+        // Baris 2: SIRINE | MODE AMAN | MODE SENYAP
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            CarPanelTile(
+                title = if (state.sirenActive) "STOP SIRINE" else "SIRINE",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_siren,
+                accent = palette.neonRed,
+                isActive = state.sirenActive,
+                palette = palette,
+                shape = tileShape,
+                onClick = { if (state.sirenActive) callbacks.onSirenOff() else callbacks.onSirenOn() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            CarPanelTile(
+                title = if (state.lockModeAman) "MODE AMAN" else "MODE NORMAL",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_shield,
+                accent = palette.neonGreen,
+                isActive = state.lockModeAman,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleModeAman,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            CarPanelTile(
+                title = "MODE SENYAP",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_silent,
+                accent = palette.neonRed,
+                isActive = state.silenceModeOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleSilence,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+        }
+
+        // Baris 3: ALARM REM | REMOTE RF | MODE BENGKEL
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            CarPanelTile(
+                title = "ALARM REM",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_brake_alarm,
+                accent = palette.neonAmber,
+                isActive = state.alarmBrakeOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleAlarmBrake,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            CarPanelTile(
+                title = "REMOTE RF",
+                subtitle = "",
+                iconRes = R.drawable.ic_util_rf,
+                accent = palette.neonAmber,
+                isActive = state.remoteRfOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleRemoteRf,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+            CarPanelTile(
+                title = "MODE BENGKEL",
+                subtitle = "",
+                iconRes = R.drawable.ic_util_workshop,
+                accent = palette.neonGold,
+                isActive = state.valetModeOn,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onToggleValetMode,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+            )
+        }
+
+        // Baris 4 (AUX V4.3 X3): AUX 1 | AUX 2 | ATUR AUX
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            CarPanelTile(
+                title = state.aux1Config.label.uppercase(),
+                subtitle = "",
+                iconRes = R.drawable.ic_car_aux,
+                accent = palette.neonCyan,
+                isActive = state.aux1On,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onTriggerAux1,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            )
+            CarPanelTile(
+                title = state.aux2Config.label.uppercase(),
+                subtitle = "",
+                iconRes = R.drawable.ic_car_aux,
+                accent = palette.neonGold,
+                isActive = state.aux2On,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onTriggerAux2,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            )
+            CarPanelTile(
+                title = "ATUR AUX",
+                subtitle = "",
+                iconRes = R.drawable.ic_btn_palette_theme,
+                accent = palette.neonCyan,
+                isActive = false,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onOpenAuxConfig,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
             )
         }
     }
 }
 
 // ============================================================================
-// 6 CAR PRO LAYOUTS
+// 6 CAR PRO LAYOUTS (SEMUA UNIK, 0 DUPLIKASI, MUAT 1 LAYAR)
 // ============================================================================
 
 @Composable
@@ -817,84 +773,48 @@ private fun CarQuadrantCockpit(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(216.dp),
+                .height(138.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(106.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
+                CarPanelTile(
+                    title = "KUNCI PINTU",
+                    subtitle = if (state.doorsLocked) "Terkunci" else "Sentral",
+                    iconRes = R.drawable.ic_car_lock,
+                    accent = palette.neonCyan,
+                    isActive = state.doorsLocked,
+                    palette = palette,
+                    shape = carQuadrantShape(CarCutoutCorner.BOTTOM_END),
+                    onClick = callbacks.onLockDoors,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CarPanelTile(
-                        title = "KUNCI PINTU",
-                        subtitle = if (state.doorsLocked) "Terkunci" else "Kunci",
-                        iconRes = R.drawable.ic_car_lock,
-                        accent = palette.neonCyan,
-                        isActive = state.doorsLocked,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.BOTTOM_END),
-                        onClick = callbacks.onLockDoors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    CarPanelTile(
-                        title = "BUKA PINTU",
-                        subtitle = if (!state.doorsLocked) "Terbuka" else "Buka",
-                        iconRes = R.drawable.ic_car_unlock,
-                        accent = palette.neonGreen,
-                        isActive = !state.doorsLocked,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.BOTTOM_START),
-                        onClick = callbacks.onUnlockDoors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
-                Row(
+                        .weight(1f)
+                        .fillMaxSize()
+                )
+                Spacer(modifier = Modifier.width(108.dp))
+                CarPanelTile(
+                    title = "BUKA PINTU",
+                    subtitle = if (!state.doorsLocked) "Terbuka" else "Sentral",
+                    iconRes = R.drawable.ic_car_unlock,
+                    accent = palette.neonGreen,
+                    isActive = !state.doorsLocked,
+                    palette = palette,
+                    shape = carQuadrantShape(CarCutoutCorner.BOTTOM_START),
+                    onClick = callbacks.onUnlockDoors,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CarPanelTile(
-                        title = "ACC",
-                        subtitle = if (state.acOn) "Nyala" else "Mati",
-                        iconRes = R.drawable.ic_car_climate,
-                        accent = palette.neonAmber,
-                        isActive = state.acOn,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.TOP_END),
-                        onClick = callbacks.onToggleAcc,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    CarPanelTile(
-                        title = "KONTAK ON",
-                        subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                        iconRes = R.drawable.ic_car_ignition,
-                        accent = palette.neonGold,
-                        isActive = state.ignitionOn,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.TOP_START),
-                        onClick = callbacks.onToggleKontakOn,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
+                        .weight(1f)
+                        .fillMaxSize()
+                )
             }
 
             CarMetallicStarterDial(
@@ -906,7 +826,12 @@ private fun CarQuadrantCockpit(
             )
         }
 
-        CarProLowerSection(state = state, palette = palette, callbacks = callbacks)
+        CarDailyActionGrid(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = RoundedCornerShape(13.dp)
+        )
     }
 }
 
@@ -916,22 +841,22 @@ private fun CarTurbineWingCockpit(
     palette: CarCockpitPalette,
     callbacks: CarCockpitCallbacks
 ) {
-    val hexShape = carHexShape()
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(152.dp),
+                .height(138.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(110.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 CarPanelTile(
                     title = "KUNCI\nPINTU",
@@ -961,6 +886,7 @@ private fun CarTurbineWingCockpit(
                         .fillMaxSize()
                 )
             }
+
             CarMetallicStarterDial(
                 state = state,
                 palette = palette,
@@ -971,39 +897,12 @@ private fun CarTurbineWingCockpit(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CarPanelTile(
-                title = "ACC",
-                subtitle = if (state.acOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_car_climate,
-                accent = palette.neonAmber,
-                isActive = state.acOn,
-                palette = palette,
-                shape = hexShape,
-                onClick = callbacks.onToggleAcc,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(72.dp)
-            )
-            CarPanelTile(
-                title = "KONTAK ON",
-                subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_car_ignition,
-                accent = palette.neonCyan,
-                isActive = state.ignitionOn,
-                palette = palette,
-                shape = hexShape,
-                onClick = callbacks.onToggleKontakOn,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(72.dp)
-            )
-        }
-
-        CarProLowerSection(state = state, palette = palette, callbacks = callbacks, tileShape = hexShape)
+        CarDailyActionGrid(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = carHexShape(0.11f)
+        )
     }
 }
 
@@ -1013,15 +912,70 @@ private fun CarRadialHubCockpit(
     palette: CarCockpitPalette,
     callbacks: CarCockpitCallbacks
 ) {
+    val isDark = palette.isDark
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(152.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val outerR = size.minDimension * 0.48f
+                val ringColor = palette.neonCyan.copy(alpha = if (isDark) 0.55f else 0.42f)
+                val accentRing = palette.neonGreen.copy(alpha = if (isDark) 0.48f else 0.36f)
+
+                val hexPath = Path().apply {
+                    for (i in 0 until 6) {
+                        val angle = (i * 60.0 - 30.0) * PI / 180.0
+                        val px = cx + (outerR * 1.18f * cos(angle)).toFloat()
+                        val py = cy + (outerR * sin(angle)).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(path = hexPath, color = ringColor, style = Stroke(width = 2.dp.toPx()))
+
+                val arcR = outerR * 1.38f
+                drawArc(
+                    color = accentRing,
+                    startAngle = 148f,
+                    sweepAngle = 64f,
+                    useCenter = false,
+                    topLeft = Offset(cx - arcR, cy - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = ringColor,
+                    startAngle = -32f,
+                    sweepAngle = 64f,
+                    useCenter = false,
+                    topLeft = Offset(cx - arcR, cy - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            CarMetallicStarterDial(
+                state = state,
+                palette = palette,
+                callbacks = callbacks,
+                dialSize = 136.dp,
+                showTicks = false
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .height(54.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CarPanelTile(
                 title = "KUNCI PINTU",
@@ -1030,7 +984,7 @@ private fun CarRadialHubCockpit(
                 accent = palette.neonCyan,
                 isActive = state.doorsLocked,
                 palette = palette,
-                shape = carTopArcShape(isLeft = true),
+                shape = carHexShape(0.14f),
                 onClick = callbacks.onLockDoors,
                 modifier = Modifier
                     .weight(1f)
@@ -1043,7 +997,7 @@ private fun CarRadialHubCockpit(
                 accent = palette.neonGreen,
                 isActive = !state.doorsLocked,
                 palette = palette,
-                shape = carTopArcShape(isLeft = false),
+                shape = carHexShape(0.14f),
                 onClick = callbacks.onUnlockDoors,
                 modifier = Modifier
                     .weight(1f)
@@ -1051,56 +1005,12 @@ private fun CarRadialHubCockpit(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(142.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(112.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CarPanelTile(
-                    title = "ACC",
-                    subtitle = if (state.acOn) "Nyala" else "Mati",
-                    iconRes = R.drawable.ic_car_climate,
-                    accent = palette.neonAmber,
-                    isActive = state.acOn,
-                    palette = palette,
-                    shape = carWingShape(isLeft = true),
-                    onClick = callbacks.onToggleAcc,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                )
-                Spacer(modifier = Modifier.width(126.dp))
-                CarPanelTile(
-                    title = "KONTAK\nON",
-                    subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                    iconRes = R.drawable.ic_car_ignition,
-                    accent = palette.neonCyan,
-                    isActive = state.ignitionOn,
-                    palette = palette,
-                    shape = carWingShape(isLeft = false),
-                    onClick = callbacks.onToggleKontakOn,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                )
-            }
-            CarMetallicStarterDial(
-                state = state,
-                palette = palette,
-                callbacks = callbacks,
-                dialSize = 138.dp,
-                showTicks = false
-            )
-        }
-
-        CarProLowerSection(state = state, palette = palette, callbacks = callbacks)
+        CarDailyActionGrid(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = carHexShape(0.10f)
+        )
     }
 }
 
@@ -1114,27 +1024,31 @@ private fun CarConsoleCockpit(
     val consoleShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp),
+                .height(130.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(106.dp)
+                    .height(94.dp)
                     .clip(consoleShape)
                     .background(if (isDark) Color(0xFF0E1621) else Color(0xFFEBF2FA))
-                    .border(1.dp, if (isDark) Color(0xFF28384D) else Color(0xFFCBD8E6), consoleShape)
+                    .border(
+                        1.dp,
+                        if (isDark) Color(0xFF28384D) else Color(0xFFCBD8E6),
+                        consoleShape
+                    )
                     .padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CarPanelTile(
-                    title = "KUNCI",
-                    subtitle = if (state.doorsLocked) "Terkunci" else "Pintu",
+                    title = "KUNCI PINTU",
+                    subtitle = if (state.doorsLocked) "Aktif" else "Kunci",
                     iconRes = R.drawable.ic_car_lock,
                     accent = palette.neonCyan,
                     isActive = state.doorsLocked,
@@ -1147,8 +1061,8 @@ private fun CarConsoleCockpit(
                 )
                 Spacer(modifier = Modifier.width(126.dp))
                 CarPanelTile(
-                    title = "BUKA",
-                    subtitle = if (!state.doorsLocked) "Terbuka" else "Pintu",
+                    title = "BUKA PINTU",
+                    subtitle = if (!state.doorsLocked) "Terbuka" else "Buka",
                     iconRes = R.drawable.ic_car_unlock,
                     accent = palette.neonGreen,
                     isActive = !state.doorsLocked,
@@ -1160,6 +1074,7 @@ private fun CarConsoleCockpit(
                         .fillMaxSize()
                 )
             }
+
             CarMetallicStarterDial(
                 state = state,
                 palette = palette,
@@ -1169,33 +1084,12 @@ private fun CarConsoleCockpit(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CarHorizontalPill(
-                title = "ACC",
-                subtitle = if (state.acOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_car_climate,
-                accent = palette.neonAmber,
-                isActive = state.acOn,
-                palette = palette,
-                onClick = callbacks.onToggleAcc,
-                modifier = Modifier.weight(1f)
-            )
-            CarHorizontalPill(
-                title = "Kontak ON",
-                subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_car_ignition,
-                accent = palette.neonCyan,
-                isActive = state.ignitionOn,
-                palette = palette,
-                onClick = callbacks.onToggleKontakOn,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        CarProLowerSection(state = state, palette = palette, callbacks = callbacks)
+        CarDailyActionGrid(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = RoundedCornerShape(13.dp)
+        )
     }
 }
 
@@ -1208,17 +1102,17 @@ private fun CarArcHudCockpit(
     val isDark = palette.isDark
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .height(62.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CarPanelTile(
                 title = "KUNCI PINTU",
-                subtitle = if (state.doorsLocked) "Terkunci" else "Kunci",
+                subtitle = if (state.doorsLocked) "TERKUNCI" else "Kunci",
                 iconRes = R.drawable.ic_car_lock,
                 accent = palette.neonCyan,
                 isActive = state.doorsLocked,
@@ -1231,7 +1125,7 @@ private fun CarArcHudCockpit(
             )
             CarPanelTile(
                 title = "BUKA PINTU",
-                subtitle = if (!state.doorsLocked) "Terbuka" else "Buka",
+                subtitle = if (!state.doorsLocked) "TERBUKA" else "Buka",
                 iconRes = R.drawable.ic_car_unlock,
                 accent = palette.neonGreen,
                 isActive = !state.doorsLocked,
@@ -1247,7 +1141,7 @@ private fun CarArcHudCockpit(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(156.dp),
+                .height(154.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(
@@ -1280,33 +1174,12 @@ private fun CarArcHudCockpit(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CarHorizontalPill(
-                title = "ACC",
-                subtitle = if (state.acOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_car_climate,
-                accent = palette.neonAmber,
-                isActive = state.acOn,
-                palette = palette,
-                onClick = callbacks.onToggleAcc,
-                modifier = Modifier.weight(1f)
-            )
-            CarHorizontalPill(
-                title = "Kontak ON",
-                subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                iconRes = R.drawable.ic_car_ignition,
-                accent = palette.neonCyan,
-                isActive = state.ignitionOn,
-                palette = palette,
-                onClick = callbacks.onToggleKontakOn,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        CarProLowerSection(state = state, palette = palette, callbacks = callbacks)
+        CarDailyActionGrid(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = RoundedCornerShape(13.dp)
+        )
     }
 }
 
@@ -1316,97 +1189,88 @@ private fun CarShieldCockpit(
     palette: CarCockpitPalette,
     callbacks: CarCockpitCallbacks
 ) {
+    val isDark = palette.isDark
+    val bracketColor = palette.neonCyan.copy(alpha = if (isDark) 0.55f else 0.42f)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(232.dp),
-            contentAlignment = Alignment.Center
+                .height(148.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1.05f)
+                    .fillMaxSize(),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1.1f),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    CarPanelTile(
-                        title = "KUNCI PINTU",
-                        subtitle = if (state.doorsLocked) "TERKUNCI" else "Kunci",
-                        iconRes = R.drawable.ic_car_lock,
-                        accent = palette.neonRed,
-                        isActive = state.doorsLocked,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.BOTTOM_END, cutoutFraction = 0.46f),
-                        onClick = callbacks.onLockDoors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    CarPanelTile(
-                        title = "BUKA PINTU",
-                        subtitle = if (!state.doorsLocked) "TERBUKA" else "Buka",
-                        iconRes = R.drawable.ic_car_unlock,
-                        accent = palette.neonCyan,
-                        isActive = !state.doorsLocked,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.BOTTOM_START, cutoutFraction = 0.46f),
-                        onClick = callbacks.onUnlockDoors,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val pad = 4.dp.toPx()
+                    val arm = 18.dp.toPx()
+                    val stroke = 2.2.dp.toPx()
+                    drawLine(bracketColor, Offset(pad, pad + arm), Offset(pad, pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(pad, pad), Offset(pad + arm, pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width - pad - arm, pad), Offset(size.width - pad, pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width - pad, pad), Offset(size.width - pad, pad + arm), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(pad, size.height - pad - arm), Offset(pad, size.height - pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(pad, size.height - pad), Offset(pad + arm, size.height - pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width - pad - arm, size.height - pad), Offset(size.width - pad, size.height - pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width - pad, size.height - pad - arm), Offset(size.width - pad, size.height - pad), stroke, StrokeCap.Round)
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(0.95f),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    CarPanelTile(
-                        title = "ACC",
-                        subtitle = if (state.acOn) "Nyala" else "Mati",
-                        iconRes = R.drawable.ic_car_climate,
-                        accent = palette.neonAmber,
-                        isActive = state.acOn,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.TOP_END, cutoutFraction = 0.46f),
-                        onClick = callbacks.onToggleAcc,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    CarPanelTile(
-                        title = "KONTAK ON",
-                        subtitle = if (state.ignitionOn) "Nyala" else "Mati",
-                        iconRes = R.drawable.ic_car_ignition,
-                        accent = palette.neonGreen,
-                        isActive = state.ignitionOn,
-                        palette = palette,
-                        shape = carQuadrantShape(CarCutoutCorner.TOP_START, cutoutFraction = 0.46f),
-                        onClick = callbacks.onToggleKontakOn,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                }
+
+                CarMetallicStarterDial(
+                    state = state,
+                    palette = palette,
+                    callbacks = callbacks,
+                    dialSize = 138.dp,
+                    showTicks = true
+                )
             }
 
-            CarMetallicStarterDial(
-                state = state,
-                palette = palette,
-                callbacks = callbacks,
-                dialSize = 136.dp,
-                showTicks = false
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CarPanelTile(
+                    title = "KUNCI PINTU",
+                    subtitle = if (state.doorsLocked) "TERKUNCI" else "Kunci Sentral",
+                    iconRes = R.drawable.ic_car_lock,
+                    accent = palette.neonRed,
+                    isActive = state.doorsLocked,
+                    palette = palette,
+                    shape = carHexShape(0.14f),
+                    onClick = callbacks.onLockDoors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                CarPanelTile(
+                    title = "BUKA PINTU",
+                    subtitle = if (!state.doorsLocked) "TERBUKA" else "Buka Sentral",
+                    iconRes = R.drawable.ic_car_unlock,
+                    accent = palette.neonCyan,
+                    isActive = !state.doorsLocked,
+                    palette = palette,
+                    shape = carHexShape(0.14f),
+                    onClick = callbacks.onUnlockDoors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
         }
 
-        CarProLowerSection(state = state, palette = palette, callbacks = callbacks)
+        CarDailyActionGrid(
+            state = state,
+            palette = palette,
+            callbacks = callbacks,
+            tileShape = carHexShape(0.12f)
+        )
     }
 }

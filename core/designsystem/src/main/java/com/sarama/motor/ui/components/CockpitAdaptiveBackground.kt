@@ -40,13 +40,24 @@ fun CockpitAdaptiveBackground(
     )
     val hasCustomBg = customExists && customBitmap != null
     val dimFraction = backgroundDimLevel.coerceIn(0.15f, 0.85f)
-    val customScrimBrush = remember(surfaceCanvas, hasCustomBg, dimFraction) {
+    val customScrimBrush = remember(surfaceCanvas, hasCustomBg, dimFraction, darkTheme) {
         if (!hasCustomBg) {
             null
+        } else if (darkTheme) {
+            val topAlpha = (dimFraction * 0.95f).coerceIn(0.24f, 0.88f)
+            val midAlpha = (dimFraction * 0.65f).coerceIn(0.14f, 0.78f)
+            val botAlpha = (dimFraction * 1.05f).coerceIn(0.30f, 0.92f)
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to surfaceCanvas.copy(alpha = topAlpha),
+                    0.48f to surfaceCanvas.copy(alpha = midAlpha),
+                    1.0f to surfaceCanvas.copy(alpha = botAlpha)
+                )
+            )
         } else {
-            val topAlpha = (dimFraction * 0.95f).coerceIn(0.22f, 0.90f)
-            val midAlpha = (dimFraction * 0.78f).coerceIn(0.16f, 0.85f)
-            val botAlpha = (dimFraction * 1.10f).coerceIn(0.30f, 0.94f)
+            val topAlpha = (dimFraction * 0.82f).coerceIn(0.22f, 0.82f)
+            val midAlpha = (dimFraction * 0.50f).coerceIn(0.14f, 0.70f)
+            val botAlpha = (dimFraction * 0.88f).coerceIn(0.26f, 0.86f)
             Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.0f to surfaceCanvas.copy(alpha = topAlpha),

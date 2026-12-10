@@ -1080,8 +1080,6 @@ internal fun WifiMotorAppRoot(
                                 onSelectMenuLayoutStyle = viewModel::setMenuLayoutStyle,
                                 onOpenGuideScreen = { navigateTopLevel(WifiMotorRoutes.ROUTE_GUIDE_ABOUT) },
                                 onSelectAccentTheme = viewModel::setAccentTheme,
-                                onSelectMotorTheme = viewModel::setMotorTheme,
-                                onSelectCarTheme = viewModel::setCarTheme,
                                 onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
                                 onPickCustomBackground = onPickCustomBackgroundStable,
                                 onResetCustomBackground = viewModel::resetCustomBackground,

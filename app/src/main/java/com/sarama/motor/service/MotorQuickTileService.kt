@@ -148,7 +148,6 @@ class MotorQuickTileService : TileService() {
         val snapFresh = snap.updatedAtMs > 0L && (nowMs - snap.updatedAtMs) < 30_000L
         val currentlyOn = initialTile.state == Tile.STATE_ACTIVE || (snapFresh && snap.ignitionOn)
         val previousState = initialTile.state
-        val actionToSend = if (currentlyOn) MotorAction.IGNITION_OFF else MotorAction.DIRECT_START
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             initialTile.subtitle = "Mengirim..."
@@ -159,6 +158,17 @@ class MotorQuickTileService : TileService() {
             try {
                 val settings = repo.getSettingsOnce()
                 val motor = repo.getSelectedMotorOnce()
+                val isCarMode = com.sarama.motor.data.VehicleMode.resolveEffective(
+                    preferred = settings.vehicleMode,
+                    motor = motor,
+                    liveVehicleType = snap.detectedVehicleType,
+                    deviceSerialFallback = settings.deviceSerial
+                ) == com.sarama.motor.data.VehicleMode.CAR
+                val startAction = if (isCarMode) MotorAction.CAR_ENGINE_START else MotorAction.DIRECT_START
+                val stopAction = if (isCarMode) MotorAction.CAR_ENGINE_STOP else MotorAction.IGNITION_OFF
+                val actionToSend = if (currentlyOn) stopAction else startAction
+                val isStarting = actionToSend == startAction
+                val activeLabel = if (isCarMode) "Mobil Hidup" else "Motor Hidup"
                 val activeSerial = motor?.serialNumber?.takeIf { it.isNotBlank() } ?: settings.deviceSerial
                 if (activeSerial.trim().length < 6) {
                     withContext(Dispatchers.Main) {
@@ -172,7 +182,7 @@ class MotorQuickTileService : TileService() {
                     return@launch
                 }
 
-                if (actionToSend == MotorAction.DIRECT_START && motor?.isManualTransmission == true) {
+                if (isStarting && motor?.isManualTransmission == true) {
                     withContext(Dispatchers.Main) {
                         val tile = qsTile ?: return@withContext
                         tile.state = previousState
@@ -184,7 +194,7 @@ class MotorQuickTileService : TileService() {
                     return@launch
                 }
 
-                if (actionToSend == MotorAction.DIRECT_START &&
+                if (isStarting &&
                     (settings.fingerprintMotorControlEnabled || (settings.requireAppPin && settings.hasAnyAppLockCredential))
                 ) {
                     withContext(Dispatchers.Main) {
@@ -204,7 +214,7 @@ class MotorQuickTileService : TileService() {
 
                 val latestSnap = repo.liveSnapshot.value
                 val latestFresh = latestSnap.updatedAtMs > 0L && (System.currentTimeMillis() - latestSnap.updatedAtMs) < 30_000L
-                if (actionToSend == MotorAction.DIRECT_START &&
+                if (isStarting &&
                     latestFresh &&
                     latestSnap.ignitionOn &&
                     latestSnap.engineStartedInCycle
@@ -212,7 +222,7 @@ class MotorQuickTileService : TileService() {
                     withContext(Dispatchers.Main) {
                         val tile = qsTile ?: return@withContext
                         tile.state = Tile.STATE_ACTIVE
-                        tile.label = "Motor Hidup"
+                        tile.label = activeLabel
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             tile.subtitle = "Mesin sudah hidup"
                         }
@@ -248,9 +258,9 @@ class MotorQuickTileService : TileService() {
                     val tile = qsTile ?: return@withContext
                     when (result) {
                         is MotorCommandResult.Success -> {
-                            val newOn = result.parsedStatus?.ignitionOn ?: (actionToSend == MotorAction.DIRECT_START)
+                            val newOn = result.parsedStatus?.ignitionOn ?: isStarting
                             tile.state = if (newOn) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                            tile.label = if (newOn) "Motor Hidup" else "Bikora"
+                            tile.label = if (newOn) activeLabel else "Bikora"
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                 tile.subtitle = if (newOn) "Kontak Aktif" else "Kontak Mati"
                             }
