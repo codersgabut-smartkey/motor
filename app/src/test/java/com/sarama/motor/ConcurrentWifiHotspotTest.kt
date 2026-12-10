@@ -27,11 +27,12 @@ class ConcurrentWifiHotspotTest {
 
         assertTrue(snapshot.isHotspotActive)
         assertTrue(snapshot.isConcurrentWifiAndHotspot)
+        assertTrue(snapshot.hasLocalLan)
         assertEquals("192.168.43.1", snapshot.hotspotIp)
         assertEquals("192.168.1.15", snapshot.wifiClientIp)
         assertEquals("192.168.43.1", snapshot.deviceIp)
         assertEquals("192.168.43", snapshot.subnetPrefix)
-        assertEquals(listOf("192.168.43", "192.168.1"), snapshot.allLocalSubnets)
+        assertEquals(listOf("192.168.43"), snapshot.allLocalSubnets)
     }
 
     @Test
@@ -51,10 +52,11 @@ class ConcurrentWifiHotspotTest {
 
         assertTrue(snapshot.isHotspotActive)
         assertTrue(snapshot.isConcurrentWifiAndHotspot)
+        assertTrue(snapshot.hasLocalLan)
         assertEquals("10.152.208.133", snapshot.hotspotIp)
         assertEquals("192.168.1.24", snapshot.wifiClientIp)
         assertEquals("10.152.208", snapshot.subnetPrefix)
-        assertEquals(listOf("10.152.208", "192.168.1"), snapshot.allLocalSubnets)
+        assertEquals(listOf("10.152.208"), snapshot.allLocalSubnets)
         assertFalse(snapshot.ownIps.contains("10.200.55.12"))
     }
 
@@ -73,10 +75,12 @@ class ConcurrentWifiHotspotTest {
 
         assertFalse(snapshot.isHotspotActive)
         assertFalse(snapshot.isConcurrentWifiAndHotspot)
+        assertFalse(snapshot.hasLocalLan)
         assertNull(snapshot.hotspotIp)
         assertEquals("192.168.1.15", snapshot.wifiClientIp)
-        assertEquals("192.168.1.15", snapshot.deviceIp)
-        assertEquals("192.168.1", snapshot.subnetPrefix)
+        assertNull(snapshot.deviceIp)
+        assertNull(snapshot.subnetPrefix)
+        assertTrue(snapshot.allLocalSubnets.isEmpty())
     }
 
     @Test

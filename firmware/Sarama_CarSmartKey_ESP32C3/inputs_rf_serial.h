@@ -53,7 +53,7 @@ void prosesInputFisikMobil(unsigned long now) {
       // OEM Keyless Takeover / Anti-Hijack saat mesin menyala dari Remote Start
       if (remoteStartActive && mesinHidup) {
         const bool ownerPresent = (bleClientConnected && bleClientAuthed) ||
-                                  (WiFi.status() == WL_CONNECTED) ||
+                                  hasAuthenticatedWsClient() ||
                                   bengkelModeActive;
         if (ownerPresent) {
           remoteStartActive  = false;
@@ -126,6 +126,20 @@ void prosesInputFisikMobil(unsigned long now) {
   static unsigned long doorStartMs = 0;
   bool pintuBuka  = (digitalRead(PIN_SENSOR) == LOW);
   bool getarAktif = (digitalRead(PIN_VIB) == HIGH);
+
+  // OEM Auto-Relock 45 detik: batal segera jika pintu dibuka, kontak/mesin/AC ON, atau Mode Bengkel aktif
+  if (carAutoRelockArmed) {
+    if (pintuTerkunci || pintuBuka || kontakHidup || mesinHidup || acHidup || bengkelModeActive) {
+      carAutoRelockArmed     = false;
+      carAutoRelockStartedMs = 0;
+    } else if (elapsedSince(now, carAutoRelockStartedMs) >= CAR_AUTO_RELOCK_IDLE_MS) {
+      carAutoRelockArmed     = false;
+      carAutoRelockStartedMs = 0;
+      setModeAman(true);
+      aksiKunciPintu();
+      Serial.println(F("[OEM RE-ARM] 45 dtk setelah Unlock tanpa buka pintu/kontak -> Auto-Relock & Mode Aman aktif!"));
+    }
+  }
 
   if (pintuTerkunci && !mesinHidup && !alarmPintuAktif && !bengkelModeActive) {
     if (pintuBuka) {

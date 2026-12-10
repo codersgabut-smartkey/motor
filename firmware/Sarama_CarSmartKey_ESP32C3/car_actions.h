@@ -351,9 +351,11 @@ void updatePulsaPintu() {
 }
 
 void aksiKunciPintu() {
-  pintuTerkunci      = true;
-  siapBukaProximity  = true;
-  siapKunciProximity = false;
+  pintuTerkunci          = true;
+  carAutoRelockArmed     = false;
+  carAutoRelockStartedMs = 0;
+  siapBukaProximity      = true;
+  siapKunciProximity     = false;
   mulaiPulsaPintu(PIN_KUNCI);
   triggerAuxByEvent(1); // Programmable AUX: Otomatis saat Kunci Pintu
   bip(1, 180, 0);
@@ -369,6 +371,14 @@ void aksiBukaPintu() {
   alarmRemAktif      = false;
   alarmRemBunyi      = false;
   sirineManualAktif  = false;
+  if (!kontakHidup && !mesinHidup && !bengkelModeActive) {
+    // OEM Re-Arm: jika 45 detik setelah Unlock pintu tidak dibuka & kontak tidak ON, kunci kembali otomatis
+    carAutoRelockArmed     = true;
+    carAutoRelockStartedMs = millis();
+  } else {
+    carAutoRelockArmed     = false;
+    carAutoRelockStartedMs = 0;
+  }
   disarmCarBuzCutoff();
   setRelayPin(PIN_BUZZER, false);
   if (!hazardAktif) setRelayPin(PIN_SEIN, false);

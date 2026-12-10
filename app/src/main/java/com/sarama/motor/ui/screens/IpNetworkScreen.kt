@@ -286,8 +286,8 @@ fun IpNetworkScreen(
                                 uiState.isModuleConnected && uiState.isWebSocketConnected -> "Koneksi langsung aktif • Siap dikendalikan"
                                 uiState.isModuleConnected -> "$vehicleLabel siap dikendalikan"
                                 uiState.localNetwork.isHotspotActive -> "Hotspot HP aktif • Siap mencari"
-                                uiState.localNetwork.isWifiConnected -> "WiFi aktif • Siap mencari"
-                                else -> "Nyalakan Hotspot HP untuk menyambungkan"
+                                uiState.localNetwork.isSetupApConnected -> "Setup AP modul aktif • Siap pengaturan awal"
+                                else -> "Nyalakan Hotspot HP atau Bluetooth untuk menyambungkan"
                             }
                             Text(
                                 text = connectionHint,

@@ -466,11 +466,7 @@ class MotorDiscoveryService : Service() {
             }
 
             val snapshot = repository.inspectLocalNetwork()
-            val hasLocalLan = snapshot.isHotspotActive ||
-                snapshot.isWifiConnected ||
-                snapshot.allLocalSubnets.isNotEmpty()
-
-            if (!hasLocalLan) {
+            if (!snapshot.isHotspotActive) {
                 stopMdnsCollector()
                 isModuleReachable = false
                 lastObservedPrefix = null
@@ -478,7 +474,7 @@ class MotorDiscoveryService : Service() {
                 updateState(
                     isRunning = true,
                     phase = DiscoveryPhase.WAITING_NETWORK,
-                    statusText = "Menunggu WiFi lokal / Hotspot HP aktif..."
+                    statusText = "Menunggu Hotspot HP aktif..."
                 )
                 waitUntilNextCycle(OFFLINE_WAIT_MS)
                 continue

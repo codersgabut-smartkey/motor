@@ -97,6 +97,9 @@ bool     siapAlarmRem            = true;
 bool     bengkelModeActive       = false;
 bool     remoteStartActive       = false;
 unsigned long remoteStartEndAtMs = 0;
+bool     carAutoRelockArmed      = false; // OEM Re-Arm: kunci ulang otomatis jika pintu tidak dibuka & kontak OFF 45 dtk
+unsigned long carAutoRelockStartedMs = 0;
+static const unsigned long CAR_AUTO_RELOCK_IDLE_MS = 45000UL;
 bool     wifiModemSleepActive    = false; // True saat WiFi diturunkan ke modem sleep saat parkir (hemat aki)
 bool     wifiCutoffByLowBatt     = false; // True saat WiFi STA dimatikan sementara akibat aki kritis (<11.4V)
 unsigned long battLowSinceMs     = 0;
@@ -105,6 +108,13 @@ const char* wsActiveReplyAckId   = nullptr;
 bool     wsAckReplySent          = false;
 bool     otaRebootPending        = false;
 unsigned long otaRebootAtMs      = 0;
+
+static inline bool hasAuthenticatedWsClient() {
+  for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+    if (wsClientAuthed[i]) return true;
+  }
+  return false;
+}
 
 enum StartState { START_IDLE, START_WAIT_ECU, START_CRANKING, START_WAIT_AC };
 StartState    startState = START_IDLE;

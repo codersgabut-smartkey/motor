@@ -36,8 +36,15 @@ data class LocalNetworkSnapshot(
     val hotspotIp: String? = null,
     val wifiClientIp: String? = null
 ) {
+    val isSetupApConnected: Boolean
+        get() = wifiClientIp?.startsWith("192.168.4.") == true
+
+    /**
+     * Koneksi modul SmartKey hanya melalui Hotspot HP (atau Setup AP modul 192.168.4.x saat provisioning).
+     * WiFi router rumah/kantor sengaja diabaikan agar tidak memindai jaringan publik/rumah dan hemat baterai.
+     */
     val hasLocalLan: Boolean
-        get() = isHotspotActive || isWifiConnected || allLocalSubnets.isNotEmpty()
+        get() = isHotspotActive || isSetupApConnected
 
     val isConcurrentWifiAndHotspot: Boolean
         get() = isHotspotActive && !wifiClientIp.isNullOrBlank()
@@ -553,20 +560,25 @@ class LocalIpScanner(private val context: Context) {
                 NetworkValidator.isPrivateLanIp(it) && !it.startsWith("127.") && !cellularOrVpnIps.contains(it)
             } ?: effectiveWifiClientIps.firstOrNull()
 
-            if (resolvedWifiClientIp != null) {
-                allLocalIps.add(resolvedWifiClientIp)
-                extractPrefix(resolvedWifiClientIp)?.let { fallbackSubnets.add(it) }
+            val isSetupAp = resolvedWifiClientIp?.startsWith("192.168.4.") == true
+            if (isSetupAp) {
+                resolvedWifiClientIp?.let { ip ->
+                    allLocalIps.add(ip)
+                    extractPrefix(ip)?.let { orderedSubnets.add(it) }
+                }
             }
 
             val hotspotIp = explicitApIp ?: inferredHotspotIp
-            val preferredIp = hotspotIp ?: resolvedWifiClientIp ?: allLocalIps.firstOrNull()
-            val combinedSubnets = (orderedSubnets + fallbackSubnets).toList()
+            // Koneksi modul hanya melalui Hotspot HP (atau Setup AP modul 192.168.4.x).
+            // Subnet WiFi router rumah/kantor tidak dimasukkan ke allLocalSubnets agar tidak pernah dipindai.
+            val combinedSubnets = orderedSubnets.toList()
+            val preferredIp = hotspotIp ?: if (isSetupAp) resolvedWifiClientIp else null
             val prefix = preferredIp?.let { extractPrefix(it) } ?: combinedSubnets.firstOrNull()
             val gateway = prefix?.let { "$it.1" }
-            val hasLocalLan = hotspotIp != null || hasWifiTransport || allLocalIps.isNotEmpty()
+            val hasHotspotOrSetupAp = hotspotIp != null || isSetupAp
 
             return LocalNetworkSnapshot(
-                isWifiConnected = hasLocalLan,
+                isWifiConnected = hasHotspotOrSetupAp,
                 isHotspotActive = hotspotIp != null,
                 deviceIp = preferredIp,
                 ownIps = allLocalIps,

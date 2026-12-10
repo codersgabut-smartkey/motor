@@ -211,7 +211,8 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
 
             val warmUpElapsedSec = (prevStateBeforePush.warmUpTimer.totalSeconds - prevStateBeforePush.warmUpTimer.remainingSeconds)
                 .coerceAtLeast(0)
-            val firmwareCancelledWarmUp = event.firmwareWarmupOn == false && warmUpElapsedSec >= 3
+            // 10s grace period covers max fuel-pump delay (4s) + max crank duration (2.5s) + margin before firmware sets warmup=true
+            val firmwareCancelledWarmUp = event.firmwareWarmupOn == false && warmUpElapsedSec >= 10
             val shouldStopWarmUp = prevStateBeforePush.warmUpTimer.isRunning &&
                 inFlightIgnitionSeq == 0L &&
                 !warmUpAutoShutdownInFlight &&

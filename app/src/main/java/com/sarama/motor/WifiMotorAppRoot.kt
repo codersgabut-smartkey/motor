@@ -662,20 +662,19 @@ internal fun WifiMotorAppRoot(
         }
     }
 
-    // Continuous foreground Hotspot/WiFi auto-reconnect & auto-IP watcher while offline
-    // Uses progressive backoff (3s -> 6s -> 12s -> 20s) so idle foreground screens away from vehicle don't drain battery,
-    // while immediately resetting to 3s fast-connect whenever WiFi/Hotspot state changes.
+    // Continuous foreground Hotspot auto-reconnect & auto-IP watcher while offline
+    // Only runs when Phone Hotspot (or Setup AP 192.168.4.x) is active — never scans home/office WiFi routers.
     LaunchedEffect(
         lifecycleOwner,
         uiState.hasLoadedSettings,
         uiState.isModuleConnected,
         uiState.settings.autoReconnectEnabled,
         uiState.settings.autoIpMode,
-        uiState.localNetwork.isHotspotActive,
-        uiState.localNetwork.isWifiConnected
+        uiState.localNetwork.hasLocalLan
     ) {
         if (uiState.hasLoadedSettings &&
             !uiState.isModuleConnected &&
+            uiState.localNetwork.hasLocalLan &&
             (uiState.settings.autoReconnectEnabled || uiState.settings.autoIpMode)
         ) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
