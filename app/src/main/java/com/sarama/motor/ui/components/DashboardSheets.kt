@@ -406,6 +406,15 @@ fun QuickParkingSheet(
                 )
             }
 
+            if (parkingSpot != null) {
+                ParkingInteractiveMapView(
+                    latitude = parkingSpot.latitude,
+                    longitude = parkingSpot.longitude,
+                    accuracyMeters = parkingSpot.accuracyMeters,
+                    label = parkingSpot.motorName
+                )
+            }
+
             SmartParkingCard(
                 parkingSpot = parkingSpot,
                 hasLocationPermission = hasLocationPermission,

@@ -11,10 +11,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
@@ -381,22 +386,27 @@ fun ThemedCockpitUtilityDock(
                 ),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Opsi B seragam (Motor & Mobil): 1 baris ringkas 2 utilitas HP langsung (0 duplikasi)
+            // Baris 1: Lokasi Parkir ringkas
+            CockpitCompactUtilityCard(
+                title = "Lokasi Parkir",
+                subtitle = if (hasSavedParking) "Tersimpan" else "Catat GPS",
+                iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin,
+                accent = palette.neonCyan,
+                isActive = hasSavedParking,
+                palette = palette,
+                isGlassMode = hasCustomBg,
+                onClick = onOpenParkingSheet,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Baris 2: Tombol Melayang berdampingan dengan Suara (hanya ikon + judul "Suara", tanpa contoh)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                CockpitCompactUtilityCard(
-                    title = "Lokasi Parkir",
-                    subtitle = if (hasSavedParking) "Tersimpan" else "Catat GPS",
-                    iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin,
-                    accent = palette.neonCyan,
-                    isActive = hasSavedParking,
-                    palette = palette,
-                    isGlassMode = hasCustomBg,
-                    onClick = onOpenParkingSheet,
-                    modifier = Modifier.weight(1f)
-                )
                 CockpitCompactUtilityCard(
                     title = "Tombol Melayang",
                     subtitle = if (floatingRunning) "Aktif" else "Nonaktif",
@@ -408,47 +418,43 @@ fun ThemedCockpitUtilityDock(
                     onClick = onToggleFloating,
                     modifier = Modifier.weight(1f)
                 )
-            }
 
-            // Compact Glowing Voice Assistant Bar
-            val voiceShape = RoundedCornerShape(14.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(voiceShape)
-                    .background(
-                        when {
-                            hasCustomBg && palette.isDark -> Color(0x7A0B121C)
-                            hasCustomBg -> Color(0x9EFFFFFF)
-                            else -> palette.themeAccent.copy(alpha = if (palette.isDark) 0.14f else 0.10f)
-                        }
+                val voiceShape = RoundedCornerShape(14.dp)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(voiceShape)
+                        .background(
+                            when {
+                                hasCustomBg && palette.isDark -> Color(0x7A0B121C)
+                                hasCustomBg -> Color(0x9EFFFFFF)
+                                else -> palette.themeAccent.copy(alpha = if (palette.isDark) 0.14f else 0.10f)
+                            }
+                        )
+                        .border(1.dp, palette.themeAccent.copy(alpha = if (hasCustomBg) 0.65f else 0.55f), voiceShape)
+                        .clickable(onClick = onLaunchVoiceCommand)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Mic,
+                        contentDescription = "Suara",
+                        tint = palette.themeAccent,
+                        modifier = Modifier.size(18.dp)
                     )
-                    .border(1.dp, palette.themeAccent.copy(alpha = if (hasCustomBg) 0.65f else 0.55f), voiceShape)
-                    .clickable(onClick = onLaunchVoiceCommand)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Mic,
-                    contentDescription = "Perintah Suara",
-                    tint = palette.themeAccent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (uiState.isCarMode) {
-                        "SUARA • \"Nyalakan Mobil\" / \"Kunci Pintu\""
-                    } else {
-                        "SUARA • \"Nyalakan Motor\" / \"Mode Aman\""
-                    },
-                    fontFamily = ChakraPetchFamily,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Suara",
+                        fontFamily = ChakraPetchFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.inkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
