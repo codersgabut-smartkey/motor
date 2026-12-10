@@ -12,8 +12,8 @@ android {
     applicationId = "com.sarama.motor"
     minSdk = 26
     targetSdk = 36
-    versionCode = 63
-    versionName = "2.6.25-beta17"
+    versionCode = 64
+    versionName = "2.6.25-beta18"
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
