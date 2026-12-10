@@ -1417,9 +1417,9 @@ fun ThemedCockpitUtilityDock(
                 )
                 Text(
                     text = if (uiState.isCarMode) {
-                        "SUARA OFFLINE • \"Nyalakan Mobil\" / \"Kunci Pintu\""
+                        "SUARA • \"Nyalakan Mobil\" / \"Kunci Pintu\""
                     } else {
-                        "SUARA OFFLINE • \"Nyalakan Motor\" / \"Mode Aman\""
+                        "SUARA • \"Nyalakan Motor\" / \"Mode Aman\""
                     },
                     fontFamily = ChakraPetchFamily,
                     fontSize = 10.5.sp,

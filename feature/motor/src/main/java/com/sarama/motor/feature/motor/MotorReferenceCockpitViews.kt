@@ -919,22 +919,83 @@ private fun TurbineWingMotorCockpit(
 }
 
 // ============================================================================
-// TEMA 3: HEXAGON ORBITAL (Mockup #5 Dark — 6-Petal Radial Hub)
+// TEMA 3: HEXAGON ORBITAL (Cincin Radar Heksagon + Pod Keamanan Bawah Dial)
 // ============================================================================
 @Composable
 private fun HexagonOrbitalMotorCockpit(
     actions: MotorCockpitBindings,
     palette: MotorCockpitPalette
 ) {
+    val isDark = palette.isDark
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Top 2 curved petals: Mode Aman & Mode Normal
+        // Glowing Hexagonal Orbital Ring framing the Center Metallic Dial
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(152.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val outerR = size.minDimension * 0.48f
+                val ringColor = palette.neonCyan.copy(alpha = if (isDark) 0.55f else 0.42f)
+                val accentRing = palette.neonGreen.copy(alpha = if (isDark) 0.48f else 0.36f)
+
+                // Outer hexagonal orbital frame
+                val hexPath = Path().apply {
+                    for (i in 0 until 6) {
+                        val angle = (i * 60.0 - 30.0) * PI / 180.0
+                        val px = cx + (outerR * 1.18f * cos(angle)).toFloat()
+                        val py = cy + (outerR * sin(angle)).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(
+                    path = hexPath,
+                    color = ringColor,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+
+                // Left & Right orbital radar arcs flanking the hexagon
+                val arcR = outerR * 1.38f
+                drawArc(
+                    color = accentRing,
+                    startAngle = 148f,
+                    sweepAngle = 64f,
+                    useCenter = false,
+                    topLeft = Offset(cx - arcR, cy - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = ringColor,
+                    startAngle = -32f,
+                    sweepAngle = 64f,
+                    useCenter = false,
+                    topLeft = Offset(cx - arcR, cy - arcR),
+                    size = Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            MetallicCenterStartDial(
+                actions = actions,
+                palette = palette,
+                dialSize = 136.dp,
+                showTicks = false
+            )
+        }
+
+        // Twin chamfered hexagonal security pods directly below the orbital dial
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(54.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             ReferencePanelTile(
@@ -944,7 +1005,7 @@ private fun HexagonOrbitalMotorCockpit(
                 accent = palette.neonCyan,
                 isActive = actions.lockAman,
                 palette = palette,
-                shape = topArcPetalShape(isLeft = true),
+                shape = chamferedHexShape(0.14f),
                 onClick = { actions.callbacks.onModeAman() },
                 modifier = Modifier
                     .weight(1f)
@@ -957,26 +1018,11 @@ private fun HexagonOrbitalMotorCockpit(
                 accent = palette.neonGreen,
                 isActive = !actions.lockAman,
                 palette = palette,
-                shape = topArcPetalShape(isLeft = false),
+                shape = chamferedHexShape(0.14f),
                 onClick = { actions.callbacks.onModeNormal() },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
-            )
-        }
-
-        // Center Metallic Dial below twin orbital top petals
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(142.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            MetallicCenterStartDial(
-                actions = actions,
-                palette = palette,
-                dialSize = 138.dp,
-                showTicks = false
             )
         }
 
@@ -1183,65 +1229,93 @@ private fun CyberArcHudMotorCockpit(
 }
 
 // ============================================================================
-// TEMA 6: TACTICAL SHIELD (Mockup #11 & #8 Dark — Tall Neon Cutout Shields)
+// TEMA 6: TACTICAL SHIELD (Split Asimetris: Dial Kiri + Keamanan Tumpuk Kanan)
 // ============================================================================
 @Composable
 private fun TacticalShieldMotorCockpit(
     actions: MotorCockpitBindings,
     palette: MotorCockpitPalette
 ) {
+    val isDark = palette.isDark
+    val bracketColor = palette.neonCyan.copy(alpha = if (isDark) 0.55f else 0.42f)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(144.dp),
-            contentAlignment = Alignment.Center
+                .height(148.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
+            // Left: Oversized Dial framed by tactical corner reticle brackets
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(116.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .weight(1.05f)
+                    .fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val pad = 4.dp.toPx()
+                    val arm = 18.dp.toPx()
+                    val stroke = 2.2.dp.toPx()
+                    // Top-left bracket
+                    drawLine(bracketColor, Offset(pad, pad + arm), Offset(pad, pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(pad, pad), Offset(pad + arm, pad), stroke, StrokeCap.Round)
+                    // Top-right bracket
+                    drawLine(bracketColor, Offset(size.width - pad - arm, pad), Offset(size.width - pad, pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width - pad, pad), Offset(size.width - pad, pad + arm), stroke, StrokeCap.Round)
+                    // Bottom-left bracket
+                    drawLine(bracketColor, Offset(pad, size.height - pad - arm), Offset(pad, size.height - pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(pad, size.height - pad), Offset(pad + arm, size.height - pad), stroke, StrokeCap.Round)
+                    // Bottom-right bracket
+                    drawLine(bracketColor, Offset(size.width - pad - arm, size.height - pad), Offset(size.width - pad, size.height - pad), stroke, StrokeCap.Round)
+                    drawLine(bracketColor, Offset(size.width - pad, size.height - pad - arm), Offset(size.width - pad, size.height - pad), stroke, StrokeCap.Round)
+                }
+
+                MetallicCenterStartDial(
+                    actions = actions,
+                    palette = palette,
+                    dialSize = 138.dp,
+                    showTicks = true
+                )
+            }
+
+            // Right: Vertically stacked MODE AMAN & MODE NORMAL tactical shields
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ReferencePanelTile(
                     title = "MODE AMAN",
-                    subtitle = if (actions.lockAman) "TERKUNCI" else "Kunci",
+                    subtitle = if (actions.lockAman) "TERKUNCI" else "Kunci Alarm",
                     iconRes = R.drawable.ic_motor_antitheft,
                     accent = palette.neonRed,
                     isActive = actions.lockAman,
                     palette = palette,
-                    shape = quadrantCutoutShape(CutoutCorner.BOTTOM_END, cutoutFraction = 0.42f),
+                    shape = chamferedHexShape(0.14f),
                     onClick = { actions.callbacks.onModeAman() },
                     modifier = Modifier
+                        .fillMaxWidth()
                         .weight(1f)
-                        .fillMaxSize()
                 )
-                Spacer(modifier = Modifier.width(108.dp))
                 ReferencePanelTile(
                     title = "MODE NORMAL",
-                    subtitle = if (!actions.lockAman) "TERBUKA" else "Buka",
+                    subtitle = if (!actions.lockAman) "SIAP JALAN" else "Buka Kunci",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = !actions.lockAman,
                     palette = palette,
-                    shape = quadrantCutoutShape(CutoutCorner.BOTTOM_START, cutoutFraction = 0.42f),
+                    shape = chamferedHexShape(0.14f),
                     onClick = { actions.callbacks.onModeNormal() },
                     modifier = Modifier
+                        .fillMaxWidth()
                         .weight(1f)
-                        .fillMaxSize()
                 )
             }
-
-            MetallicCenterStartDial(
-                actions = actions,
-                palette = palette,
-                dialSize = 138.dp,
-                showTicks = false
-            )
         }
 
         MotorDailyActionGrid3x3(
