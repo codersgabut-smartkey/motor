@@ -631,39 +631,16 @@ class WifiMotorViewModel(
     fun onStarterPressDown() {
         val current = transientState.value
         if (current.isStarterPressed || directStartInFlight) return
+        if (uiState.value.isVehicleModeHardwareMismatch) {
+            executeAction(MotorAction.STARTER_PRESS)
+            return
+        }
         if (!current.isModuleConnected && !current.isWebSocketConnected) {
             notifyModuleNotConnected()
             return
         }
 
-        val nowMs = System.currentTimeMillis()
-        val tapGap = nowMs - lastStarterTapMs
-        lastStarterTapMs = nowMs
-
         if (!current.ignitionOn) {
-            // SmartKey 3x rapid press detection to unlock & turn Kontak ON in Mode Aman
-            if (current.lockModeAman && current.isModuleConnected) {
-                val nextClicks = if (tapGap <= 650L) {
-                    (current.smartClickCount + 1).coerceAtMost(3)
-                } else {
-                    1
-                }
-                registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
-                if (nextClicks >= 3) {
-                    emitCommandFeedback(
-                        message = "Pola 3x cepat terdeteksi! Mengaktifkan Kunci Kontak...",
-                        isError = false
-                    )
-                    executeAction(MotorAction.IGNITION_ON)
-                } else {
-                    emitCommandFeedback(
-                        message = "Ketuk starter 3x cepat untuk mengaktifkan Kontak ($nextClicks/3)",
-                        isError = false
-                    )
-                }
-                return
-            }
-
             val tip = "Nyalakan Kontak terlebih dahulu sebelum menekan Starter."
             transientState.update {
                 it.copy(
@@ -686,43 +663,17 @@ class WifiMotorViewModel(
             return
         }
 
-        // When Kontak is ON: check if user is doing quick 3x tap to shut down & lock
-        val engineRunning = engineStartedInCycle || current.engineStartedInCycle
-        if (tapGap <= 600L && current.smartClickCount in 1..2) {
-            val nextClicks = current.smartClickCount + 1
-            registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
-            if (nextClicks >= 3) {
-                starterRestartHoldJob?.cancel()
-                starterRestartHoldJob = null
-                emitCommandFeedback(
-                    message = "Pola 3x cepat terdeteksi! Mematikan motor & mengunci Mode Aman...",
-                    isError = false
-                )
-                executeAction(MotorAction.MODE_AMAN)
-                return
-            }
-        } else {
-            // First tap: register click 1 for visual feedback
-            registerSmartStarterClick(1, processing = false)
-        }
-
-        if (engineRunning) {
-            // Anti-bendix-grind protection: while engine is already running, short taps
-            // (taps 1 & 2 of 3x-tap shutdown) must NOT crank the starter motor.
-            // Holding >= 650ms intentionally cranks for emergency restart (matches firmware).
-            starterRestartHoldJob?.cancel()
-            starterRestartHoldJob = viewModelScope.launch {
-                delay(STARTER_RESTART_HOLD_DELAY_MS)
-                val latest = transientState.value
-                if (!latest.ignitionOn || latest.isStarterPressed || directStartInFlight) return@launch
-                transientState.update { it.copy(isStarterPressed = true) }
-                executeAction(MotorAction.STARTER_PRESS)
-            }
-            return
-        }
-
+        starterRestartHoldJob?.cancel()
+        starterRestartHoldJob = null
         transientState.update { it.copy(isStarterPressed = true) }
-        executeAction(MotorAction.STARTER_PRESS)
+        performExecuteAction(
+            action = MotorAction.STARTER_PRESS,
+            onFinished = { ok ->
+                if (!ok) {
+                    transientState.update { it.copy(isStarterPressed = false) }
+                }
+            }
+        )
     }
 
     fun onStarterRelease() {

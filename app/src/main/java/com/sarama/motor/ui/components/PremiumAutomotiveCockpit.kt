@@ -62,6 +62,8 @@ fun PremiumAutomotiveCockpit(
     onCycleThemeStyle: () -> Unit,
     onExecuteAction: (MotorAction) -> Unit,
     onToggleIgnition: () -> Unit,
+    onStarterPressDown: () -> Unit = {},
+    onStarterRelease: () -> Unit = {},
     onToggleAutoStart: () -> Unit,
     onToggleSilence: () -> Unit,
     onToggleVibrationSensor: () -> Unit,
@@ -204,7 +206,8 @@ fun PremiumAutomotiveCockpit(
                             warmUpRunning = uiState.warmUpTimer.isRunning,
                             warmUpRemainingSeconds = uiState.warmUpTimer.remainingSeconds,
                             valetModeOn = uiState.settings.valetModeEnabled,
-                            remoteRfOn = uiState.remoteFisikOn
+                            remoteRfOn = uiState.remoteFisikOn,
+                            isStarterPressed = uiState.isStarterPressed
                         ),
                         palette = com.sarama.motor.feature.motor.MotorCockpitPalette(
                             isDark = palette.isDark,
@@ -230,7 +233,9 @@ fun PremiumAutomotiveCockpit(
                             onToggleKeyless = onToggleAutoStart,
                             onRequestPowerSave = onRequestSleepMode,
                             onToggleValetMode = onToggleValetMode,
-                            onToggleRemoteRf = onToggleRemoteFisik
+                            onToggleRemoteRf = onToggleRemoteFisik,
+                            onStarterPressDown = onStarterPressDown,
+                            onStarterRelease = onStarterRelease
                         )
                     )
                 } else {
@@ -266,7 +271,8 @@ fun PremiumAutomotiveCockpit(
                             silenceModeOn = uiState.settings.silenceMode,
                             keylessAutoStartOn = uiState.settings.autoStartEnabled,
                             remoteRfOn = uiState.remoteFisikOn,
-                            valetModeOn = uiState.settings.valetModeEnabled
+                            valetModeOn = uiState.settings.valetModeEnabled,
+                            isStarterPressed = uiState.isStarterPressed
                         ),
                         palette = com.sarama.motor.feature.car.CarCockpitPalette(
                             isDark = palette.isDark,
@@ -314,7 +320,9 @@ fun PremiumAutomotiveCockpit(
                             },
                             onToggleKeyless = onToggleAutoStart,
                             onToggleRemoteRf = onToggleRemoteFisik,
-                            onToggleValetMode = onToggleValetMode
+                            onToggleValetMode = onToggleValetMode,
+                            onStarterPressDown = onStarterPressDown,
+                            onStarterRelease = onStarterRelease
                         )
                     )
                 }

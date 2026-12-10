@@ -296,6 +296,8 @@ fun DashboardScreen(
                     onCycleThemeStyle = onCycleThemeStyle,
                     onExecuteAction = guardedExecuteAction,
                     onToggleIgnition = guardedToggleIgnition,
+                    onStarterPressDown = onStarterPressDown,
+                    onStarterRelease = onStarterRelease,
                     onToggleAutoStart = onToggleAutoStart,
                     onToggleSilence = onToggleSilence,
                     onToggleVibrationSensor = onToggleVibrationSensor,

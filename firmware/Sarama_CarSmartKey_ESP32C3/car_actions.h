@@ -435,8 +435,11 @@ static unsigned long crankTimestamps[STARTER_COOLDOWN_MAX_CRANKS] = {0};
 static uint8_t       crankTimestampCount = 0;
 static unsigned long starterCooldownUntilMs = 0;
 
-bool canSafelyCrankEngine(unsigned long now) {
-  if (cfg.modeAman || startState != START_IDLE || mesinHidup || engineDetectedByVolt) {
+bool canSafelyCrankEngine(unsigned long now, bool allowManualReCrank = false) {
+  if (cfg.modeAman || startState != START_IDLE || engineDetectedByVolt) {
+    return false;
+  }
+  if (!allowManualReCrank && mesinHidup) {
     return false;
   }
   if (readBatteryVoltageV() >= BATTERY_ENGINE_RUNNING_V) {
@@ -567,7 +570,7 @@ void updateStartMesin() {
 
 void aksiCrankSaja() {
   unsigned long now = millis();
-  if (!canSafelyCrankEngine(now)) {
+  if (!kontakHidup || !canSafelyCrankEngine(now, true)) {
     broadcastStatusAll();
     return;
   }
@@ -711,7 +714,7 @@ void eksekusiPerintah(String cmd) {
   }
   else if (cmd.equalsIgnoreCase("mesin/stop"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("starter/tekan"))           { aksiCrankSaja(); }
-  else if (cmd.equalsIgnoreCase("starter/lepas"))           { setRelayPin(PIN_STARTER, false); if (startState == START_CRANKING) { startState = START_IDLE; } broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("starter/lepas"))           { setRelayPin(PIN_STARTER, false); if (startState == START_CRANKING) { startState = START_WAIT_AC; startTimer = millis(); } broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("kontak/on"))               { aksiKontakOn(); }
   else if (cmd.equalsIgnoreCase("kontak/off"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("ac/on"))                   { aksiAcOn(); }

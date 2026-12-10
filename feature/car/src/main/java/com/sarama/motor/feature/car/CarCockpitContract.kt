@@ -39,7 +39,8 @@ data class CarCockpitState(
     val silenceModeOn: Boolean = false,
     val keylessAutoStartOn: Boolean = false,
     val remoteRfOn: Boolean = true,
-    val valetModeOn: Boolean = false
+    val valetModeOn: Boolean = false,
+    val isStarterPressed: Boolean = false
 )
 
 @Immutable
@@ -74,5 +75,7 @@ data class CarCockpitCallbacks(
     val onToggleAlarmBrake: () -> Unit = {},
     val onToggleKeyless: () -> Unit,
     val onToggleRemoteRf: () -> Unit = {},
-    val onToggleValetMode: () -> Unit = {}
+    val onToggleValetMode: () -> Unit = {},
+    val onStarterPressDown: () -> Unit = {},
+    val onStarterRelease: () -> Unit = {}
 )

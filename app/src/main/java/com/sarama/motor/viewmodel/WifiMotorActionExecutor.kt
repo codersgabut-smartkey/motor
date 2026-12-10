@@ -168,6 +168,7 @@ internal fun WifiMotorViewModel.performExecuteAction(
     }
 
     val isSafetyBypass = action == MotorAction.STATUS ||
+        action == MotorAction.STARTER_PRESS ||
         action == MotorAction.STARTER_RELEASE ||
         action == MotorAction.IGNITION_OFF ||
         action == MotorAction.CAR_ENGINE_STOP ||

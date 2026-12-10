@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -31,13 +34,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -49,6 +55,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -249,61 +256,57 @@ private fun CarMetallicStarterDial(
 
     val ringPrimary by animateColorAsState(
         targetValue = when {
-            state.engineStartedInCycle -> redGlow
+            state.isStarterPressed -> palette.neonGreen
             state.ignitionOn -> goldAmber
             else -> cyanGlow
         },
-        animationSpec = tween(220),
+        animationSpec = tween(160),
         label = "car_dial_primary"
     )
     val ringSecondary by animateColorAsState(
         targetValue = when {
-            state.engineStartedInCycle -> goldAmber
+            state.isStarterPressed -> goldAmber
             state.ignitionOn -> cyanGlow
             else -> goldAmber.copy(alpha = 0.72f)
         },
-        animationSpec = tween(220),
+        animationSpec = tween(160),
         label = "car_dial_secondary"
     )
     val useDarkFace = isDark || darkCenterOnLightMode
-    val lastDialTapAtMs = androidx.compose.runtime.remember { longArrayOf(0L) }
-
-    val label = if (state.engineStartedInCycle) "MATIKAN" else "STARTER"
-    val subtitle = when {
-        state.engineStartedInCycle -> "Mesin Hidup"
-        state.ignitionOn -> "Siap • Tahan OFF"
-        else -> "Mati"
+    val latestPressDown by rememberUpdatedState(callbacks.onStarterPressDown)
+    val latestRelease by rememberUpdatedState(callbacks.onStarterRelease)
+    DisposableEffect(Unit) {
+        onDispose { latestRelease() }
     }
-    val iconRes = if (state.engineStartedInCycle) R.drawable.ic_hud_power_off else R.drawable.ic_car_start
+
+    val label = if (state.isStarterPressed) "CRANKING" else "STARTER"
+    val subtitle = when {
+        state.isStarterPressed -> "Lepas Berhenti"
+        state.ignitionOn -> "Tahan Starter"
+        else -> "Kontak OFF"
+    }
+    val iconRes = R.drawable.ic_car_start
 
     Box(
         modifier = Modifier
             .size(dialSize)
+            .scale(if (state.isStarterPressed) 0.94f else 1f)
             .shadow(
-                elevation = if (isDark) 16.dp else 10.dp,
+                elevation = if (state.isStarterPressed) 20.dp else if (isDark) 16.dp else 10.dp,
                 shape = CircleShape,
-                ambientColor = ringPrimary.copy(alpha = 0.55f),
-                spotColor = ringSecondary.copy(alpha = 0.55f)
+                ambientColor = ringPrimary.copy(alpha = if (state.isStarterPressed) 0.78f else 0.55f),
+                spotColor = ringSecondary.copy(alpha = if (state.isStarterPressed) 0.78f else 0.55f)
             )
             .clip(CircleShape)
-            .combinedClickable(
-                onClick = {
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (state.engineStartedInCycle || (now - lastDialTapAtMs[0]) >= 350L) {
-                        lastDialTapAtMs[0] = now
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (state.engineStartedInCycle) callbacks.onStopEngine() else callbacks.onStartEngine()
-                    }
-                },
-                onLongClick = {
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (state.ignitionOn && !state.engineStartedInCycle) {
-                        callbacks.onKontakOff()
-                    } else {
-                        callbacks.onToggleKontakOn()
-                    }
+                    latestPressDown()
+                    waitForUpOrCancellation()
+                    latestRelease()
                 }
-            ),
+            },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -437,7 +440,7 @@ private fun CarMetallicStarterDial(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
                 tint = when {
-                    state.engineStartedInCycle -> redGlow
+                    state.isStarterPressed -> palette.neonGreen
                     state.ignitionOn -> goldAmber
                     else -> cyanGlow
                 },
@@ -461,10 +464,10 @@ private fun CarMetallicStarterDial(
                 fontSize = 8.5.sp,
                 lineHeight = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (state.ignitionOn && !state.engineStartedInCycle) {
-                    if (useDarkFace) Color(0xFFFDE68A) else Color(0xFFB45309)
-                } else {
-                    if (useDarkFace) Color(0xFF94A3B8) else Color(0xFF475569)
+                color = when {
+                    state.isStarterPressed -> palette.neonGreen
+                    state.ignitionOn -> if (useDarkFace) Color(0xFFFDE68A) else Color(0xFFB45309)
+                    else -> if (useDarkFace) Color(0xFF94A3B8) else Color(0xFF475569)
                 },
                 textAlign = TextAlign.Center,
                 maxLines = 1,

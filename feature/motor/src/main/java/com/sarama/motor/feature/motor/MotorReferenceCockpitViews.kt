@@ -23,15 +23,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -43,6 +49,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +112,7 @@ private data class MotorCockpitBindings(
     val warmUpRemainingSeconds: Int get() = state.warmUpRemainingSeconds
     val valetOn: Boolean get() = state.valetModeOn
     val remoteRfOn: Boolean get() = state.remoteRfOn
+    val starterPressed: Boolean get() = state.isStarterPressed
     val onToggleAutoStart: () -> Unit get() = callbacks.onToggleKeyless
     val onToggleSilence: () -> Unit get() = callbacks.onToggleSilence
     val onToggleVibrationSensor: () -> Unit get() = callbacks.onToggleVibration
@@ -114,35 +122,18 @@ private data class MotorCockpitBindings(
     val onToggleRemoteRf: () -> Unit get() = callbacks.onToggleRemoteRf
 
     val centerLabel: String
-        get() = if (engineStarted) "MATIKAN" else "STARTER"
+        get() = if (starterPressed) "CRANKING" else "STARTER"
 
     val centerSubtitle: String
         get() = when {
-            engineStarted -> "Mesin Hidup"
-            ignitionOn -> "Siap • Tahan OFF"
-            else -> "Nyalakan Mesin"
+            starterPressed -> "Lepas Berhenti"
+            ignitionOn -> "Tahan Starter"
+            else -> "Kontak OFF"
         }
 
     @get:DrawableRes
     val centerIconRes: Int
-        get() = if (engineStarted) R.drawable.ic_hud_power_off else R.drawable.ic_motor_start
-
-    fun onCenterClick() {
-        if (engineStarted) {
-            callbacks.onIgnitionOff()
-        } else {
-            callbacks.onDirectStart()
-        }
-    }
-
-    val centerLongClick: (() -> Unit)?
-        get() = {
-            if (ignitionOn) {
-                callbacks.onIgnitionOff()
-            } else {
-                callbacks.onToggleIgnition()
-            }
-        }
+        get() = R.drawable.ic_motor_start
 }
 
 // ============================================================================
@@ -300,52 +291,49 @@ private fun MetallicCenterStartDial(
 
     val ringPrimary by animateColorAsState(
         targetValue = when {
-            actions.engineStarted -> redGlow
+            actions.starterPressed -> palette.neonGreen
             actions.ignitionOn -> amberGlow
             else -> cyanGlow
         },
-        animationSpec = tween(220),
+        animationSpec = tween(160),
         label = "dial_ring_primary"
     )
     val ringSecondary by animateColorAsState(
         targetValue = when {
-            actions.engineStarted -> amberGlow
+            actions.starterPressed -> amberGlow
             actions.ignitionOn -> cyanGlow
             else -> amberGlow.copy(alpha = 0.72f)
         },
-        animationSpec = tween(220),
+        animationSpec = tween(160),
         label = "dial_ring_secondary"
     )
     val useDarkFace = isDark || darkCenterOnLightMode
-    val lastDialTapAtMs = androidx.compose.runtime.remember { longArrayOf(0L) }
+    val latestPressDown by rememberUpdatedState(actions.callbacks.onStarterPressDown)
+    val latestRelease by rememberUpdatedState(actions.callbacks.onStarterRelease)
+    DisposableEffect(Unit) {
+        onDispose { latestRelease() }
+    }
 
     Box(
         modifier = modifier
             .size(dialSize)
+            .scale(if (actions.starterPressed) 0.94f else 1f)
             .shadow(
-                elevation = if (isDark) 16.dp else 10.dp,
+                elevation = if (actions.starterPressed) 20.dp else if (isDark) 16.dp else 10.dp,
                 shape = CircleShape,
-                ambientColor = ringPrimary.copy(alpha = 0.55f),
-                spotColor = ringSecondary.copy(alpha = 0.55f)
+                ambientColor = ringPrimary.copy(alpha = if (actions.starterPressed) 0.78f else 0.55f),
+                spotColor = ringSecondary.copy(alpha = if (actions.starterPressed) 0.78f else 0.55f)
             )
             .clip(CircleShape)
-            .combinedClickable(
-                onClick = {
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    // Emergency stop (engineStarted) selalu instan; KONTAK -> STARTER dijaga 350ms anti-double-tap
-                    if (actions.engineStarted || (now - lastDialTapAtMs[0]) >= 350L) {
-                        lastDialTapAtMs[0] = now
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        actions.onCenterClick()
-                    }
-                },
-                onLongClick = actions.centerLongClick?.let { lc ->
-                    {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        lc()
-                    }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    latestPressDown()
+                    waitForUpOrCancellation()
+                    latestRelease()
                 }
-            ),
+            },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -487,7 +475,7 @@ private fun MetallicCenterStartDial(
                 painter = painterResource(id = actions.centerIconRes),
                 contentDescription = actions.centerLabel,
                 tint = when {
-                    actions.engineStarted -> redGlow
+                    actions.starterPressed -> palette.neonGreen
                     actions.ignitionOn -> amberGlow
                     else -> cyanGlow
                 },
@@ -511,10 +499,10 @@ private fun MetallicCenterStartDial(
                 fontSize = 8.5.sp,
                 lineHeight = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (actions.ignitionOn && !actions.engineStarted) {
-                    if (useDarkFace) Color(0xFFFDE68A) else Color(0xFFB45309)
-                } else {
-                    if (useDarkFace) Color(0xFF94A3B8) else Color(0xFF475569)
+                color = when {
+                    actions.starterPressed -> palette.neonGreen
+                    actions.ignitionOn -> if (useDarkFace) Color(0xFFFDE68A) else Color(0xFFB45309)
+                    else -> if (useDarkFace) Color(0xFF94A3B8) else Color(0xFF475569)
                 },
                 textAlign = TextAlign.Center,
                 maxLines = 1,

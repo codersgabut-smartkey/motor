@@ -113,8 +113,6 @@ enum class MotorAction(
         get() = this == SEAT ||
             this == FIND_MOTOR ||
             this == SLEEP ||
-            this == STARTER_PRESS ||
-            this == STARTER_RELEASE ||
             this == DIRECT_START ||
             this == ENGINE_START ||
             this == IGNITION_ON ||
