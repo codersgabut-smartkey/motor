@@ -561,11 +561,9 @@ class LocalIpScanner(private val context: Context) {
             } ?: effectiveWifiClientIps.firstOrNull()
 
             val isSetupAp = resolvedWifiClientIp?.startsWith("192.168.4.") == true
-            if (isSetupAp) {
-                resolvedWifiClientIp?.let { ip ->
-                    allLocalIps.add(ip)
-                    extractPrefix(ip)?.let { orderedSubnets.add(it) }
-                }
+            if (resolvedWifiClientIp != null && isSetupAp) {
+                allLocalIps.add(resolvedWifiClientIp)
+                extractPrefix(resolvedWifiClientIp)?.let { orderedSubnets.add(it) }
             }
 
             val hotspotIp = explicitApIp ?: inferredHotspotIp
