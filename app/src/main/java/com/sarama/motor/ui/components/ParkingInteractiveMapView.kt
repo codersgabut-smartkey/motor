@@ -115,6 +115,10 @@ fun ParkingInteractiveMapView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     setBackgroundColor(if (isDark) AndroidColor.parseColor("#0E1622") else AndroidColor.parseColor("#E7EEF5"))
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = false
@@ -309,12 +313,13 @@ private fun buildParkingMapHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
   html,body,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:$bgHex;touch-action:none;user-select:none;font-family:sans-serif;}
+  #map{position:fixed;inset:0;}
   #tiles{position:absolute;inset:0;overflow:hidden;$tileFilter}
   .tile{position:absolute;width:256px;height:256px;image-rendering:auto;pointer-events:none;}
   #overlay{position:absolute;inset:0;pointer-events:none;}
-  #acc{position:absolute;border-radius:50%;background:rgba(34,211,238,0.18);border:1.5px solid rgba(34,211,238,0.65);transform:translate(-50%,-50%);}
-  #pinWrap{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;}
-  #pinLabel{position:absolute;bottom:14px;background:$labelBg;color:$labelFg;font-size:10px;font-weight:700;padding:1.5px 6px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,0.28);white-space:nowrap;}
+  #acc{position:absolute;left:50%;top:50%;border-radius:50%;background:rgba(34,211,238,0.18);border:1.5px solid rgba(34,211,238,0.65);transform:translate(-50%,-50%);}
+  #pinWrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;}
+  #pinLabel{position:absolute;bottom:15px;background:$labelBg;color:$labelFg;font-size:10px;font-weight:700;padding:1.5px 6px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,0.28);white-space:nowrap;}
   #pinDot{width:14px;height:14px;border-radius:50%;background:$pinBg;border:2.5px solid #fff;box-shadow:0 0 0 3px rgba(34,211,238,0.35),0 2px 6px rgba(0,0,0,0.45);}
 </style>
 </head>
@@ -355,7 +360,9 @@ private fun buildParkingMapHtml(
   }
 
   function render() {
-    const w = mapEl.clientWidth || 320, h = mapEl.clientHeight || 195;
+    const rect = mapEl.getBoundingClientRect();
+    const w = Math.round(rect.width) || window.innerWidth || 200;
+    const h = Math.round(rect.height) || window.innerHeight || 100;
     const c = latLonToWorld(centerLat, centerLon, zoom);
     const left = c.x - w / 2, top = c.y - h / 2;
     const minTx = Math.floor(left / 256), maxTx = Math.floor((left + w) / 256);
@@ -431,6 +438,8 @@ private fun buildParkingMapHtml(
   }
   render();
   requestAnimationFrame(render);
+  setTimeout(render, 120);
+  setTimeout(render, 350);
 })();
 </script>
 </body>
