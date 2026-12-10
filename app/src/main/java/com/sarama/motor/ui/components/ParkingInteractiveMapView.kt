@@ -226,16 +226,6 @@ fun ParkingInteractiveMapView(
                 )
             }
         }
-
-        // Compact OSM attribution (required by OSM tile usage policy)
-        Text(
-            text = "© OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isDark) Color(0xB3DCE6F2) else Color(0xB31E293B),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-        )
     }
 }
 

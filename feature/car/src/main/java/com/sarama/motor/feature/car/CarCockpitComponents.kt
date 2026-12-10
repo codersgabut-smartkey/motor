@@ -248,11 +248,11 @@ internal fun CarMetallicStarterDial(
         onDispose { latestRelease() }
     }
 
-    val label = if (state.isStarterPressed) "CRANKING" else "STARTER"
+    val label = "STARTER"
     val subtitle = when {
-        state.isStarterPressed -> "Lepas Berhenti"
-        state.ignitionOn -> "Tahan Starter"
-        else -> "Kontak OFF"
+        state.isStarterPressed -> "Sedang Starter"
+        state.ignitionOn -> "Tekan & Tahan"
+        else -> "Kontak Mati"
     }
     val iconRes = R.drawable.ic_car_start
 
@@ -852,7 +852,7 @@ internal fun CarHiddenMenuDialog(
                 }
 
                 Text(
-                    text = "KONTROL AUX (V4.3 X3)",
+                    text = "KONTROL TAMBAHAN (AUX)",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp,

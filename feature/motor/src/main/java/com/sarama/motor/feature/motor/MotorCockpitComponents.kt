@@ -90,13 +90,13 @@ internal data class MotorCockpitBindings(
     val onToggleRemoteRf: () -> Unit get() = callbacks.onToggleRemoteRf
 
     val centerLabel: String
-        get() = if (starterPressed) "CRANKING" else "STARTER"
+        get() = "STARTER"
 
     val centerSubtitle: String
         get() = when {
-            starterPressed -> "Lepas Berhenti"
-            ignitionOn -> "Tahan Starter"
-            else -> "Kontak OFF"
+            starterPressed -> "Sedang Starter"
+            ignitionOn -> "Tekan & Tahan"
+            else -> "Kontak Mati"
         }
 
     @get:DrawableRes

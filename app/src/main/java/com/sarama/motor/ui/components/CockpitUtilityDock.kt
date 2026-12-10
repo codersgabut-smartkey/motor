@@ -191,11 +191,11 @@ fun ThemedCockpitUtilityDock(
                         Text(
                             text = String.format(
                                 java.util.Locale.US,
-                                "%.4f, %.4f",
+                                "Lat %.4f • Lon %.4f",
                                 savedSpot.latitude,
                                 savedSpot.longitude
                             ),
-                            fontSize = 9.5.sp,
+                            fontSize = 9.sp,
                             lineHeight = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.inkPrimary.copy(alpha = 0.85f),
@@ -253,7 +253,7 @@ fun ThemedCockpitUtilityDock(
                 ) {
                     CockpitCompactUtilityCard(
                         title = "Lokasi Parkir",
-                        subtitle = "Catat GPS",
+                        subtitle = "Simpan Lokasi",
                         iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_btn_parking_pin,
                         accent = palette.neonCyan,
                         isActive = false,
