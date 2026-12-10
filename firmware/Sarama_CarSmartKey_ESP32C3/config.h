@@ -4,6 +4,7 @@
 // ============================================================================
 // 1. KONFIGURASI PRODUKSI & IDENTITAS PERANGKAT MOBIL (BIKORA CAR PRO V1.0)
 // ============================================================================
+#define PCB_V43_X3                  1       // Target hardware eksklusif: PCB BIKORA CAR PRO V4.3 Box X3
 #define REQUIRE_SERIAL_LOCK         true
 #define COMMERCIAL_LOCKED_SETUP_AP  true
 #define HTTP_HMAC_REQUIRED          true    // Strict HTTP HMAC-SHA256 anti-replay untuk semua perintah kontrol
