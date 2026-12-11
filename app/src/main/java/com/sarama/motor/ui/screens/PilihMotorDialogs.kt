@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -128,7 +127,6 @@ internal fun MotorEditorDialog(
     var category by remember(motorKey) { mutableStateOf(initialMotor?.category ?: "Matic") }
     var ipAddress by remember(motorKey) { mutableStateOf(initialMotor?.ipAddress ?: "192.168.43.100") }
     var port by remember(motorKey) { mutableStateOf((initialMotor?.port ?: 80).toString()) }
-    var showAdvancedConnection by remember(motorKey) { mutableStateOf(false) }
     var serialNumber by remember(motorKey) { mutableStateOf("") }
     var showSerial by remember(motorKey) { mutableStateOf(false) }
     var hasSeatActuator by remember(motorKey) { mutableStateOf(initialMotor?.hasSeatActuator ?: false) }
@@ -327,83 +325,6 @@ internal fun MotorEditorDialog(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .clickable { showAdvancedConnection = !showAdvancedConnection }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("btn_toggle_motor_advanced_connection"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Opsi Lanjutan Koneksi",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Diatur otomatis • ketuk hanya jika perlu ubah manual",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                imageVector = if (showAdvancedConnection) {
-                                    Icons.Filled.KeyboardArrowUp
-                                } else {
-                                    Icons.Filled.KeyboardArrowDown
-                                },
-                                contentDescription = if (showAdvancedConnection) {
-                                    "Tutup opsi lanjutan koneksi"
-                                } else {
-                                    "Buka opsi lanjutan koneksi"
-                                },
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        AnimatedVisibility(visible = showAdvancedConnection) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = ipAddress,
-                                    onValueChange = { ipAddress = it },
-                                    label = { Text("Alamat Koneksi") },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1.4f)
-                                        .testTag("input_motor_ip")
-                                )
-                                OutlinedTextField(
-                                    value = port,
-                                    onValueChange = { port = it.filter { ch -> ch.isDigit() }.take(5) },
-                                    label = { Text("Jalur") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true,
-                                    modifier = Modifier.weight(0.7f)
-                                )
-                            }
-                        }
-                    }
-                }
 
                 OutlinedTextField(
                     value = serialNumber,

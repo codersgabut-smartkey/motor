@@ -364,87 +364,6 @@ fun SettingsHubScreen(
                                 onClick = onOpenSerialScreen
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            SettingsSwitchRow(
-                                title = "Goyang HP",
-                                subtitle = if (isCar) {
-                                    "Goyang HP 2x cepat untuk menghidupkan mesin mobil saat mati, atau mematikan saat hidup"
-                                } else {
-                                    "Goyang HP 2x cepat untuk menghidupkan motor saat mati, atau mematikan saat hidup (nonaktif saat Mode Stang)"
-                                },
-                                icon = Icons.Filled.Vibration,
-                                iconTint = onlineTint,
-                                checked = settings.shakeToControlEnabled,
-                                testTag = "switch_shake_to_control",
-                                onCheckedChange = onToggleShakeToControl
-                            )
-                            AnimatedVisibility(visible = settings.shakeToControlEnabled) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp, bottom = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Sensitivitas Goyang",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Surface(
-                                            color = onlineTint.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = settings.shakeSensitivity.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = onlineTint,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    val sensitivityLevels = ShakeSensitivity.entries
-                                    SingleChoiceSegmentedButtonRow(
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        sensitivityLevels.forEachIndexed { index, level ->
-                                            SegmentedButton(
-                                                shape = SegmentedButtonDefaults.itemShape(
-                                                    index = index,
-                                                    count = sensitivityLevels.size
-                                                ),
-                                                selected = settings.shakeSensitivity == level,
-                                                onClick = {
-                                                    HapticHelper.vibrateTick(context, strong = false)
-                                                    onSelectShakeSensitivity(level)
-                                                },
-                                                icon = {},
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("btn_shake_sensitivity_${level.name.lowercase()}")
-                                            ) {
-                                                Text(
-                                                    text = level.label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = settings.shakeSensitivity.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsNavRow(
                                 title = "Tombol Pintas Panel Notifikasi",
                                 subtitle = if (isCar) {
@@ -464,8 +383,8 @@ fun SettingsHubScreen(
                                 "Jeda Pompa ${formatSecondsShort(settings.fuelPumpDelayMs)}"
                             }
                             SettingsNavRow(
-                                title = "Setelan Starter & Pompa",
-                                subtitle = "Starter ${formatSecondsShort(settings.starterCrankMs)} • $pumpSummary",
+                                title = "Kalibrasi Pemanasan & Pompa",
+                                subtitle = "Crank Otomatis ${formatSecondsShort(settings.starterCrankMs)} • $pumpSummary",
                                 icon = Icons.Filled.Tune,
                                 iconTint = if (uiState.isModuleConnected) onlineTint else connectionTint,
                                 badgeText = if (uiState.isModuleConnected) "Siap" else "Terputus",
@@ -753,7 +672,7 @@ fun SettingsHubScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 SettingsSwitchRow(
                                     title = "Pengaman Tahan Tombol",
-                                    subtitle = "Tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
+                                    subtitle = "Berlaku di Mode Stang: tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
                                     icon = Icons.Filled.Shield,
                                     iconTint = securityTint,
                                     checked = settings.safeHoldButtonsEnabled,

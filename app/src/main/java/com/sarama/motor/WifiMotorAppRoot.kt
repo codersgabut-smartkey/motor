@@ -213,11 +213,8 @@ internal fun WifiMotorAppRoot(
     LaunchedEffect(uiState.settings.shakeSensitivity) {
         shakeDetector.setThresholdMps2(uiState.settings.shakeSensitivity.thresholdMps2)
     }
-    val shakeActive = uiState.settings.shakeToControlEnabled &&
-        uiState.isPinUnlocked &&
-        !uiState.gloveModeActive &&
-        !isManualVoiceDialogOpen &&
-        !uiState.otaState.isUploading
+    // Fitur Goyang HP dihapus demi standar keselamatan OEM & hemat baterai (zero accelerometer polling)
+    val shakeActive = false
     DisposableEffect(lifecycleOwner, shakeActive) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

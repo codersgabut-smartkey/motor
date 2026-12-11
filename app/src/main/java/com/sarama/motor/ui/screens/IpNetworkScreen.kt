@@ -55,7 +55,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -116,18 +115,7 @@ fun IpNetworkScreen(
 
     var ipInput by remember(currentIp) { mutableStateOf(currentIp) }
     var portInput by remember(currentPort) { mutableStateOf(currentPort.toString()) }
-    var subnetInput by remember(uiState.localNetwork.subnetPrefix) {
-        mutableStateOf(
-            uiState.localNetwork.subnetPrefix
-                ?: currentIp.split(".").take(3).joinToString(".")
-        )
-    }
-    var showAdvancedSubnet by remember { mutableStateOf(false) }
     var showProvisionDialog by remember { mutableStateOf(false) }
-
-    BackHandler(enabled = showAdvancedSubnet) {
-        showAdvancedSubnet = false
-    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -664,25 +652,6 @@ fun IpNetworkScreen(
                     onOpenProvisionDialog = {
                         onClearHotspotProvisionMessage()
                         showProvisionDialog = true
-                    }
-                )
-            }
-
-            item(key = "advanced_manual_connection") {
-                AdvancedManualConnectionCard(
-                    expanded = showAdvancedSubnet,
-                    onToggleExpanded = { showAdvancedSubnet = !showAdvancedSubnet },
-                    ipInput = ipInput,
-                    onIpChange = { ipInput = it },
-                    portInput = portInput,
-                    onPortChange = { portInput = it },
-                    subnetInput = subnetInput,
-                    onSubnetChange = { subnetInput = it },
-                    isScanning = uiState.scanState.isScanning,
-                    onSaveManualConfig = { onSaveIpConfig(ipInput, portInput) },
-                    onStartCustomScan = {
-                        val port = portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 80
-                        onStartScan(subnetInput, port)
                     }
                 )
             }

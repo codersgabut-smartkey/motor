@@ -72,13 +72,14 @@ fun ParkingInteractiveMapView(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var tileErrorSeen by remember { mutableStateOf(false) }
 
-    val mapHtml = remember(latitude, longitude, accuracyMeters, safeLabel, isDark) {
+    val mapHtml = remember(latitude, longitude, accuracyMeters, safeLabel, isDark, interactive) {
         buildParkingMapHtml(
             lat = latitude,
             lon = longitude,
             accuracyM = accuracyMeters.coerceIn(3f, 200f),
             label = safeLabel,
-            isDark = isDark
+            isDark = isDark,
+            initialZoom = if (interactive) 16 else 15
         )
     }
 
@@ -291,7 +292,8 @@ private fun buildParkingMapHtml(
     lon: Double,
     accuracyM: Float,
     label: String,
-    isDark: Boolean
+    isDark: Boolean,
+    initialZoom: Int = 16
 ): String {
     val latStr = String.format(Locale.US, "%.7f", lat)
     val lonStr = String.format(Locale.US, "%.7f", lon)
@@ -337,7 +339,7 @@ private fun buildParkingMapHtml(
 <script>
 (function(){
   const targetLat = $latStr, targetLon = $lonStr, accMeters = $accStr;
-  let centerLat = targetLat, centerLon = targetLon, zoom = 17;
+  let centerLat = targetLat, centerLon = targetLon, zoom = $initialZoom;
   const mapEl = document.getElementById('map');
   const tilesEl = document.getElementById('tiles');
   const accEl = document.getElementById('acc');
@@ -380,6 +382,7 @@ private fun buildParkingMapHtml(
         if (!img) {
           img = document.createElement('img');
           img.className = 'tile';
+          img.referrerPolicy = 'no-referrer';
           img.src = 'https://tile.openstreetmap.org/' + zoom + '/' + wrappedX + '/' + ty + '.png';
           tileCache.set(key, img);
           tilesEl.appendChild(img);
@@ -429,7 +432,7 @@ private fun buildParkingMapHtml(
   window.bikoraMap = {
     zoomIn: () => { if (zoom < 19) { zoom++; render(); } },
     zoomOut: () => { if (zoom > 13) { zoom--; render(); } },
-    recenter: () => { centerLat = targetLat; centerLon = targetLon; zoom = 17; render(); }
+    recenter: () => { centerLat = targetLat; centerLon = targetLon; zoom = $initialZoom; render(); }
   };
 
   window.addEventListener('resize', render);
