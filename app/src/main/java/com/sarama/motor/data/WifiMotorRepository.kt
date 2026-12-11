@@ -1,7 +1,5 @@
 package com.sarama.motor.data
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -669,20 +667,6 @@ class WifiMotorRepository(
         settingsStore.updateValetModeEnabled(enabled)
     }
 
-    suspend fun updateServiceReminder(oilDateMs: Long, intervalDays: Int, note: String) {
-        cachedSettings = cachedSettings?.copy(
-            serviceOilDateMs = oilDateMs,
-            serviceIntervalDays = intervalDays,
-            serviceNote = note
-        )
-        settingsStore.updateServiceReminder(oilDateMs, intervalDays, note)
-    }
-
-    suspend fun recordBatteryHistorySample(volts: Float) {
-        val updated = settingsStore.appendBatteryHistorySample(volts)
-        cachedSettings = cachedSettings?.copy(batteryHistoryCsv = updated)
-    }
-
     suspend fun updateKeepScreenOn(enabled: Boolean) {
         cachedSettings = cachedSettings?.copy(keepScreenOn = enabled)
         settingsStore.updateKeepScreenOn(enabled)
@@ -752,17 +736,20 @@ class WifiMotorRepository(
         )
         if (result is ParkingCaptureResult.Locked) {
             val captured = result.location
-            val motorName = dao.getSelectedMotorOnce()?.name ?: "Bikora SmartKey"
-            val existingNote = settingsStore.getSettingsOnce().lastParkingSpot?.note.orEmpty()
+            val currentSettings = settingsStore.getSettingsOnce()
+            val isCarMode = currentSettings.vehicleMode == VehicleMode.CAR
+            val defaultLabel = if (isCarMode) "Autora" else "Bikora"
+            val vehicleName = dao.getSelectedMotorOnce()?.name?.takeIf { it.isNotBlank() } ?: defaultLabel
+            val existingNote = currentSettings.lastParkingSpot?.note.orEmpty()
             val spot = ParkingSpot(
                 latitude = captured.latitude,
                 longitude = captured.longitude,
                 accuracyMeters = captured.accuracyMeters,
                 savedAtMs = System.currentTimeMillis(),
-                motorName = motorName,
+                motorName = vehicleName,
                 note = note.ifBlank { existingNote }
             )
-            settingsStore.saveParkingSpot(spot)
+            settingsStore.saveParkingSpot(spot, isCarMode = isCarMode)
         }
         return result
     }

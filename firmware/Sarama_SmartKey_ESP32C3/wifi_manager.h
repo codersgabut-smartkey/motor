@@ -98,6 +98,41 @@ void applyProvisionedWifiCredentials(const String& ssid, const String& pass) {
   Serial.println(activeWifiSsid());
 }
 
+void parkWifiRadioForBlePowerSave() {
+  if (inSetupApMode) return;
+  if (wsServerRunning) {
+    webSocket.close();
+    wsServerRunning = false;
+  }
+  if (mdnsRunning) {
+    MDNS.end();
+    mdnsRunning = false;
+  }
+  stopUdpDiscoveryService();
+  wifiWasConnected     = false;
+  wifiModemSleepActive = false;
+  wifiRadioParkedOff   = true;
+  wifiWakeWindowUntilMs = 0;
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  delay(1);
+  Serial.println(F("[WiFi POWER] Radio WiFi dimatikan (Hemat Aki) — BLE 5.0 tetap aktif."));
+}
+
+void wakeWifiRadioOnDemand(unsigned long now) {
+  if (!cfg.wifiProvisioned || strlen(activeWifiSsid()) == 0) {
+    enterWifiSetupApMode(false, false);
+    return;
+  }
+  wifiRadioParkedOff = false;
+  wifiWakeWindowUntilMs = now + WIFI_ON_DEMAND_WINDOW_MS;
+  if (WiFi.getMode() == WIFI_OFF || WiFi.status() != WL_CONNECTED) {
+    startWifiServices();
+    wifiWakeWindowUntilMs = millis() + WIFI_ON_DEMAND_WINDOW_MS;
+    Serial.println(F("[WiFi POWER] Radio WiFi dibangunkan on-demand (Hotspot/OTA 3 menit)."));
+  }
+}
+
 void startWifiServices() {
   if (!cfg.wifiProvisioned || strlen(activeWifiSsid()) == 0) {
     startSetupApService();
@@ -106,7 +141,9 @@ void startWifiServices() {
   inSetupApMode = false;
   setupApIdleClosed = false;
   wifiModemSleepActive = false;
+  wifiRadioParkedOff = false;
   unsigned long now = millis();
+  wifiWakeWindowUntilMs = now + WIFI_ON_DEMAND_WINDOW_MS;
   delay(10);
   WiFi.persistent(false);
   WiFi.softAPdisconnect(true);
@@ -235,15 +272,20 @@ void updateWifiStation(unsigned long now) {
     return;
   }
 
-  // Proteksi aki lemah saat parkir: jangan bangunkan radio Wi-Fi yang sedang dimatikan (BLE 5.0 tetap aktif)
-  if (batteryLowActive && !kontakOn && WiFi.getMode() == WIFI_OFF) {
+  // Proteksi aki lemah atau mode hemat daya BLE-utama: jangan bangunkan radio WiFi yang sedang dimatikan (BLE 5.0 tetap aktif)
+  if (wifiRadioParkedOff || (batteryLowActive && !kontakOn && WiFi.getMode() == WIFI_OFF)) {
     return;
   }
 
   bool connected = (WiFi.status() == WL_CONNECTED);
 
   if (connected) {
-    if (wifiModemSleepActive) {
+    // Saat parkir & tidak ada klien WS aktif, aktifkan Modem-Sleep; saat Kontak ON atau ada HP terhubung WS matikan sleep agar respons instan (<15ms)
+    bool shouldModemSleep = !kontakOn && (!wsServerRunning || webSocket.connectedClients() == 0);
+    if (shouldModemSleep && !wifiModemSleepActive) {
+      WiFi.setSleep(true);
+      wifiModemSleepActive = true;
+    } else if (!shouldModemSleep && wifiModemSleepActive) {
       WiFi.setSleep(false);
       wifiModemSleepActive = false;
     }
@@ -306,8 +348,8 @@ void updateWifiStation(unsigned long now) {
   unsigned long lostMs = (disconnectStartedMs > 0) ? elapsedSince(now, disconnectStartedMs) : 0UL;
 
   // Peringatan buzzer cepat pada 4 detik terakhir (detik 6..10) jika kontak masih ON dari kontrol WiFi App
-  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2 atau Remote Fisik RF Tombol 4)
-  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak && !bleClientConnected;
+  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2, Remote RF, BLE, atau Mode Bengkel)
+  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak && !bleClientConnected && !bengkelModeActive;
   if (hotspotEverConnected &&
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
@@ -340,7 +382,7 @@ void updateWifiStation(unsigned long now) {
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
       lostMs >= HOTSPOT_LOSS_TIMEOUT_MS) {
-    if (rfAuthorizedStart || physicalKeyOwnsKontak || bleClientConnected) {
+    if (rfAuthorizedStart || physicalKeyOwnsKontak || bleClientConnected || bengkelModeActive) {
       failSafeTriggered = true;
     } else {
       bool wasEngineOrKontakActive = kontakOn || dsPhase != DS_IDLE || starterOn || starterPreDelayActive;
@@ -359,6 +401,7 @@ void updateWifiStation(unsigned long now) {
   // 12 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing)
   if (!kontakOn &&
       !bleClientConnected &&
+      !bengkelModeActive &&
       cfg.rfNormal != 0 &&
       (elapsedSince(now, lastConnectedActivityMs) >= IDLE_SLEEP_TIMEOUT_MS)) {
     enterPowerSaveSleep();
@@ -366,6 +409,13 @@ void updateWifiStation(unsigned long now) {
   }
 
   unsigned long idleDisconnectedMs = elapsedSince(now, lastConnectedActivityMs);
+  bool inWakeWindow = (wifiWakeWindowUntilMs != 0 && (long)(wifiWakeWindowUntilMs - now) > 0);
+  if (!inWakeWindow && (bleClientConnected || (!kontakOn && idleDisconnectedMs >= WIFI_AUTO_OFF_IDLE_MS))) {
+    // Hemat aki BLE-utama: Hotspot HP tidak aktif -> matikan radio WiFi total (bangunkan via perintah BLE 'wifi/on' saat butuh OTA)
+    parkWifiRadioForBlePowerSave();
+    return;
+  }
+
   unsigned long reconnectIntervalMs = WIFI_RECONNECT_MS;
   if (!kontakOn) {
     if (idleDisconnectedMs >= WIFI_BACKOFF_SLOW_AFTER_MS) {
@@ -392,7 +442,7 @@ void updateWifiStation(unsigned long now) {
 }
 
 void updateAutoStartRssi(unsigned long now) {
-  if (!cfg.autoStartOn || sleepModeActive) return;
+  if (!cfg.autoStartOn || sleepModeActive || bengkelModeActive) return;
   if (cfg.modeAman && !autoStartLockedAway) return;
   if (elapsedSince(now, lastAutoCheckMs) < AUTO_START_CHECK_MS) return;
   lastAutoCheckMs = now;

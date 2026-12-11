@@ -13,7 +13,6 @@ inline unsigned long elapsedSince(unsigned long now, unsigned long startMs) {
 }
 
 inline void setRelay(uint8_t pin, bool on) {
-  if (pin == 255) return;
   if (pin == PIN_RELAY_BEEP) {
     digitalWrite(pin, (PIN_BEEP_ACTIVE_LOW ? !on : on) ? HIGH : LOW);
   } else {
@@ -73,7 +72,6 @@ void allRelaysOffSafe() {
   setRelay(PIN_RELAY_STARTER, false);
   setRelay(PIN_RELAY_JOK,     false);
   setRelay(PIN_RELAY_BEEP,    false);
-  setRelay(PIN_RELAY_REM,     false);
   setRelay(PIN_RELAY_STANDAR, false);
   kontakOn                   = false;
   engineStartedInCycle       = false;
@@ -86,6 +84,10 @@ void allRelaysOffSafe() {
   kontakTurnedOnAtMs         = 0;
   starterClickCount          = 0;
   rfAuthorizedStart          = false;
+  warmupActive               = false;
+  warmupEndAtMs              = 0;
+  autoRelockArmed            = false;
+  autoRelockStartedMs        = 0;
   alarmTriggered             = false;
   alarmHornPulse             = false;
   beepRemaining              = 0;
@@ -247,12 +249,6 @@ void loadConfig() {
     }
     LegacyPersistStateV4 legacyV4;
     EEPROM.get(0, legacyV4);
-    LegacyPersistStateV3 legacyV3;
-    EEPROM.get(0, legacyV3);
-    LegacyPersistStateV2 legacyV2;
-    EEPROM.get(0, legacyV2);
-    LegacyPersistStateV1 legacyV1;
-    EEPROM.get(0, legacyV1);
 
     memset(&cfg, 0, sizeof(cfg));
     cfg.magic             = EEPROM_MAGIC;
@@ -280,58 +276,16 @@ void loadConfig() {
       cfg.starterCrankMs    = legacyV4.starterCrankMs;
       cfg.fuelPumpDelayMs   = legacyV4.fuelPumpDelayMs;
       cfg.vibrationSensorOn = ENABLE_VIBRATION_SENSOR_D0;
-    } else if (legacyV3.magic == EEPROM_MAGIC_V3) {
-      cfg.modeAman        = legacyV3.modeAman;
-      cfg.silentMode      = legacyV3.silentMode;
-      cfg.remoteFisikOn   = legacyV3.remoteFisikOn;
-      cfg.autoStartOn     = legacyV3.autoStartOn;
-      cfg.rssiThreshold   = legacyV3.rssiThreshold;
-      cfg.rfNormal        = legacyV3.rfNormal;
-      cfg.rfAman          = legacyV3.rfAman;
-      cfg.rfBeep          = legacyV3.rfBeep;
-      cfg.rfStartStop     = legacyV3.rfStartStop;
-      cfg.wifiProvisioned = legacyV3.wifiProvisioned;
-      copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), legacyV3.wifiSsid);
-      copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), legacyV3.wifiPass);
-      copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), legacyV3.deviceSerial);
-      cfg.starterCrankMs  = legacyV3.starterCrankMs;
-      cfg.fuelPumpDelayMs = legacyV3.fuelPumpDelayMs;
-    } else if (legacyV2.magic == EEPROM_MAGIC_V2) {
-      cfg.modeAman        = legacyV2.modeAman;
-      cfg.silentMode      = legacyV2.silentMode;
-      cfg.remoteFisikOn   = legacyV2.remoteFisikOn;
-      cfg.autoStartOn     = legacyV2.autoStartOn;
-      cfg.rssiThreshold   = legacyV2.rssiThreshold;
-      cfg.rfNormal        = legacyV2.rfNormal;
-      cfg.rfAman          = legacyV2.rfAman;
-      cfg.rfBeep          = legacyV2.rfBeep;
-      cfg.rfStartStop     = legacyV2.rfStartStop;
-      cfg.wifiProvisioned = legacyV2.wifiProvisioned;
-      copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), legacyV2.wifiSsid);
-      copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), legacyV2.wifiPass);
-      copySafeCString(cfg.deviceSerial, sizeof(cfg.deviceSerial), legacyV2.deviceSerial);
     } else {
-      if (legacyV1.magic == EEPROM_MAGIC_V1) {
-        cfg.modeAman      = legacyV1.modeAman;
-        cfg.silentMode    = legacyV1.silentMode;
-        cfg.remoteFisikOn = legacyV1.remoteFisikOn;
-        cfg.autoStartOn   = legacyV1.autoStartOn;
-        cfg.rssiThreshold = legacyV1.rssiThreshold;
-        cfg.rfNormal      = legacyV1.rfNormal;
-        cfg.rfAman        = legacyV1.rfAman;
-        cfg.rfBeep        = legacyV1.rfBeep;
-        cfg.rfStartStop   = legacyV1.rfStartStop;
-      } else {
-        cfg.modeAman      = false;
-        cfg.silentMode    = false;
-        cfg.remoteFisikOn = true;
-        cfg.autoStartOn   = false;
-        cfg.rssiThreshold = -65;
-        cfg.rfAman        = RF_CODE_AMAN;
-        cfg.rfNormal      = RF_CODE_NORMAL;
-        cfg.rfBeep        = RF_CODE_BEEP;
-        cfg.rfStartStop   = RF_CODE_STARTSTOP;
-      }
+      cfg.modeAman      = false;
+      cfg.silentMode    = false;
+      cfg.remoteFisikOn = true;
+      cfg.autoStartOn   = false;
+      cfg.rssiThreshold = -65;
+      cfg.rfAman        = RF_CODE_AMAN;
+      cfg.rfNormal      = RF_CODE_NORMAL;
+      cfg.rfBeep        = RF_CODE_BEEP;
+      cfg.rfStartStop   = RF_CODE_STARTSTOP;
       if (strlen(STA_SSID) > 0) {
         copySafeCString(cfg.wifiSsid, sizeof(cfg.wifiSsid), STA_SSID);
         copySafeCString(cfg.wifiPass, sizeof(cfg.wifiPass), STA_PASS);

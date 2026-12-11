@@ -68,6 +68,19 @@ void handleRemotOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMo
 void handleRemotOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionRemotOff();       sendStatusResponse(); }
 void handleGetarOn()        { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionGetarOn();        sendStatusResponse(); }
 void handleGetarOff()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionGetarOff();       sendStatusResponse(); }
+void handleBengkelOn()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionModeBengkelOn();  sendStatusResponse(); }
+void handleBengkelOff()     { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionModeBengkelOff(); sendStatusResponse(); }
+void handlePemanasanStart() {
+  if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return;
+  unsigned long durMs = WARMUP_DEFAULT_MS;
+  if (server.hasArg("durasi")) {
+    long sec = server.arg("durasi").toInt();
+    if (sec > 0) durMs = (unsigned long)sec * 1000UL;
+  }
+  actionPemanasanStart(durMs);
+  sendStatusResponse();
+}
+void handlePemanasanBatal() { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionPemanasanBatal(); sendStatusResponse(); }
 void handleJarakPlus()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionJarakPlus();      sendStatusResponse(); }
 void handleJarakMin()       { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionJarakMin();       sendStatusResponse(); }
 void handleCariMotor()      { if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown(true)) return; actionCariMotor();      sendStatusResponse(); }
@@ -680,16 +693,159 @@ void registerRoute(const char* cmdPath, void (*fn)()) {
   }
 }
 
+// --- HTTP + HMAC-SHA256 Anti-Replay (Ring-Buffer 4 Nonce + Rolling X-Next-Nonce) ---
+static const uint8_t       HTTP_NONCE_SLOTS  = 4;
+static const unsigned long HTTP_NONCE_TTL_MS = 60000UL;
+struct HttpNonceSlot {
+  char          nonce[33];
+  unsigned long issuedAtMs;
+};
+static HttpNonceSlot httpNonceRing[HTTP_NONCE_SLOTS] = {};
+static uint8_t       httpNonceWriteIdx = 0;
+
+static void issueHttpNonce(char outHex[33]) {
+  generateRandomNonceHex(outHex);
+  uint8_t idx = httpNonceWriteIdx % HTTP_NONCE_SLOTS;
+  httpNonceWriteIdx = (uint8_t)((idx + 1) % HTTP_NONCE_SLOTS);
+  memcpy(httpNonceRing[idx].nonce, outHex, 33);
+  httpNonceRing[idx].issuedAtMs = millis();
+}
+
+static void handleHttpAuthNonce() {
+  unsigned long now = millis();
+  if (isAuthLocked(now)) {
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(429, F("application/json"), F("{\"error\":\"RATE_LIMITED\",\"message\":\"Tunggu 20 detik.\"}"));
+    return;
+  }
+  char nonceHex[33];
+  issueHttpNonce(nonceHex);
+  server.sendHeader(F("Connection"), F("close"));
+  server.sendHeader(F("X-Next-Nonce"), nonceHex);
+  String body;
+  body.reserve(64);
+  body += F("{\"nonce\":\"");
+  body += nonceHex;
+  body += F("\"}");
+  server.send(200, F("application/json"), body);
+}
+
+static bool verifyAndConsumeHttpHmac(const String& rawCmdPath) {
+  unsigned long now = millis();
+  if (isAuthLocked(now)) {
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(429, F("application/json"), F("{\"error\":\"RATE_LIMITED\",\"message\":\"Tunggu 20 detik.\"}"));
+    return false;
+  }
+  const char* serialActive = activeSerialPrefix();
+  if (!REQUIRE_SERIAL_LOCK || strlen(serialActive) == 0) {
+    return true;
+  }
+  String nonceStr = server.header("X-Auth-Nonce");
+  String sigStr   = server.header("X-Auth-Sig");
+  nonceStr.trim();
+  sigStr.trim();
+  if (nonceStr.length() != 32 || sigStr.length() != 64) {
+    recordAuthFailure(now);
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(401, F("application/json"), F("{\"error\":\"HMAC_REQUIRED\",\"message\":\"Header X-Auth-Nonce & X-Auth-Sig wajib valid.\"}"));
+    return false;
+  }
+  int matchedSlot = -1;
+  for (uint8_t i = 0; i < HTTP_NONCE_SLOTS; i++) {
+    if (httpNonceRing[i].nonce[0] != '\0' &&
+        elapsedSince(now, httpNonceRing[i].issuedAtMs) <= HTTP_NONCE_TTL_MS &&
+        constantTimeEqualsIgnoreCaseHex(httpNonceRing[i].nonce, nonceStr.c_str(), 32)) {
+      matchedSlot = (int)i;
+      break;
+    }
+  }
+  if (matchedSlot < 0) {
+    recordAuthFailure(now);
+    char freshNonce[33];
+    issueHttpNonce(freshNonce);
+    server.sendHeader(F("Connection"), F("close"));
+    server.sendHeader(F("X-Next-Nonce"), freshNonce);
+    server.send(401, F("application/json"), F("{\"error\":\"NONCE_INVALID\",\"message\":\"Nonce kedaluwarsa atau sudah terpakai.\"}"));
+    return false;
+  }
+  String normCmd = rawCmdPath;
+  while (normCmd.startsWith("/")) normCmd.remove(0, 1);
+  normCmd.trim();
+  normCmd.toLowerCase();
+  String msg = nonceStr;
+  msg.toLowerCase();
+  msg += ':';
+  msg += normCmd;
+  char expectedHex[65];
+  computeHmacSha256HexUpperKey(serialActive, msg.c_str(), expectedHex);
+  if (!constantTimeEqualsIgnoreCaseHex(sigStr.c_str(), expectedHex, 64)) {
+    recordAuthFailure(now);
+    server.sendHeader(F("Connection"), F("close"));
+    server.send(401, F("application/json"), F("{\"error\":\"HMAC_INVALID\",\"message\":\"Tanda tangan HMAC tidak valid.\"}"));
+    return false;
+  }
+  httpNonceRing[matchedSlot].nonce[0] = '\0';
+  httpNonceRing[matchedSlot].issuedAtMs = 0;
+  resetAuthFailures();
+  char nextNonce[33];
+  issueHttpNonce(nextNonce);
+  server.sendHeader(F("X-Next-Nonce"), nextNonce);
+  return true;
+}
+
+static bool dispatchMotorHttpControlCmd(const String& subCmd) {
+  if      (subCmd.length() == 0 || subCmd.equalsIgnoreCase("sistem/status"))     { handleStatus(); return true; }
+  else if (subCmd.equalsIgnoreCase("sistem/info"))                               { handleHandshake(); return true; }
+  else if (subCmd.equalsIgnoreCase("sistem/diagnostik"))                         { handleDiag(); return true; }
+  else if (subCmd.equalsIgnoreCase("kontak/on"))                                 { handleKontakOn(); return true; }
+  else if (subCmd.equalsIgnoreCase("kontak/off"))                                { handleKontakOff(); return true; }
+  else if (subCmd.equalsIgnoreCase("starter/tekan"))                             { handleStarterPress(); return true; }
+  else if (subCmd.equalsIgnoreCase("starter/lepas"))                             { handleStarterRelease(); return true; }
+  else if (subCmd.equalsIgnoreCase("mesin/start"))                               { handleLangsungHidup(); return true; }
+  else if (subCmd.equalsIgnoreCase("mesin/stop"))                                { handleKontakOff(); return true; }
+  else if (subCmd.equalsIgnoreCase("mesin/pemanasan"))                           { handlePemanasanStart(); return true; }
+  else if (subCmd.equalsIgnoreCase("mesin/pemanasan/batal"))                     { handlePemanasanBatal(); return true; }
+  else if (startsWithIgnoreCase(subCmd, "mesin/pemanasan/")) {
+    if (!checkHttpAuthAllowed() || rejectIfInSetupApMode() || !guardHttpActionCooldown()) return true;
+    long sec = subCmd.substring(16).toInt();
+    unsigned long durMs = (sec > 0) ? ((unsigned long)sec * 1000UL) : WARMUP_DEFAULT_MS;
+    actionPemanasanStart(durMs);
+    sendStatusResponse();
+    return true;
+  }
+  else if (subCmd.equalsIgnoreCase("keamanan/aman"))                             { handleModeAman(); return true; }
+  else if (subCmd.equalsIgnoreCase("keamanan/normal"))                           { handleModeNormal(); return true; }
+  else if (subCmd.equalsIgnoreCase("jok/buka"))                                  { handleBukaJok(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/proximity/on"))                        { handleAutoStartOn(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/proximity/off"))                       { handleAutoStartOff(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/proximity/jauh"))                      { handleJarakPlus(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/proximity/dekat"))                     { handleJarakMin(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/senyap/on"))                           { handleModeSenyap(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/senyap/off"))                          { handleModeBunyi(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/remote_rf/on"))                        { handleRemotOn(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/remote_rf/off"))                       { handleRemotOff(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/getar/on"))                            { handleGetarOn(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/getar/off"))                           { handleGetarOff(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/bengkel/on"))                          { handleBengkelOn(); return true; }
+  else if (subCmd.equalsIgnoreCase("fitur/bengkel/off"))                         { handleBengkelOff(); return true; }
+  else if (subCmd.equalsIgnoreCase("pencarian/bunyi"))                           { handleCariMotor(); return true; }
+  else if (subCmd.equalsIgnoreCase("daya/hemat"))                                { handleSleep(); return true; }
+  return false;
+}
+
 void setupWebRoutes() {
   const char* serialActive = activeSerialPrefix();
-  static const char* COLLECTED_HEADERS[] = { "X-Firmware-MD5" };
-  server.collectHeaders(COLLECTED_HEADERS, static_cast<size_t>(1));
+  static const char* COLLECTED_HEADERS[] = { "X-Firmware-MD5", "X-Auth-Nonce", "X-Auth-Sig" };
+  server.collectHeaders(COLLECTED_HEADERS, static_cast<size_t>(3));
 
-  // Endpoint informasi provisioning (tanpa membocorkan plaintext Serial) + Portal Web Setup AP
+  // Endpoint informasi provisioning (tanpa membocorkan plaintext Serial), Nonce HMAC & Portal Web Setup AP
   server.on("/setup/info", HTTP_GET, handleSetupInfo);
   server.on("/", HTTP_GET, handleSetupPortalPage);
+  server.on("/auth/nonce", HTTP_GET, handleHttpAuthNonce);
 
   registerRoute("sistem/status",          handleStatus);
+#if !HTTP_HMAC_REQUIRED
   registerRoute("kontak/on",              handleKontakOn);
   registerRoute("kontak/off",             handleKontakOff);
   registerRoute("starter/tekan",          handleStarterPress);
@@ -709,8 +865,13 @@ void setupWebRoutes() {
   registerRoute("fitur/remote_rf/off",    handleRemotOff);
   registerRoute("fitur/getar/on",         handleGetarOn);
   registerRoute("fitur/getar/off",        handleGetarOff);
+  registerRoute("fitur/bengkel/on",       handleBengkelOn);
+  registerRoute("fitur/bengkel/off",      handleBengkelOff);
+  registerRoute("mesin/pemanasan",        handlePemanasanStart);
+  registerRoute("mesin/pemanasan/batal",  handlePemanasanBatal);
   registerRoute("pencarian/bunyi",        handleCariMotor);
   registerRoute("daya/hemat",             handleSleep);
+#endif
 
   // Handshake kapabilitas & diagnostik live sensor (dilindungi Serial Lock)
   registerRoute("sistem/info",            handleHandshake);
@@ -747,12 +908,25 @@ void setupWebRoutes() {
       return;
     }
 
+    String normUri = uri;
+    while (normUri.startsWith("/")) normUri.remove(0, 1);
+    normUri.replace("%20", " ");
+
+    // 1) Jalur HTTP + HMAC-SHA256 Anti-Replay: GET /cmd/<perintah>
+    if (server.method() == HTTP_GET && startsWithIgnoreCase(normUri, "cmd/")) {
+      String subCmd = normUri.substring(4);
+      while (subCmd.startsWith("/")) subCmd.remove(0, 1);
+      subCmd.trim();
+      if (!verifyAndConsumeHttpHmac(subCmd)) return;
+      if (dispatchMotorHttpControlCmd(subCmd)) return;
+      server.sendHeader(F("Connection"), F("close"));
+      server.send(404, F("text/plain"), F("Perintah tidak dikenali."));
+      return;
+    }
+
     const char* activeSn = activeSerialPrefix();
-    // Fallback HTTP GET/POST case-insensitive untuk Serial Prefix (mis. srm... / SRM...)
+    // 2) Fallback HTTP GET/POST case-insensitive untuk Serial Prefix (mis. srm... / SRM...)
     if ((server.method() == HTTP_GET || server.method() == HTTP_POST) && strlen(activeSn) > 0) {
-      String normUri = uri;
-      while (normUri.startsWith("/")) normUri.remove(0, 1);
-      normUri.replace("%20", " ");
       String prefix = String(activeSn);
       if (startsWithIgnoreCase(normUri, prefix)) {
         String subCmd = normUri.substring(prefix.length());
@@ -764,33 +938,19 @@ void setupWebRoutes() {
           if      (subCmd.length() == 0 || subCmd.equalsIgnoreCase("sistem/status"))     { handleStatus(); return; }
           else if (subCmd.equalsIgnoreCase("sistem/info"))                               { handleHandshake(); return; }
           else if (subCmd.equalsIgnoreCase("sistem/diagnostik"))                         { handleDiag(); return; }
-          else if (subCmd.equalsIgnoreCase("kontak/on"))                                 { handleKontakOn(); return; }
-          else if (subCmd.equalsIgnoreCase("kontak/off"))                                { handleKontakOff(); return; }
-          else if (subCmd.equalsIgnoreCase("starter/tekan"))                             { handleStarterPress(); return; }
-          else if (subCmd.equalsIgnoreCase("starter/lepas"))                             { handleStarterRelease(); return; }
-          else if (subCmd.equalsIgnoreCase("mesin/start"))                               { handleLangsungHidup(); return; }
-          else if (subCmd.equalsIgnoreCase("mesin/stop"))                                { handleKontakOff(); return; }
-          else if (subCmd.equalsIgnoreCase("keamanan/aman"))                             { handleModeAman(); return; }
-          else if (subCmd.equalsIgnoreCase("keamanan/normal"))                           { handleModeNormal(); return; }
-          else if (subCmd.equalsIgnoreCase("jok/buka"))                                  { handleBukaJok(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/proximity/on"))                        { handleAutoStartOn(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/proximity/off"))                       { handleAutoStartOff(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/proximity/jauh"))                      { handleJarakPlus(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/proximity/dekat"))                     { handleJarakMin(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/senyap/on"))                           { handleModeSenyap(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/senyap/off"))                          { handleModeBunyi(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/remote_rf/on"))                        { handleRemotOn(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/remote_rf/off"))                       { handleRemotOff(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/getar/on"))                            { handleGetarOn(); return; }
-          else if (subCmd.equalsIgnoreCase("fitur/getar/off"))                           { handleGetarOff(); return; }
-          else if (subCmd.equalsIgnoreCase("pencarian/bunyi"))                           { handleCariMotor(); return; }
-          else if (subCmd.equalsIgnoreCase("daya/hemat"))                                { handleSleep(); return; }
-          else if (subCmd.equalsIgnoreCase("rf"))                                                        { handleRfPairPage(); return; }
-          else if (subCmd.equalsIgnoreCase("rfstate"))                                                   { handleRfStateJson(); return; }
-          else if (subCmd.equalsIgnoreCase("rflearn"))                                                   { handleRfLearnWeb(); return; }
-          else if (subCmd.equalsIgnoreCase("rfcancel"))                                                  { handleRfCancelWeb(); return; }
-          else if (subCmd.equalsIgnoreCase("rfclear"))                                                   { handleRfClearWeb(); return; }
-          else if (subCmd.equalsIgnoreCase("ota"))                                                       { handleOtaInfo(); return; }
+          else if (subCmd.equalsIgnoreCase("rf"))                                        { handleRfPairPage(); return; }
+          else if (subCmd.equalsIgnoreCase("rfstate"))                                   { handleRfStateJson(); return; }
+          else if (subCmd.equalsIgnoreCase("rflearn"))                                   { handleRfLearnWeb(); return; }
+          else if (subCmd.equalsIgnoreCase("rfcancel"))                                  { handleRfCancelWeb(); return; }
+          else if (subCmd.equalsIgnoreCase("rfclear"))                                   { handleRfClearWeb(); return; }
+          else if (subCmd.equalsIgnoreCase("ota"))                                       { handleOtaInfo(); return; }
+#if HTTP_HMAC_REQUIRED
+          server.sendHeader(F("Connection"), F("close"));
+          server.send(403, F("application/json"), F("{\"error\":\"HTTP_HMAC_REQUIRED\",\"message\":\"Gunakan jalur /cmd/<perintah> dengan HMAC-SHA256.\"}"));
+          return;
+#else
+          if (dispatchMotorHttpControlCmd(subCmd)) return;
+#endif
         }
       }
     }

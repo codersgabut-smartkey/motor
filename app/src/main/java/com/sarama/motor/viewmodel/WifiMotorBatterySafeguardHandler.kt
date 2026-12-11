@@ -7,7 +7,7 @@ import kotlinx.coroutines.isActive
 
 /**
  * Handles Low Battery Safeguard (Handover to Physical Key & RF Remote):
- * - Periodically monitors phone battery level (every 15 seconds).
+ * - Periodically monitors phone battery level (every 45 seconds; background service uses event-driven ACTION_BATTERY_CHANGED).
  * - Only acts if bike is active/connected (isModuleConnected == true or ignitionOn == true).
  * - Disregarded if phone is currently charging (!isCharging).
  * - Alerts at threshold <= 10% (warning) and <= 5% (urgent handover).
@@ -17,7 +17,7 @@ internal suspend fun WifiMotorViewModel.startBatterySafeguardLoop() {
     var lastAlertedThreshold = 0
 
     while (viewModelScope.isActive) {
-        delay(15_000L)
+        delay(45_000L)
         val (batteryPct, isCharging) = repository.getBatteryStatus()
         if (batteryPct <= 0) continue
 

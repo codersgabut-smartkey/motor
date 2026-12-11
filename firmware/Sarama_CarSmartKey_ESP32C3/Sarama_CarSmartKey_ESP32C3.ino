@@ -43,8 +43,7 @@ void startCarMdnsService() {
 }
 
 void setup() {
-  // Amankan seluruh relay & output sebelum apapun (anti-glitch saat boot)
-#if PCB_V43_X3
+  // Amankan seluruh relay & output sebelum apapun (anti-glitch saat boot PCB V4.3 X3)
   digitalWrite(PIN_SR_LATCH, LOW); pinMode(PIN_SR_LATCH, OUTPUT);
   digitalWrite(PIN_SR_CLK, LOW);   pinMode(PIN_SR_CLK, OUTPUT);
   digitalWrite(PIN_SR_DATA, LOW);  pinMode(PIN_SR_DATA, OUTPUT);
@@ -60,24 +59,12 @@ void setup() {
   pinMode(PIN_SENSOR, INPUT);      // Optocoupler U5 Active-LOW
   pinMode(PIN_HBK, INPUT);         // Optocoupler U7 Active-LOW
   pinMode(PIN_VIB, INPUT_PULLDOWN);// SW-420 HIGH saat getar
-#else
-  digitalWrite(PIN_KONTAK, LOW);  pinMode(PIN_KONTAK, OUTPUT);
-  digitalWrite(PIN_AC, LOW);      pinMode(PIN_AC, OUTPUT);
-  digitalWrite(PIN_STARTER, LOW); pinMode(PIN_STARTER, OUTPUT);
-  digitalWrite(PIN_BUKA, LOW);    pinMode(PIN_BUKA, OUTPUT);
-  digitalWrite(PIN_KUNCI, LOW);   pinMode(PIN_KUNCI, OUTPUT);
-  digitalWrite(PIN_BUZZER, LOW);  pinMode(PIN_BUZZER, OUTPUT);
-  digitalWrite(PIN_SEIN, LOW);    pinMode(PIN_SEIN, OUTPUT);
-
-  pinMode(PIN_REM, INPUT_PULLDOWN);
-  pinMode(PIN_SENSOR, INPUT_PULLDOWN);
-#endif
   pinMode(PIN_RESET_BTN, INPUT_PULLUP);
   pinMode(PIN_RF_RX, INPUT);
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
 
-#if !PCB_V43_X3 || ARDUINO_USB_CDC_ON_BOOT
+#if ARDUINO_USB_CDC_ON_BOOT
   // Pada PCB V4.3, GPIO20/21 adalah AUX1/AUX2 — hanya buka Serial jika USB-CDC aktif
   // agar UART0 tidak membajak pin AUX1/AUX2 saat compile manual tanpa CDCOnBoot=cdc.
   Serial.begin(115200);
@@ -114,11 +101,14 @@ void setup() {
     const char* apPass = (COMMERCIAL_LOCKED_SETUP_AP && strlen(cfg.deviceSerial) >= 8)
                          ? cfg.deviceSerial : SETUP_AP_PASS;
     WiFi.mode(WIFI_AP);
+    WiFi.setTxPower(WIFI_POWER_17dBm); // Stabil & lebih dingin di dalam Box X3
     WiFi.softAP(apSsid, apPass, 6, false, 2);
     Serial.print(F("[WiFi] Mode Setup AP aktif (terkunci per unit): "));
     Serial.println(apSsid);
   } else {
     WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(WIFI_POWER_17dBm); // Stabil & hemat arus puncak di dalam Box X3
+    WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
     WiFi.begin(cfg.ssid, cfg.pass);
     startCarMdnsService();
@@ -165,7 +155,33 @@ void loop() {
     Serial.println(F("[WiFi] Setup AP otomatis dimatikan setelah 10 menit idle (BLE tetap aktif)."));
   }
 
-  bool wifiTerhubung = (WiFi.status() == WL_CONNECTED);
+  // Manajemen daya WiFi STA adaptif (modem-sleep saat parkir & tidak ada klien WS aktif; full power saat kontak ON atau HP tersambung WS)
+  if (!inSetupApMode && !wifiCutoffByLowBatt) {
+    bool shouldModemSleep = !kontakHidup && (webSocket.connectedClients() == 0);
+    if (shouldModemSleep && !wifiModemSleepActive) {
+      WiFi.setSleep(true);
+      wifiModemSleepActive = true;
+    } else if (!shouldModemSleep && wifiModemSleepActive) {
+      WiFi.setSleep(false);
+      wifiModemSleepActive = false;
+    }
+  }
+
+  // Bangunkan kembali WiFi STA otomatis jika kontak ON atau tegangan aki pulih >= 12.0V
+  if (wifiCutoffByLowBatt && !inSetupApMode && (kontakHidup || cachedBatteryVolts >= 12.00f)) {
+    wifiCutoffByLowBatt = false;
+    battLowSinceMs = 0;
+    WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(WIFI_POWER_17dBm);
+    bool shouldSleepNow = !kontakHidup && (webSocket.connectedClients() == 0);
+    WiFi.setSleep(shouldSleepNow);
+    wifiModemSleepActive = shouldSleepNow;
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(cfg.ssid, cfg.pass);
+    Serial.println(F("[POWER] Aki pulih / kontak ON -> WiFi STA diaktifkan kembali."));
+  }
+
+  bool wifiTerhubung = (!wifiCutoffByLowBatt && WiFi.status() == WL_CONNECTED);
   if (!inSetupApMode) {
     if (!wifiTerhubung && wifiTerhubungPrev) {
       bip(1, 350, 0);
@@ -177,10 +193,14 @@ void loop() {
   }
 
   static unsigned long lastBattMs = 0;
+  static unsigned long lastTelemetryPushMs = 0;
+  static float lastPushedBattV = 0.0f;
+  static int lastPushedRssi = -127;
   if (elapsedSince(now, lastBattMs) >= 2000UL) {
     lastBattMs = now;
     cachedBatteryVolts = readBatteryVoltageV();
     cachedTempC = readInternalTempC();
+    bool pushedThisTick = false;
 
     if (!kontakHidup) {
       engineDetectedByVolt = false;
@@ -189,23 +209,64 @@ void loop() {
         if (!batteryLowActive) {
           batteryLowActive = true;
           broadcastStatusAll();
+          pushedThisTick = true;
         }
       } else if (cachedBatteryVolts >= (BATTERY_LOW_WARN_V + 0.30f) && batteryLowActive) {
         batteryLowActive = false;
         broadcastStatusAll();
+        pushedThisTick = true;
+      }
+
+      // Proteksi aki kritis (< 11.40V terus-menerus selama 30 detik saat parkir):
+      // Matikan WiFi STA sementara (BLE 5.0 + RF 433MHz + tombol fisik tetap aktif penuh)
+      if (!inSetupApMode && !wifiCutoffByLowBatt && cachedBatteryVolts > 5.0f && cachedBatteryVolts < 11.40f) {
+        if (battLowSinceMs == 0) {
+          battLowSinceMs = now;
+        } else if (elapsedSince(now, battLowSinceMs) >= 30000UL) {
+          wifiCutoffByLowBatt = true;
+          wifiModemSleepActive = false;
+          WiFi.disconnect(false);
+          WiFi.mode(WIFI_OFF);
+          Serial.println(F("[POWER] Aki kritis <11.4V (30 dtk) -> WiFi STA dimatikan sementara (BLE & RF tetap aktif)."));
+        }
+      } else {
+        battLowSinceMs = 0;
       }
     } else {
+      battLowSinceMs = 0;
       if (startState == START_IDLE && cachedBatteryVolts >= BATTERY_ENGINE_RUNNING_V && !engineDetectedByVolt) {
         engineDetectedByVolt = true;
         broadcastStatusAll();
+        pushedThisTick = true;
       }
       if (cachedBatteryVolts >= BATTERY_OVERCHARGE_V && !batteryOverchargeActive) {
         batteryOverchargeActive = true;
         broadcastStatusAll();
+        pushedThisTick = true;
       } else if (cachedBatteryVolts <= (BATTERY_OVERCHARGE_V - 0.40f) && batteryOverchargeActive) {
         batteryOverchargeActive = false;
         broadcastStatusAll();
+        pushedThisTick = true;
       }
+    }
+
+    // Push telemetri real-time berkala (aki, suhu, RSSI) ke klien WS / BLE aktif agar angka kokpit Mobil selalu hidup
+    bool hasLiveClient = (webSocket.connectedClients() > 0) || (bleClientConnected && bleClientAuthed);
+    if (!pushedThisTick && hasLiveClient) {
+      int curRssi = wifiTerhubung ? WiFi.RSSI() : (int)bleLastRssi;
+      bool timerDue = elapsedSince(now, lastTelemetryPushMs) >= 4000UL;
+      bool voltChanged = fabsf(cachedBatteryVolts - lastPushedBattV) >= 0.15f;
+      bool rssiChanged = abs(curRssi - lastPushedRssi) >= 3;
+      if (timerDue || voltChanged || rssiChanged) {
+        lastTelemetryPushMs = now;
+        lastPushedBattV = cachedBatteryVolts;
+        lastPushedRssi = curRssi;
+        broadcastStatusAll();
+      }
+    } else if (pushedThisTick) {
+      lastTelemetryPushMs = now;
+      lastPushedBattV = cachedBatteryVolts;
+      lastPushedRssi = wifiTerhubung ? WiFi.RSSI() : (int)bleLastRssi;
     }
   }
 

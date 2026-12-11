@@ -110,10 +110,6 @@ data class AppSettings(
     val aux1Config: AuxChannelConfig = AuxChannelConfig.defaultAux1(),
     val aux2Config: AuxChannelConfig = AuxChannelConfig.defaultAux2(),
     val valetModeEnabled: Boolean = false,
-    val serviceOilDateMs: Long = 0L,
-    val serviceIntervalDays: Int = 60,
-    val serviceNote: String = "",
-    val batteryHistoryCsv: String = "",
     val keepScreenOn: Boolean = false,
     val autoReconnectEnabled: Boolean = true,
     val backgroundDiscoveryEnabled: Boolean = true,
@@ -208,10 +204,6 @@ class SettingsDataStore(private val context: Context) {
         val AUX1_CONFIG_CSV = stringPreferencesKey("aux1_config_csv")
         val AUX2_CONFIG_CSV = stringPreferencesKey("aux2_config_csv")
         val VALET_MODE_ENABLED = booleanPreferencesKey("valet_mode_enabled")
-        val SERVICE_OIL_DATE_MS = longPreferencesKey("service_oil_date_ms")
-        val SERVICE_INTERVAL_DAYS = intPreferencesKey("service_interval_days")
-        val SERVICE_NOTE = stringPreferencesKey("service_note")
-        val BATTERY_HISTORY_CSV = stringPreferencesKey("battery_history_csv")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val AUTO_RECONNECT_ENABLED = booleanPreferencesKey("auto_reconnect_enabled")
         val BACKGROUND_DISCOVERY_ENABLED = booleanPreferencesKey("background_discovery_enabled")
@@ -226,6 +218,12 @@ class SettingsDataStore(private val context: Context) {
         val PARKING_SAVED_AT = longPreferencesKey("parking_saved_at")
         val PARKING_MOTOR_NAME = stringPreferencesKey("parking_motor_name")
         val PARKING_NOTE = stringPreferencesKey("parking_note")
+        val CAR_PARKING_LAT = doublePreferencesKey("car_parking_lat")
+        val CAR_PARKING_LNG = doublePreferencesKey("car_parking_lng")
+        val CAR_PARKING_ACCURACY = floatPreferencesKey("car_parking_accuracy")
+        val CAR_PARKING_SAVED_AT = longPreferencesKey("car_parking_saved_at")
+        val CAR_PARKING_VEHICLE_NAME = stringPreferencesKey("car_parking_vehicle_name")
+        val CAR_PARKING_NOTE = stringPreferencesKey("car_parking_note")
         val STARTER_CRANK_MS = intPreferencesKey("starter_crank_ms")
         val FUEL_PUMP_DELAY_MS = intPreferencesKey("fuel_pump_delay_ms")
         val LOCK_FAILED_ATTEMPTS = intPreferencesKey("lock_failed_attempts")
@@ -237,19 +235,36 @@ class SettingsDataStore(private val context: Context) {
             if (err is IOException) emit(emptyPreferences()) else throw err
         }
         .map { prefs ->
+        val resolvedVehicleMode = VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE])
         val pLat = prefs[Keys.PARKING_LAT]
         val pLng = prefs[Keys.PARKING_LNG]
         val pTime = prefs[Keys.PARKING_SAVED_AT] ?: 0L
-        val parkingSpot = if (pLat != null && pLng != null && pTime > 0L) {
+        val motorParkingSpot = if (pLat != null && pLng != null && pTime > 0L) {
             ParkingSpot(
                 latitude = pLat,
                 longitude = pLng,
                 accuracyMeters = prefs[Keys.PARKING_ACCURACY] ?: 0f,
                 savedAtMs = pTime,
-                motorName = prefs[Keys.PARKING_MOTOR_NAME] ?: "Bikora SmartKey",
+                motorName = prefs[Keys.PARKING_MOTOR_NAME] ?: "Bikora",
                 note = prefs[Keys.PARKING_NOTE] ?: ""
             )
         } else null
+
+        val cLat = prefs[Keys.CAR_PARKING_LAT]
+        val cLng = prefs[Keys.CAR_PARKING_LNG]
+        val cTime = prefs[Keys.CAR_PARKING_SAVED_AT] ?: 0L
+        val carParkingSpot = if (cLat != null && cLng != null && cTime > 0L) {
+            ParkingSpot(
+                latitude = cLat,
+                longitude = cLng,
+                accuracyMeters = prefs[Keys.CAR_PARKING_ACCURACY] ?: 0f,
+                savedAtMs = cTime,
+                motorName = prefs[Keys.CAR_PARKING_VEHICLE_NAME] ?: "Autora",
+                note = prefs[Keys.CAR_PARKING_NOTE] ?: ""
+            )
+        } else null
+
+        val parkingSpot = if (resolvedVehicleMode == VehicleMode.CAR) carParkingSpot else motorParkingSpot
 
         val serialDecrypt = LocalCryptoHelper.decryptAtRestDetailed(prefs[Keys.DEVICE_SERIAL] ?: "")
         val storedSerial = serialDecrypt.value
@@ -307,10 +322,6 @@ class SettingsDataStore(private val context: Context) {
             aux1Config = AuxChannelConfig.fromStored(prefs[Keys.AUX1_CONFIG_CSV], AuxChannelConfig.defaultAux1()),
             aux2Config = AuxChannelConfig.fromStored(prefs[Keys.AUX2_CONFIG_CSV], AuxChannelConfig.defaultAux2()),
             valetModeEnabled = prefs[Keys.VALET_MODE_ENABLED] ?: false,
-            serviceOilDateMs = (prefs[Keys.SERVICE_OIL_DATE_MS] ?: 0L).coerceAtLeast(0L),
-            serviceIntervalDays = (prefs[Keys.SERVICE_INTERVAL_DAYS] ?: 60).coerceIn(7, 365),
-            serviceNote = prefs[Keys.SERVICE_NOTE] ?: "",
-            batteryHistoryCsv = prefs[Keys.BATTERY_HISTORY_CSV] ?: "",
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
             autoReconnectEnabled = prefs[Keys.AUTO_RECONNECT_ENABLED] ?: true,
             backgroundDiscoveryEnabled = prefs[Keys.BACKGROUND_DISCOVERY_ENABLED] ?: true,
@@ -582,32 +593,6 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun updateServiceReminder(oilDateMs: Long, intervalDays: Int, note: String) {
-        context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.SERVICE_OIL_DATE_MS] = oilDateMs
-            prefs[Keys.SERVICE_INTERVAL_DAYS] = intervalDays.coerceIn(7, 365)
-            prefs[Keys.SERVICE_NOTE] = note
-        }
-    }
-
-    suspend fun appendBatteryHistorySample(volts: Float): String {
-        val formatted = String.format(java.util.Locale.US, "%.1f", volts)
-        var result = formatted
-        context.wifiMotorDataStore.edit { prefs ->
-            val existing = prefs[Keys.BATTERY_HISTORY_CSV].orEmpty()
-                .split(',')
-                .filter { it.isNotBlank() }
-                .toMutableList()
-            if (existing.lastOrNull() != formatted) {
-                existing.add(formatted)
-                while (existing.size > 12) existing.removeAt(0)
-            }
-            result = existing.joinToString(",")
-            prefs[Keys.BATTERY_HISTORY_CSV] = result
-        }
-        return result
-    }
-
     suspend fun updateKeepScreenOn(enabled: Boolean) {
         context.wifiMotorDataStore.edit { prefs ->
             prefs[Keys.KEEP_SCREEN_ON] = enabled
@@ -662,31 +647,56 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun saveParkingSpot(spot: ParkingSpot) {
+    suspend fun saveParkingSpot(spot: ParkingSpot, isCarMode: Boolean? = null) {
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.PARKING_LAT] = spot.latitude
-            prefs[Keys.PARKING_LNG] = spot.longitude
-            prefs[Keys.PARKING_ACCURACY] = spot.accuracyMeters
-            prefs[Keys.PARKING_SAVED_AT] = spot.savedAtMs
-            prefs[Keys.PARKING_MOTOR_NAME] = spot.motorName
-            prefs[Keys.PARKING_NOTE] = spot.note.trim()
+            val useCar = isCarMode ?: (VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]) == VehicleMode.CAR)
+            if (useCar) {
+                prefs[Keys.CAR_PARKING_LAT] = spot.latitude
+                prefs[Keys.CAR_PARKING_LNG] = spot.longitude
+                prefs[Keys.CAR_PARKING_ACCURACY] = spot.accuracyMeters
+                prefs[Keys.CAR_PARKING_SAVED_AT] = spot.savedAtMs
+                prefs[Keys.CAR_PARKING_VEHICLE_NAME] = spot.motorName
+                prefs[Keys.CAR_PARKING_NOTE] = spot.note.trim()
+            } else {
+                prefs[Keys.PARKING_LAT] = spot.latitude
+                prefs[Keys.PARKING_LNG] = spot.longitude
+                prefs[Keys.PARKING_ACCURACY] = spot.accuracyMeters
+                prefs[Keys.PARKING_SAVED_AT] = spot.savedAtMs
+                prefs[Keys.PARKING_MOTOR_NAME] = spot.motorName
+                prefs[Keys.PARKING_NOTE] = spot.note.trim()
+            }
         }
     }
 
-    suspend fun updateParkingNote(note: String) {
+    suspend fun updateParkingNote(note: String, isCarMode: Boolean? = null) {
         context.wifiMotorDataStore.edit { prefs ->
-            prefs[Keys.PARKING_NOTE] = note.trim()
+            val useCar = isCarMode ?: (VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]) == VehicleMode.CAR)
+            if (useCar) {
+                prefs[Keys.CAR_PARKING_NOTE] = note.trim()
+            } else {
+                prefs[Keys.PARKING_NOTE] = note.trim()
+            }
         }
     }
 
-    suspend fun clearParkingSpot() {
+    suspend fun clearParkingSpot(isCarMode: Boolean? = null) {
         context.wifiMotorDataStore.edit { prefs ->
-            prefs.remove(Keys.PARKING_LAT)
-            prefs.remove(Keys.PARKING_LNG)
-            prefs.remove(Keys.PARKING_ACCURACY)
-            prefs.remove(Keys.PARKING_SAVED_AT)
-            prefs.remove(Keys.PARKING_MOTOR_NAME)
-            prefs.remove(Keys.PARKING_NOTE)
+            val useCar = isCarMode ?: (VehicleMode.fromStored(prefs[Keys.VEHICLE_MODE]) == VehicleMode.CAR)
+            if (useCar) {
+                prefs.remove(Keys.CAR_PARKING_LAT)
+                prefs.remove(Keys.CAR_PARKING_LNG)
+                prefs.remove(Keys.CAR_PARKING_ACCURACY)
+                prefs.remove(Keys.CAR_PARKING_SAVED_AT)
+                prefs.remove(Keys.CAR_PARKING_VEHICLE_NAME)
+                prefs.remove(Keys.CAR_PARKING_NOTE)
+            } else {
+                prefs.remove(Keys.PARKING_LAT)
+                prefs.remove(Keys.PARKING_LNG)
+                prefs.remove(Keys.PARKING_ACCURACY)
+                prefs.remove(Keys.PARKING_SAVED_AT)
+                prefs.remove(Keys.PARKING_MOTOR_NAME)
+                prefs.remove(Keys.PARKING_NOTE)
+            }
         }
     }
 

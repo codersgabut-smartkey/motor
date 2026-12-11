@@ -55,7 +55,9 @@ sealed interface WsModuleEvent {
         val moduleTempC: Float? = null,
         val batteryLow: Boolean? = null,
         val batteryOvercharge: Boolean? = null,
-        val bleConnected: Boolean? = null
+        val bleConnected: Boolean? = null,
+        val valetModeOn: Boolean? = null,
+        val firmwareWarmupOn: Boolean? = null
     ) : WsModuleEvent
 
     data class HandshakePush(
@@ -855,6 +857,8 @@ class MotorWebSocketClient(
                 val batteryLow = jsonObj["battLow"] as? Boolean
                 val batteryOvercharge = jsonObj["battHigh"] as? Boolean
                 val bleConnected = jsonObj["ble"] as? Boolean
+                val valetMode = jsonObj["bengkel"] as? Boolean
+                val firmwareWarmup = (jsonObj["warmup"] as? Boolean) ?: (jsonObj["remote_start"] as? Boolean)
 
                 completePending(
                     outcome = WsReplyOutcome.Status(
@@ -886,7 +890,9 @@ class MotorWebSocketClient(
                         moduleTempC = moduleTempC,
                         batteryLow = batteryLow,
                         batteryOvercharge = batteryOvercharge,
-                        bleConnected = bleConnected
+                        bleConnected = bleConnected,
+                        valetModeOn = valetMode,
+                        firmwareWarmupOn = firmwareWarmup
                     )
                 )
                 return

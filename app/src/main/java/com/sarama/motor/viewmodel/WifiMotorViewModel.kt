@@ -439,10 +439,6 @@ class WifiMotorViewModel(
                         )
                     }
                     if (wasOfflineOrChanged) {
-                        emitCommandFeedback(
-                            message = "Perangkat motor terhubung otomatis",
-                            isError = false
-                        )
                         pollStatusSilently()
                     }
                 } else if (discovery.phase == DiscoveryPhase.WAITING_NETWORK &&
@@ -635,39 +631,16 @@ class WifiMotorViewModel(
     fun onStarterPressDown() {
         val current = transientState.value
         if (current.isStarterPressed || directStartInFlight) return
+        if (uiState.value.isVehicleModeHardwareMismatch) {
+            executeAction(MotorAction.STARTER_PRESS)
+            return
+        }
         if (!current.isModuleConnected && !current.isWebSocketConnected) {
             notifyModuleNotConnected()
             return
         }
 
-        val nowMs = System.currentTimeMillis()
-        val tapGap = nowMs - lastStarterTapMs
-        lastStarterTapMs = nowMs
-
         if (!current.ignitionOn) {
-            // SmartKey 3x rapid press detection to unlock & turn Kontak ON in Mode Aman
-            if (current.lockModeAman && current.isModuleConnected) {
-                val nextClicks = if (tapGap <= 650L) {
-                    (current.smartClickCount + 1).coerceAtMost(3)
-                } else {
-                    1
-                }
-                registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
-                if (nextClicks >= 3) {
-                    emitCommandFeedback(
-                        message = "Pola 3x cepat terdeteksi! Mengaktifkan Kunci Kontak...",
-                        isError = false
-                    )
-                    executeAction(MotorAction.IGNITION_ON)
-                } else {
-                    emitCommandFeedback(
-                        message = "Ketuk starter 3x cepat untuk mengaktifkan Kontak ($nextClicks/3)",
-                        isError = false
-                    )
-                }
-                return
-            }
-
             val tip = "Nyalakan Kontak terlebih dahulu sebelum menekan Starter."
             transientState.update {
                 it.copy(
@@ -690,43 +663,17 @@ class WifiMotorViewModel(
             return
         }
 
-        // When Kontak is ON: check if user is doing quick 3x tap to shut down & lock
-        val engineRunning = engineStartedInCycle || current.engineStartedInCycle
-        if (tapGap <= 600L && current.smartClickCount in 1..2) {
-            val nextClicks = current.smartClickCount + 1
-            registerSmartStarterClick(nextClicks, processing = nextClicks >= 3)
-            if (nextClicks >= 3) {
-                starterRestartHoldJob?.cancel()
-                starterRestartHoldJob = null
-                emitCommandFeedback(
-                    message = "Pola 3x cepat terdeteksi! Mematikan motor & mengunci Mode Aman...",
-                    isError = false
-                )
-                executeAction(MotorAction.MODE_AMAN)
-                return
-            }
-        } else {
-            // First tap: register click 1 for visual feedback
-            registerSmartStarterClick(1, processing = false)
-        }
-
-        if (engineRunning) {
-            // Anti-bendix-grind protection: while engine is already running, short taps
-            // (taps 1 & 2 of 3x-tap shutdown) must NOT crank the starter motor.
-            // Holding >= 650ms intentionally cranks for emergency restart (matches firmware).
-            starterRestartHoldJob?.cancel()
-            starterRestartHoldJob = viewModelScope.launch {
-                delay(STARTER_RESTART_HOLD_DELAY_MS)
-                val latest = transientState.value
-                if (!latest.ignitionOn || latest.isStarterPressed || directStartInFlight) return@launch
-                transientState.update { it.copy(isStarterPressed = true) }
-                executeAction(MotorAction.STARTER_PRESS)
-            }
-            return
-        }
-
+        starterRestartHoldJob?.cancel()
+        starterRestartHoldJob = null
         transientState.update { it.copy(isStarterPressed = true) }
-        executeAction(MotorAction.STARTER_PRESS)
+        performExecuteAction(
+            action = MotorAction.STARTER_PRESS,
+            onFinished = { ok ->
+                if (!ok) {
+                    transientState.update { it.copy(isStarterPressed = false) }
+                }
+            }
+        )
     }
 
     fun onStarterRelease() {
@@ -1674,44 +1621,54 @@ class WifiMotorViewModel(
     }
 
     fun toggleValetMode() {
-        val next = !uiState.value.settings.valetModeEnabled
-        val isCar = uiState.value.isCarMode
+        val snapshot = uiState.value
+        if (snapshot.isVehicleModeHardwareMismatch) {
+            val hwIsCar = snapshot.connectedHardwareIsCar == true
+            emitCommandFeedback(
+                if (hwIsCar) "Modul Mobil sedang terhubung — Mode Bengkel Motor diblokir."
+                else "Modul Motor sedang terhubung — Mode Bengkel Mobil diblokir.",
+                isError = true
+            )
+            return
+        }
+        val next = !snapshot.settings.valetModeEnabled
+        val isCar = snapshot.isCarMode
+        val isConnectedLive = snapshot.isModuleConnected || snapshot.isWebSocketConnected
+        val effectiveAutoStart = transientState.value.optimisticAutoStart ?: snapshot.settings.autoStartEnabled
+        val effectiveVib = transientState.value.optimisticVibrationSensor ?: snapshot.settings.vibrationSensorEnabled
         viewModelScope.launch {
             repository.updateValetModeEnabled(next)
-            if (uiState.value.isModuleConnected) {
-                if (next) {
-                    // Mode Bengkel / Cuci Steam: nonaktifkan sementara alarm, sensor getar & sensor dekat
-                    executeAction(if (isCar) MotorAction.CAR_MODE_NORMAL else MotorAction.MODE_NORMAL)
-                    if (uiState.value.settings.autoStartEnabled) {
-                        toggleAutoStart()
-                    }
-                    if (!isCar && uiState.value.settings.vibrationSensorEnabled) {
-                        toggleVibrationSensor()
-                    }
+            if (isConnectedLive) {
+                val nativeAction = when {
+                    isCar && next -> MotorAction.CAR_VALET_ON
+                    isCar -> MotorAction.CAR_VALET_OFF
+                    next -> MotorAction.VALET_ON
+                    else -> MotorAction.VALET_OFF
+                }
+                val nativeRes = repository.executeAction(action = nativeAction)
+                if (nativeRes is com.sarama.motor.network.MotorCommandResult.Success) {
+                    applyParsedStatus(
+                        nativeRes.parsedStatus,
+                        nativeRes.latencyMs,
+                        if (next) "Mode Bengkel aktif di modul" else "Mode Bengkel dinonaktifkan"
+                    )
                 } else {
-                    // Keluar Mode Bengkel: aktifkan kembali sensor getar motor bila sebelumnya mati
-                    if (!isCar && !uiState.value.settings.vibrationSensorEnabled) {
-                        toggleVibrationSensor()
+                    // Fallback aman untuk firmware lama yang belum mendukung fitur/bengkel/on|off
+                    if (next) {
+                        executeAction(if (isCar) MotorAction.CAR_MODE_NORMAL else MotorAction.MODE_NORMAL)
+                        if (effectiveAutoStart) {
+                            delay(380L)
+                            executeAction(if (isCar) MotorAction.CAR_PROXIMITY_OFF else MotorAction.AUTO_START_OFF)
+                        }
+                        if (!isCar && effectiveVib) {
+                            delay(380L)
+                            executeAction(MotorAction.VIBRATION_SENSOR_OFF)
+                        }
+                    } else if (!isCar && !effectiveVib) {
+                        executeAction(MotorAction.VIBRATION_SENSOR_ON)
                     }
                 }
             }
-        }
-    }
-
-    fun saveServiceReminder(intervalDays: Int, note: String) {
-        viewModelScope.launch {
-            repository.updateServiceReminder(
-                oilDateMs = System.currentTimeMillis(),
-                intervalDays = intervalDays.coerceIn(7, 365),
-                note = note.trim()
-            )
-        }
-    }
-
-    fun recordBatterySampleIfNeeded(volts: Float) {
-        if (volts !in 6.0f..18.0f) return
-        viewModelScope.launch {
-            repository.recordBatteryHistorySample(volts)
         }
     }
 

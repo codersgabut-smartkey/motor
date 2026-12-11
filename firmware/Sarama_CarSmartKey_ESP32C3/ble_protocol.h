@@ -93,6 +93,8 @@ void startBleService() {
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(CAR_BLE_SERVICE_UUID);
   adv->setName(bleName);
+  adv->setMinInterval(160); // 100 ms (0.625 ms * 160) — koneksi cepat namun hemat aki mobil
+  adv->setMaxInterval(320); // 200 ms (0.625 ms * 320)
   adv->start();
 
   Serial.print(F("[BLE 5.0] Aktif sebagai: "));
@@ -161,7 +163,7 @@ void updateBleService(unsigned long now) {
   portEXIT_CRITICAL(&bleMux);
 
   if (discArmed) {
-    if (bleClientConnected || !cfg.modeProximity || cfg.modeAman || kontakHidup || WiFi.status() == WL_CONNECTED) {
+    if (bleClientConnected || !cfg.modeProximity || cfg.modeAman || kontakHidup || bengkelModeActive || WiFi.status() == WL_CONNECTED) {
       portENTER_CRITICAL(&bleMux);
       bleDisconnectAutoLockArmed = false;
       portEXIT_CRITICAL(&bleMux);
@@ -178,7 +180,7 @@ void updateBleService(unsigned long now) {
 
   static unsigned long lastBleRssiMs = 0;
   static uint8_t nearTicks = 0, awayTicks = 0;
-  if (!bleClientConnected || !bleClientAuthed || bleConnHandle == 0xFFFF || !cfg.modeProximity || kontakHidup) {
+  if (!bleClientConnected || !bleClientAuthed || bleConnHandle == 0xFFFF || !cfg.modeProximity || kontakHidup || bengkelModeActive) {
     nearTicks = awayTicks = 0;
     return;
   }

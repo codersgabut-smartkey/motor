@@ -19,35 +19,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DashboardCustomize
-import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OfflineBolt
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Sync
 import android.widget.Toast
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WarningAmber
 import com.sarama.motor.network.BikoraBuiltinSoundPlayer
@@ -64,7 +55,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -83,7 +73,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -103,10 +92,8 @@ import com.sarama.motor.network.BiometricAvailability
 import com.sarama.motor.network.BiometricPromptMode
 import com.sarama.motor.network.HapticHelper
 import com.sarama.motor.network.NetworkValidator
-import com.sarama.motor.service.DiscoveryPhase
 import com.sarama.motor.ui.components.PatternGridIcon
 import com.sarama.motor.ui.components.SaramaPageHeader
-import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.StatusInfo
 import com.sarama.motor.ui.theme.StatusInfoLight
 import com.sarama.motor.ui.theme.StatusOnline
@@ -178,8 +165,6 @@ fun SettingsHubScreen(
     onSelectMenuLayoutStyle: (com.sarama.motor.data.MenuLayoutStyle) -> Unit = {},
     onOpenGuideScreen: () -> Unit = {},
     onSelectAccentTheme: (AccentTheme) -> Unit,
-    onSelectMotorTheme: (com.sarama.motor.ui.theme.MotorCockpitTheme) -> Unit = {},
-    onSelectCarTheme: (com.sarama.motor.ui.theme.CarCockpitTheme) -> Unit = {},
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onPickCustomBackground: () -> Unit = {},
     onResetCustomBackground: () -> Unit = {},
@@ -379,87 +364,6 @@ fun SettingsHubScreen(
                                 onClick = onOpenSerialScreen
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            SettingsSwitchRow(
-                                title = "Goyang HP",
-                                subtitle = if (isCar) {
-                                    "Goyang HP 2x cepat untuk menghidupkan mesin mobil saat mati, atau mematikan saat hidup"
-                                } else {
-                                    "Goyang HP 2x cepat untuk menghidupkan motor saat mati, atau mematikan saat hidup (nonaktif saat Mode Stang)"
-                                },
-                                icon = Icons.Filled.Vibration,
-                                iconTint = onlineTint,
-                                checked = settings.shakeToControlEnabled,
-                                testTag = "switch_shake_to_control",
-                                onCheckedChange = onToggleShakeToControl
-                            )
-                            AnimatedVisibility(visible = settings.shakeToControlEnabled) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp, bottom = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Sensitivitas Goyang",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Surface(
-                                            color = onlineTint.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = settings.shakeSensitivity.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = onlineTint,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    val sensitivityLevels = ShakeSensitivity.entries
-                                    SingleChoiceSegmentedButtonRow(
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        sensitivityLevels.forEachIndexed { index, level ->
-                                            SegmentedButton(
-                                                shape = SegmentedButtonDefaults.itemShape(
-                                                    index = index,
-                                                    count = sensitivityLevels.size
-                                                ),
-                                                selected = settings.shakeSensitivity == level,
-                                                onClick = {
-                                                    HapticHelper.vibrateTick(context, strong = false)
-                                                    onSelectShakeSensitivity(level)
-                                                },
-                                                icon = {},
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("btn_shake_sensitivity_${level.name.lowercase()}")
-                                            ) {
-                                                Text(
-                                                    text = level.label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = settings.shakeSensitivity.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsNavRow(
                                 title = "Tombol Pintas Panel Notifikasi",
                                 subtitle = if (isCar) {
@@ -479,8 +383,8 @@ fun SettingsHubScreen(
                                 "Jeda Pompa ${formatSecondsShort(settings.fuelPumpDelayMs)}"
                             }
                             SettingsNavRow(
-                                title = "Setelan Starter & Pompa",
-                                subtitle = "Starter ${formatSecondsShort(settings.starterCrankMs)} • $pumpSummary",
+                                title = "Kalibrasi Pemanasan & Pompa",
+                                subtitle = "Crank Otomatis ${formatSecondsShort(settings.starterCrankMs)} • $pumpSummary",
                                 icon = Icons.Filled.Tune,
                                 iconTint = if (uiState.isModuleConnected) onlineTint else connectionTint,
                                 badgeText = if (uiState.isModuleConnected) "Siap" else "Terputus",
@@ -768,7 +672,7 @@ fun SettingsHubScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 SettingsSwitchRow(
                                     title = "Pengaman Tahan Tombol",
-                                    subtitle = "Tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
+                                    subtitle = "Berlaku di Mode Stang: tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
                                     icon = Icons.Filled.Shield,
                                     iconTint = securityTint,
                                     checked = settings.safeHoldButtonsEnabled,
@@ -1100,21 +1004,6 @@ fun SettingsHubScreen(
                                     }
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            com.sarama.motor.ui.components.SaramaVehicleThemeSelectorStrip(
-                                isCarMode = uiState.isCarMode,
-                                selectedMotorTheme = settings.motorTheme,
-                                selectedCarTheme = settings.carTheme,
-                                onSelectMotorTheme = { theme ->
-                                    HapticHelper.vibrateTick(context, strong = false)
-                                    onSelectMotorTheme(theme)
-                                },
-                                onSelectCarTheme = { theme ->
-                                    HapticHelper.vibrateTick(context, strong = false)
-                                    onSelectCarTheme(theme)
-                                },
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             Column(
                                 modifier = Modifier

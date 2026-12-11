@@ -94,8 +94,27 @@ bool     alarmPintuAktif         = false;
 bool     alarmRemAktif           = false;
 bool     alarmRemBunyi           = false;
 bool     siapAlarmRem            = true;
+bool     bengkelModeActive       = false;
+bool     remoteStartActive       = false;
+unsigned long remoteStartEndAtMs = 0;
+bool     carAutoRelockArmed      = false; // OEM Re-Arm: kunci ulang otomatis jika pintu tidak dibuka & kontak OFF 45 dtk
+unsigned long carAutoRelockStartedMs = 0;
+static const unsigned long CAR_AUTO_RELOCK_IDLE_MS = 45000UL;
+bool     wifiModemSleepActive    = false; // True saat WiFi diturunkan ke modem sleep saat parkir (hemat aki)
+bool     wifiCutoffByLowBatt     = false; // True saat WiFi STA dimatikan sementara akibat aki kritis (<11.4V)
+unsigned long battLowSinceMs     = 0;
+int8_t   wsActiveReplyClient     = -1;    // Klien WS yang sedang menunggu balasan ackId (hindari double-send)
+const char* wsActiveReplyAckId   = nullptr;
+bool     wsAckReplySent          = false;
 bool     otaRebootPending        = false;
 unsigned long otaRebootAtMs      = 0;
+
+static inline bool hasAuthenticatedWsClient() {
+  for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+    if (wsClientAuthed[i]) return true;
+  }
+  return false;
+}
 
 enum StartState { START_IDLE, START_WAIT_ECU, START_CRANKING, START_WAIT_AC };
 StartState    startState = START_IDLE;
@@ -154,7 +173,6 @@ bool                    aux1Latched     = false;
 bool                    aux2Latched     = false;
 
 inline void flushRelayShiftRegister() {
-#if PCB_V43_X3
   portENTER_CRITICAL(&srMux);
   uint8_t val = relayShiftState;
   digitalWrite(PIN_SR_LATCH, LOW);
@@ -165,11 +183,9 @@ inline void flushRelayShiftRegister() {
   }
   digitalWrite(PIN_SR_LATCH, HIGH);
   portEXIT_CRITICAL(&srMux);
-#endif
 }
 
 inline void setRelayPin(uint8_t pinOrBit, bool on) {
-#if PCB_V43_X3
   if (pinOrBit < 8) {
     portENTER_CRITICAL(&srMux);
     if (on) relayShiftState |= (uint8_t)(1U << pinOrBit);
@@ -179,9 +195,6 @@ inline void setRelayPin(uint8_t pinOrBit, bool on) {
   } else {
     digitalWrite(pinOrBit, on ? HIGH : LOW);
   }
-#else
-  digitalWrite(pinOrBit, on ? HIGH : LOW);
-#endif
 }
 
 // Forward declarations
@@ -193,7 +206,7 @@ void flushConfigNow();
 void setModeAman(bool aktif);
 void aksiKunciPintu();
 void aksiBukaPintu();
-void aksiStartMesin();
+void aksiStartMesin(bool isRemoteStart = false, unsigned long cutoffMs = REMOTE_START_CUTOFF_MS);
 void aksiMatikanMesin(bool autoUnlockPintu = false);
 void aksiKontakOn();
 void aksiAcOn();

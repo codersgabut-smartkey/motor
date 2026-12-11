@@ -305,8 +305,8 @@ void updateWifiStation(unsigned long now) {
   unsigned long lostMs = (disconnectStartedMs > 0) ? elapsedSince(now, disconnectStartedMs) : 0UL;
 
   // Peringatan buzzer cepat pada 4 detik terakhir (detik 6..10) jika kontak masih ON dari kontrol WiFi App
-  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2 atau Remote Fisik RF Tombol 4)
-  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak;
+  // (Tidak mematikan motor bila dihidupkan lewat Kunci Kontak Fisik D2, Remote Fisik RF, atau Mode Bengkel)
+  bool wifiOwnedIgnition = kontakOn && !rfAuthorizedStart && !physicalKeyOwnsKontak && !bengkelModeActive;
   if (hotspotEverConnected &&
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
@@ -335,12 +335,12 @@ void updateWifiStation(unsigned long now) {
   }
 
   // Failsafe 10 detik putus hotspot -> matikan motor & aktifkan Mode Aman
-  // (Jika motor dihidupkan menggunakan Remote Fisik RF / Kunci Fisik, tandai failsafe selesai agar saat mesin dimatikan nanti tidak langsung terkunci retroaktif)
+  // (Diabaikan bila dihidupkan lewat Remote RF / Kunci Fisik / Mode Bengkel aktif)
   if (hotspotEverConnected &&
       !failSafeTriggered &&
       disconnectStartedMs > 0 &&
       lostMs >= HOTSPOT_LOSS_TIMEOUT_MS) {
-    if (rfAuthorizedStart || physicalKeyOwnsKontak) {
+    if (rfAuthorizedStart || physicalKeyOwnsKontak || bengkelModeActive) {
       failSafeTriggered = true;
     } else {
       bool wasEngineOrKontakActive = kontakOn || dsPhase != DS_IDLE || starterOn || starterPreDelayActive;
@@ -358,6 +358,7 @@ void updateWifiStation(unsigned long now) {
 
   // 12 jam idle tanpa perangkat (saat Kontak OFF & Tombol 2 UNLOCK RF sudah dipairing untuk membangunkan WiFi) -> otomatis kunci Mode Aman & masuk Mode Hemat Aki
   if (!kontakOn &&
+      !bengkelModeActive &&
       cfg.rfNormal != 0 &&
       (elapsedSince(now, lastConnectedActivityMs) >= IDLE_SLEEP_TIMEOUT_MS)) {
     enterPowerSaveSleep();
@@ -392,7 +393,7 @@ void updateWifiStation(unsigned long now) {
 }
 
 void updateAutoStartRssi(unsigned long now) {
-  if (!cfg.autoStartOn || sleepModeActive) return;
+  if (!cfg.autoStartOn || sleepModeActive || bengkelModeActive) return;
   if (cfg.modeAman && !autoStartLockedAway) return;
   if (elapsedSince(now, lastAutoCheckMs) < AUTO_START_CHECK_MS) return;
   lastAutoCheckMs = now;

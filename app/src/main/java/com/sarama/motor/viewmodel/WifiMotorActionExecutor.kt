@@ -137,21 +137,38 @@ internal fun WifiMotorViewModel.performExecuteAction(
     action: MotorAction,
     onFinished: ((Boolean) -> Unit)? = null
 ) {
-    // Hard Guardrail Isolasi Mode Motor vs Mobil:
-    // Saat Mode Motor, fungsi khusus Mobil (CAR_*) tidak boleh bisa dieksekusi, dan sebaliknya.
-    val isCarModeActive = uiState.value.isCarMode
+    // Hard Guardrail Isolasi Mode Motor vs Mobil (Lapis 1: UI Mode vs Tipe Aksi)
+    val snapshotUi = uiState.value
+    val isCarModeActive = snapshotUi.isCarMode
     if (!isCarModeActive && action.isCarOnlyAction) {
-        emitCommandFeedback("Fungsi khusus Mobil tidak tersedia saat Mode Motor.", isError = true)
+        emitCommandFeedback("Fungsi khusus Mobil diblokir saat Mode Motor.", isError = true)
         onFinished?.invoke(false)
         return
     }
     if (isCarModeActive && action.isMotorOnlyAction) {
-        emitCommandFeedback("Fungsi khusus Motor tidak tersedia saat Mode Mobil.", isError = true)
+        emitCommandFeedback("Fungsi khusus Motor diblokir saat Mode Mobil.", isError = true)
+        onFinished?.invoke(false)
+        return
+    }
+
+    // Hard Guardrail Isolasi Hardware vs UI Mode (Lapis 2: Cegah dobel reaksi lintas kendaraan)
+    if (action != MotorAction.STATUS &&
+        action != MotorAction.STARTER_RELEASE &&
+        snapshotUi.isVehicleModeHardwareMismatch
+    ) {
+        val hwIsCar = snapshotUi.connectedHardwareIsCar == true
+        val msg = if (hwIsCar) {
+            "Modul Mobil sedang terhubung — tombol Motor diblokir. Ganti ke Mode Mobil."
+        } else {
+            "Modul Motor sedang terhubung — tombol Mobil diblokir. Ganti ke Mode Motor."
+        }
+        emitCommandFeedback(msg, isError = true)
         onFinished?.invoke(false)
         return
     }
 
     val isSafetyBypass = action == MotorAction.STATUS ||
+        action == MotorAction.STARTER_PRESS ||
         action == MotorAction.STARTER_RELEASE ||
         action == MotorAction.IGNITION_OFF ||
         action == MotorAction.CAR_ENGINE_STOP ||

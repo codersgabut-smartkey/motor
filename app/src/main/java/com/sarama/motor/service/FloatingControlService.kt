@@ -15,7 +15,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -26,6 +25,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
@@ -38,7 +38,6 @@ import androidx.core.content.ContextCompat
 import com.sarama.motor.MainActivity
 import com.sarama.motor.R
 import com.sarama.motor.WifiMotorApp
-import com.sarama.motor.data.AccentTheme
 import com.sarama.motor.data.AppSettings
 import com.sarama.motor.data.LiveMotorButtonSnapshot
 import com.sarama.motor.data.MotorAction
@@ -439,26 +438,49 @@ class FloatingControlService : Service() {
             clipToPadding = false
         }
 
+        val isCarInit = isCarModeActive()
         val hidupPod = createMaterialYouPod(
             id = HudPodId.HIDUP,
-            label = "HIDUP",
+            label = "STARTER",
             iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_start,
             weight = 1.05f,
             marginEndDp = 8
-        ) {
-            val isCar = isCarModeActive()
-            val vName = if (isCar) "mobil" else "motor"
-            sendFloatingCommand(
-                podId = HudPodId.HIDUP,
-                action = if (isCar) MotorAction.CAR_ENGINE_START else MotorAction.DIRECT_START,
-                sendingDetail = "Menghidupkan mesin $vName...",
-                successDetail = "Mesin $vName aktif"
-            )
+        ) {}
+        var floatingStarterHeld = false
+        hidupPod.container.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(70L).start()
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    floatingStarterHeld = true
+                    sendFloatingCommand(
+                        podId = HudPodId.HIDUP,
+                        action = MotorAction.STARTER_PRESS,
+                        sendingDetail = "Starter aktif (tahan)...",
+                        successDetail = "Starter aktif"
+                    )
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
+                    if (floatingStarterHeld) {
+                        floatingStarterHeld = false
+                        sendFloatingCommand(
+                            podId = HudPodId.HIDUP,
+                            action = MotorAction.STARTER_RELEASE,
+                            sendingDetail = "Melepas starter...",
+                            successDetail = "Starter dilepas"
+                        )
+                    }
+                    true
+                }
+                else -> false
+            }
         }
 
         val matiPod = createMaterialYouPod(
             id = HudPodId.MATI,
-            label = "MATI",
+            label = if (isCarInit) "MATI" else "MATIKAN",
             iconRes = com.sarama.motor.core.designsystem.R.drawable.ic_hud_power_off,
             weight = 1f,
             marginEndDp = 8
@@ -671,12 +693,14 @@ class FloatingControlService : Service() {
         if (isDismissing) return
         val vName = if (isCarModeActive()) "mobil" else "motor"
         val isStartOrIgnition = action == MotorAction.DIRECT_START ||
+            action == MotorAction.STARTER_PRESS ||
             action == MotorAction.IGNITION_ON ||
             action == MotorAction.CAR_ENGINE_START ||
             action == MotorAction.CAR_KONTAK_ON
         val isShutdownAction = action == MotorAction.IGNITION_OFF ||
             action == MotorAction.CAR_ENGINE_STOP ||
-            action == MotorAction.CAR_KONTAK_OFF
+            action == MotorAction.CAR_KONTAK_OFF ||
+            action == MotorAction.STARTER_RELEASE
         if (currentSettings.fingerprintMotorControlEnabled && isStartOrIgnition) {
             updateFeedbackBar(
                 tag = "SIDIK JARI",
@@ -703,12 +727,24 @@ class FloatingControlService : Service() {
             }
         }
         val nowMs = System.currentTimeMillis()
-        if (isCommandInFlight.get() || (nowMs - lastFloatingTapAtMs) < 650L) {
+        if (action != MotorAction.STARTER_RELEASE &&
+            (isCommandInFlight.get() || (nowMs - lastFloatingTapAtMs) < 650L)
+        ) {
             return
         }
 
         val repo = (application as WifiMotorApp).repository
         val prevSnap = repo.liveSnapshot.value
+        if (action == MotorAction.STARTER_PRESS && !prevSnap.ignitionOn) {
+            updateFeedbackBar(
+                tag = "KONTAK OFF",
+                detail = "Nyalakan KONTAK dulu sebelum Starter",
+                kind = FeedbackKind.FAILURE,
+                isProcessing = false,
+                autoReturnToReady = true
+            )
+            return
+        }
         val activeIp = currentSettings.activeIp
         val isSnapLive = prevSnap.updatedAtMs > 0L && (
             (activeIp.isNotBlank() && repo.isWebSocketConnectedTo(activeIp)) ||

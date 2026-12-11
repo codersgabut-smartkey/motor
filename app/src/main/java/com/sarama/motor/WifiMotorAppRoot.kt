@@ -67,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -102,7 +101,6 @@ import com.sarama.motor.ui.screens.SettingsHubScreen
 import com.sarama.motor.viewmodel.WifiMotorViewModel
 import com.sarama.motor.voice.VoiceAppAction
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -215,11 +213,8 @@ internal fun WifiMotorAppRoot(
     LaunchedEffect(uiState.settings.shakeSensitivity) {
         shakeDetector.setThresholdMps2(uiState.settings.shakeSensitivity.thresholdMps2)
     }
-    val shakeActive = uiState.settings.shakeToControlEnabled &&
-        uiState.isPinUnlocked &&
-        !uiState.gloveModeActive &&
-        !isManualVoiceDialogOpen &&
-        !uiState.otaState.isUploading
+    // Fitur Goyang HP dihapus demi standar keselamatan OEM & hemat baterai (zero accelerometer polling)
+    val shakeActive = false
     DisposableEffect(lifecycleOwner, shakeActive) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -664,24 +659,35 @@ internal fun WifiMotorAppRoot(
         }
     }
 
-    // Continuous foreground Hotspot/WiFi auto-reconnect & auto-IP watcher while offline
+    // Continuous foreground Hotspot auto-reconnect & auto-IP watcher while offline
+    // Only runs when Phone Hotspot (or Setup AP 192.168.4.x) is active — never scans home/office WiFi routers.
     LaunchedEffect(
         lifecycleOwner,
         uiState.hasLoadedSettings,
         uiState.isModuleConnected,
         uiState.settings.autoReconnectEnabled,
-        uiState.settings.autoIpMode
+        uiState.settings.autoIpMode,
+        uiState.localNetwork.hasLocalLan
     ) {
         if (uiState.hasLoadedSettings &&
             !uiState.isModuleConnected &&
+            uiState.localNetwork.hasLocalLan &&
             (uiState.settings.autoReconnectEnabled || uiState.settings.autoIpMode)
         ) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var tick = 0
                 while (true) {
-                    delay(3000L)
+                    val waitMs = when {
+                        tick < 4 -> 3_000L
+                        tick < 8 -> 6_000L
+                        tick < 12 -> 12_000L
+                        else -> 20_000L
+                    }
+                    delay(waitMs)
                     tick += 1
-                    viewModel.runForegroundHotspotAutoDetectCycle(forceScan = tick % 2 == 0)
+                    viewModel.runForegroundHotspotAutoDetectCycle(
+                        forceScan = tick <= 2 || tick % 3 == 0
+                    )
                 }
             }
         }
@@ -832,9 +838,11 @@ internal fun WifiMotorAppRoot(
     val effectiveDarkTheme = uiState.settings.resolvedDarkTheme(systemInDark)
     val navMenuPosition = uiState.settings.navMenuPosition
     val menuLayoutStyle = uiState.settings.menuLayoutStyle
-    val showAutoReconnectBar = !uiState.isModuleConnected &&
-        (uiState.isAutoReconnecting || uiState.isWebSocketReconnecting)
+    val showAutoReconnectBar = false
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.sarama.motor.ui.components.LocalHasCustomBackground provides uiState.settings.customBackgroundPath.isNotBlank()
+    ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         CockpitAdaptiveBackground(
             darkTheme = effectiveDarkTheme,
@@ -881,6 +889,7 @@ internal fun WifiMotorAppRoot(
                         isSerialConfigured = uiState.settings.isSerialConfigured,
                         menuLayoutStyle = menuLayoutStyle,
                         isCarMode = uiState.isCarMode,
+                        hasCustomBg = uiState.settings.customBackgroundPath.isNotBlank(),
                         onNavigate = navigateTopLevel
                     )
                 }
@@ -1009,9 +1018,7 @@ internal fun WifiMotorAppRoot(
                                 onDismissVoiceShutdown = viewModel::dismissPendingVoiceShutdown,
                                 onDismissLowBatteryAlert = viewModel::dismissLowBatteryAlert,
                                 onSaveCarAuxConfig = viewModel::saveCarAuxConfig,
-                                onToggleValetMode = viewModel::toggleValetMode,
-                                onSaveServiceReminder = viewModel::saveServiceReminder,
-                                onRecordBatterySample = viewModel::recordBatterySampleIfNeeded
+                                onToggleValetMode = viewModel::toggleValetMode
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_MOTORS) {
@@ -1050,7 +1057,8 @@ internal fun WifiMotorAppRoot(
                                 onConsumeOpenWifiProvisioning = viewModel::consumeOpenWifiProvisioning,
                                 onToggleAutoReconnect = viewModel::toggleAutoReconnect,
                                 onToggleBackgroundDiscovery = onToggleBgDiscoveryStable,
-                                onTriggerBackgroundScanNow = onTriggerBgScanNow
+                                onTriggerBackgroundScanNow = onTriggerBgScanNow,
+                                onExecuteAction = viewModel::executeAction
                             )
                         }
                         composable(WifiMotorRoutes.ROUTE_SETTINGS) {
@@ -1084,8 +1092,6 @@ internal fun WifiMotorAppRoot(
                                 onSelectMenuLayoutStyle = viewModel::setMenuLayoutStyle,
                                 onOpenGuideScreen = { navigateTopLevel(WifiMotorRoutes.ROUTE_GUIDE_ABOUT) },
                                 onSelectAccentTheme = viewModel::setAccentTheme,
-                                onSelectMotorTheme = viewModel::setMotorTheme,
-                                onSelectCarTheme = viewModel::setCarTheme,
                                 onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
                                 onPickCustomBackground = onPickCustomBackgroundStable,
                                 onResetCustomBackground = viewModel::resetCustomBackground,
@@ -1216,5 +1222,6 @@ internal fun WifiMotorAppRoot(
                 openNetworkRoute()
             }
         )
+    }
     }
 }

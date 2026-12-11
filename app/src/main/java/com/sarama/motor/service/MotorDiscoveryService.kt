@@ -5,14 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import androidx.compose.runtime.Immutable
@@ -79,9 +82,13 @@ class MotorDiscoveryService : Service() {
     private var mdnsCollectorJob: Job? = null
     private var discoveryLoopJob: Job? = null
     private var wsSafetyMonitorJob: Job? = null
-    private var batterySafeguardJob: Job? = null
     private var autoReconnectSyncJob: Job? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var hotspotStateReceiver: BroadcastReceiver? = null
+    private var batteryStateReceiver: BroadcastReceiver? = null
+
+    @Volatile
+    private var lastBatteryAlertedThreshold: Int = 0
 
     @Volatile
     private var lastKnownIgnitionOn: Boolean = false
@@ -212,6 +219,8 @@ class MotorDiscoveryService : Service() {
         }
 
         registerNetworkCallbackIfNeeded()
+        registerHotspotReceiverIfNeeded()
+        registerBatterySafeguardReceiverIfNeeded()
 
         if (discoveryLoopJob?.isActive != true) {
             discoveryLoopJob = serviceScope.launch {
@@ -222,12 +231,6 @@ class MotorDiscoveryService : Service() {
         if (wsSafetyMonitorJob?.isActive != true) {
             wsSafetyMonitorJob = serviceScope.launch {
                 runWsSafetyMonitor()
-            }
-        }
-
-        if (batterySafeguardJob?.isActive != true) {
-            batterySafeguardJob = serviceScope.launch {
-                runBatterySafeguardLoop()
             }
         }
 
@@ -269,6 +272,9 @@ class MotorDiscoveryService : Service() {
                     val wasIgnitionOn = lastKnownIgnitionOn
                     val wasLocked = lastKnownLockModeAman
                     hasObservedConnectedStatus = false
+                    isModuleReachable = false
+                    // Wake discovery loop promptly when WebSocket drops instead of waiting for 60s health interval
+                    signalWake(forceFullScan = false)
                     if (wasConnected && !wasLocked) {
                         val settings = repository.getSettingsOnce()
                         if (settings.walkAwayAlertEnabled) {
@@ -287,39 +293,100 @@ class MotorDiscoveryService : Service() {
         }
     }
 
-    private suspend fun runBatterySafeguardLoop() {
-        var lastAlertedThreshold = 0
-        while (serviceScope.isActive) {
-            delay(15_000L)
-            val (batteryPct, isCharging) = repository.getBatteryStatus()
-            if (batteryPct <= 0) continue
-
-            if (isCharging || batteryPct > 15) {
-                lastAlertedThreshold = 0
-                continue
+    private fun registerHotspotReceiverIfNeeded() {
+        if (hotspotStateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val action = intent?.action ?: return
+                if (action == "android.net.wifi.WIFI_AP_STATE_CHANGED") {
+                    val apState = intent.getIntExtra("wifi_state", -1)
+                    // 11 = WIFI_AP_STATE_DISABLED, 13 = WIFI_AP_STATE_ENABLED (ignore transitional 10/12)
+                    if (apState != 11 && apState != 13) return
+                    val activeIp = lastVerifiedIp
+                    if (apState == 13 && isModuleReachable && !activeIp.isNullOrBlank() &&
+                        repository.isWebSocketConnectedTo(activeIp)
+                    ) {
+                        return
+                    }
+                } else if (action == "android.net.conn.TETHER_STATE_CHANGED") {
+                    val activeIp = lastVerifiedIp
+                    if (isModuleReachable && !activeIp.isNullOrBlank() &&
+                        repository.isWebSocketConnectedTo(activeIp)
+                    ) {
+                        return
+                    }
+                }
+                com.sarama.motor.network.LocalSubnetBinder.invalidateCache()
+                offlineMissCount = 0
+                signalWake(forceFullScan = false)
             }
+        }
+        val filter = IntentFilter().apply {
+            addAction("android.net.wifi.WIFI_AP_STATE_CHANGED")
+            addAction("android.net.conn.TETHER_STATE_CHANGED")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            hotspotStateReceiver = receiver
+        }
+    }
 
-            val shouldMonitor = isModuleReachable || lastKnownIgnitionOn
-            if (!shouldMonitor) continue
+    private fun registerBatterySafeguardReceiverIfNeeded() {
+        if (batteryStateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+                if (level < 0 || scale <= 0) return
+                val batteryPct = (level * 100) / scale
+                if (batteryPct <= 0) return
 
-            val targetThreshold = when {
-                batteryPct <= 5 -> 5
-                batteryPct <= 10 -> 10
-                else -> 0
+                val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+
+                if (isCharging || batteryPct > 15) {
+                    lastBatteryAlertedThreshold = 0
+                    return
+                }
+
+                val shouldMonitor = isModuleReachable || lastKnownIgnitionOn
+                if (!shouldMonitor) return
+
+                val targetThreshold = when {
+                    batteryPct <= 5 -> 5
+                    batteryPct <= 10 -> 10
+                    else -> 0
+                }
+
+                if (targetThreshold > 0 &&
+                    (lastBatteryAlertedThreshold == 0 || targetThreshold < lastBatteryAlertedThreshold)
+                ) {
+                    lastBatteryAlertedThreshold = targetThreshold
+                    val ignitionSnapshot = lastKnownIgnitionOn
+                    serviceScope.launch {
+                        val motor = repository.getSelectedMotorOnce()
+                        val motorName = motor?.name ?: "Bikora SmartKey"
+                        val hasSeat = motor?.hasSeatActuator ?: false
+                        repository.notifyLowBatterySafeguard(
+                            motorName = motorName,
+                            batteryPct = batteryPct,
+                            isIgnitionOn = ignitionSnapshot,
+                            hasSeat = hasSeat
+                        )
+                    }
+                }
             }
-
-            if (targetThreshold > 0 && (lastAlertedThreshold == 0 || targetThreshold < lastAlertedThreshold)) {
-                lastAlertedThreshold = targetThreshold
-                val motor = repository.getSelectedMotorOnce()
-                val motorName = motor?.name ?: "Bikora SmartKey"
-                val hasSeat = motor?.hasSeatActuator ?: false
-                repository.notifyLowBatterySafeguard(
-                    motorName = motorName,
-                    batteryPct = batteryPct,
-                    isIgnitionOn = lastKnownIgnitionOn,
-                    hasSeat = hasSeat
-                )
-            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            batteryStateReceiver = receiver
         }
     }
 
@@ -399,11 +466,7 @@ class MotorDiscoveryService : Service() {
             }
 
             val snapshot = repository.inspectLocalNetwork()
-            val hasLocalLan = snapshot.isHotspotActive ||
-                snapshot.isWifiConnected ||
-                snapshot.allLocalSubnets.isNotEmpty()
-
-            if (!hasLocalLan) {
+            if (!snapshot.isHotspotActive) {
                 stopMdnsCollector()
                 isModuleReachable = false
                 lastObservedPrefix = null
@@ -411,7 +474,7 @@ class MotorDiscoveryService : Service() {
                 updateState(
                     isRunning = true,
                     phase = DiscoveryPhase.WAITING_NETWORK,
-                    statusText = "Menunggu WiFi lokal / Hotspot HP aktif..."
+                    statusText = "Menunggu Hotspot HP aktif..."
                 )
                 waitUntilNextCycle(OFFLINE_WAIT_MS)
                 continue
@@ -465,7 +528,7 @@ class MotorDiscoveryService : Service() {
                         lastDiscoveredPort = activePort
                     )
                 }
-                waitUntilNextCycle(ONLINE_HEALTH_INTERVAL_MS)
+                waitUntilNextCycle(ONLINE_WS_HEALTH_INTERVAL_MS)
                 continue
             }
 
@@ -504,8 +567,8 @@ class MotorDiscoveryService : Service() {
                 }
             }
 
-            // Only hold mDNS MulticastLock during active Hotspot or initial search attempts (release during long idle away from bike)
-            if (snapshot.isHotspotActive || offlineMissCount < 3 || forceFullScan) {
+            // Only hold mDNS MulticastLock during initial Hotspot/WiFi search attempts (release during long idle away from bike)
+            if ((snapshot.isHotspotActive && offlineMissCount < 5) || offlineMissCount < 3 || forceFullScan) {
                 startMdnsCollectorIfNeeded()
             } else {
                 stopMdnsCollector()
@@ -833,6 +896,10 @@ class MotorDiscoveryService : Service() {
             runCatching { cm?.unregisterNetworkCallback(cb) }
         }
         networkCallback = null
+        hotspotStateReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        hotspotStateReceiver = null
+        batteryStateReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        batteryStateReceiver = null
         stopMdnsCollector()
         discoveryLoopJob?.cancel()
         mdnsCandidates.close()
@@ -858,8 +925,9 @@ class MotorDiscoveryService : Service() {
         const val ACTION_STOP = "com.sarama.motor.action.STOP_MOTOR_DISCOVERY"
 
         private const val ONLINE_HEALTH_INTERVAL_MS = 15_000L
-        private const val OFFLINE_WAIT_MS = 15_000L
-        private const val SERIAL_UNCONFIGURED_WAIT_MS = 30_000L
+        private const val ONLINE_WS_HEALTH_INTERVAL_MS = 60_000L
+        private const val OFFLINE_WAIT_MS = 180_000L
+        private const val SERIAL_UNCONFIGURED_WAIT_MS = 300_000L
         private const val SUBNET_SWEEP_COOLDOWN_MS = 300_000L
 
         internal fun computeOfflineBackoffMs(consecutiveMisses: Int): Long = when {

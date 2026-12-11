@@ -230,10 +230,11 @@ class BugFixRegressionTest {
             activeWifiLinkIpv4 = "192.168.1.20"
         )
         assertFalse(snapshot.isHotspotActive)
+        assertFalse(snapshot.hasLocalLan)
         assertFalse(snapshot.ownIps.contains("10.55.66.77"))
         assertFalse(snapshot.ownIps.contains("10.88.99.11"))
         assertFalse(snapshot.ownIps.contains("10.200.0.2"))
-        assertEquals(listOf("192.168.1"), snapshot.allLocalSubnets)
+        assertTrue(snapshot.allLocalSubnets.isEmpty())
     }
 
     @Test

@@ -137,7 +137,7 @@ object EspHandshakeParser {
             ),
             DynamicFeatureItem(
                 id = "mode_sleep",
-                label = "Mode Hemat Aki",
+                label = "Mode Hemat Daya",
                 type = DynamicControlType.SWITCH,
                 commandPath = "daya/hemat",
                 offCommandPath = "kontak/on",

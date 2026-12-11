@@ -503,21 +503,114 @@ static void registerCarSerialCaseOta(const char* serialActive) {
   }
 }
 
+// --- HTTP + HMAC-SHA256 Anti-Replay (Ring-Buffer 4 Nonce + Rolling X-Next-Nonce) ---
+static const uint8_t       CAR_HTTP_NONCE_SLOTS  = 4;
+static const unsigned long CAR_HTTP_NONCE_TTL_MS = 60000UL;
+struct CarHttpNonceSlot {
+  char          nonce[33];
+  unsigned long issuedAtMs;
+};
+static CarHttpNonceSlot carHttpNonceRing[CAR_HTTP_NONCE_SLOTS] = {};
+static uint8_t          carHttpNonceWriteIdx = 0;
+
+static void issueCarHttpNonce(char outHex[33]) {
+  generateRandomNonceHex(outHex);
+  uint8_t idx = carHttpNonceWriteIdx % CAR_HTTP_NONCE_SLOTS;
+  carHttpNonceWriteIdx = (uint8_t)((idx + 1) % CAR_HTTP_NONCE_SLOTS);
+  memcpy(carHttpNonceRing[idx].nonce, outHex, 33);
+  carHttpNonceRing[idx].issuedAtMs = millis();
+}
+
+static void handleCarAuthNonce() {
+  unsigned long now = millis();
+  if (isAuthLocked(now)) {
+    server.sendHeader("Connection", "close");
+    server.send(429, "application/json", "{\"error\":\"RATE_LIMITED\",\"message\":\"Tunggu 20 detik.\"}");
+    return;
+  }
+  char nonceHex[33];
+  issueCarHttpNonce(nonceHex);
+  server.sendHeader("Connection", "close");
+  server.sendHeader("X-Next-Nonce", nonceHex);
+  server.send(200, "application/json", String("{\"nonce\":\"") + nonceHex + "\"}");
+}
+
+static bool verifyAndConsumeCarHttpHmac(const String& rawCmdPath) {
+  unsigned long now = millis();
+  if (isAuthLocked(now)) {
+    server.sendHeader("Connection", "close");
+    server.send(429, "application/json", "{\"error\":\"RATE_LIMITED\",\"message\":\"Tunggu 20 detik.\"}");
+    return false;
+  }
+  if (!REQUIRE_SERIAL_LOCK || strlen(cfg.deviceSerial) == 0) {
+    return true;
+  }
+  String nonceStr = server.header("X-Auth-Nonce");
+  String sigStr   = server.header("X-Auth-Sig");
+  nonceStr.trim();
+  sigStr.trim();
+  if (nonceStr.length() != 32 || sigStr.length() != 64) {
+    recordAuthFailure(now);
+    server.sendHeader("Connection", "close");
+    server.send(401, "application/json", "{\"error\":\"HMAC_REQUIRED\",\"message\":\"Header X-Auth-Nonce & X-Auth-Sig wajib valid.\"}");
+    return false;
+  }
+  int matchedSlot = -1;
+  for (uint8_t i = 0; i < CAR_HTTP_NONCE_SLOTS; i++) {
+    if (carHttpNonceRing[i].nonce[0] != '\0' &&
+        elapsedSince(now, carHttpNonceRing[i].issuedAtMs) <= CAR_HTTP_NONCE_TTL_MS &&
+        constantTimeEqualsHex(carHttpNonceRing[i].nonce, nonceStr.c_str(), 32)) {
+      matchedSlot = (int)i;
+      break;
+    }
+  }
+  if (matchedSlot < 0) {
+    recordAuthFailure(now);
+    char freshNonce[33];
+    issueCarHttpNonce(freshNonce);
+    server.sendHeader("Connection", "close");
+    server.sendHeader("X-Next-Nonce", freshNonce);
+    server.send(401, "application/json", "{\"error\":\"NONCE_INVALID\",\"message\":\"Nonce kedaluwarsa atau sudah terpakai.\"}");
+    return false;
+  }
+  String normCmd = rawCmdPath;
+  while (normCmd.startsWith("/")) normCmd.remove(0, 1);
+  normCmd.trim();
+  normCmd.toLowerCase();
+  String msg = nonceStr;
+  msg.toLowerCase();
+  msg += ':';
+  msg += normCmd;
+  char expectedHex[65];
+  computeHmacSha256Hex(cfg.deviceSerial, msg.c_str(), expectedHex);
+  if (!constantTimeEqualsHex(sigStr.c_str(), expectedHex, 64)) {
+    recordAuthFailure(now);
+    server.sendHeader("Connection", "close");
+    server.send(401, "application/json", "{\"error\":\"HMAC_INVALID\",\"message\":\"Tanda tangan HMAC tidak valid.\"}");
+    return false;
+  }
+  carHttpNonceRing[matchedSlot].nonce[0] = '\0';
+  carHttpNonceRing[matchedSlot].issuedAtMs = 0;
+  resetAuthFailures();
+  char nextNonce[33];
+  issueCarHttpNonce(nextNonce);
+  server.sendHeader("X-Next-Nonce", nextNonce);
+  return true;
+}
+
 void daftarkanRoutes() {
-  static const char* COLLECTED_HEADERS[] = { "X-Firmware-MD5" };
-  server.collectHeaders(COLLECTED_HEADERS, static_cast<size_t>(1));
+  static const char* COLLECTED_HEADERS[] = { "X-Firmware-MD5", "X-Auth-Nonce", "X-Auth-Sig" };
+  server.collectHeaders(COLLECTED_HEADERS, static_cast<size_t>(3));
 
   server.on("/", HTTP_GET, handleSetupPage);
   server.on("/setup/save", HTTP_POST, []() { handleCarProvisionWifi(true); });
   server.on("/setup/info", HTTP_GET, handleCarSetupInfo);
+  server.on("/auth/nonce", HTTP_GET, handleCarAuthNonce);
 
   // Daftarkan endpoint OTA (mendukung /<SERIAL>ota dan /<SERIAL>/ota, case-insensitive)
   registerCarSerialCaseOta(cfg.deviceSerial);
 
-  // Dispatcher utama case-insensitive untuk seluruh endpoint serial-prefixed (GET & POST):
-  // mencakup sistem/status, sistem/info, semua kontrol pintu/mesin/AC/sein/sirine/fitur/RF,
-  // seluruh perintah AUX (bagasi/buka, aux/1, aux/2, aux/cfg/..., aux/window_up/down/welcome),
-  // starter/lepas, startercal, rfstate/rflearn/rfcancel/rfclear, setup/wifi & setup/resetwifi.
+  // Dispatcher utama case-insensitive untuk HTTP HMAC (/cmd/<perintah>) & utilitas serial-prefixed
   server.onNotFound([]() {
     String uri = server.uri();
     if (uri.equalsIgnoreCase("/favicon.ico") || uri.equalsIgnoreCase("/robots.txt")) {
@@ -529,6 +622,26 @@ void daftarkanRoutes() {
     while (normUri.startsWith("/")) normUri.remove(0, 1);
     normUri.replace("%20", " ");
 
+    // 1) Jalur HTTP + HMAC-SHA256 Anti-Replay: GET /cmd/<perintah>
+    if (server.method() == HTTP_GET && startsWithIgnoreCase(normUri, "cmd/")) {
+      String subCmd = normUri.substring(4);
+      while (subCmd.startsWith("/")) subCmd.remove(0, 1);
+      subCmd.trim();
+      if (!verifyAndConsumeCarHttpHmac(subCmd)) return;
+      if (subCmd.length() == 0 || subCmd.equalsIgnoreCase("sistem/status")) {
+        kirimHttpStatus();
+        return;
+      }
+      if (subCmd.equalsIgnoreCase("sistem/info")) {
+        handleCarHandshake();
+        return;
+      }
+      eksekusiPerintah(subCmd);
+      kirimHttpStatus();
+      return;
+    }
+
+    // 2) Jalur Serial-Prefixed (Setup, OTA, RF Web Portal, Discovery/Status; kontrol plaintext diblokir saat HTTP_HMAC_REQUIRED=true)
     String prefix(cfg.deviceSerial);
     if (prefix.length() > 0 && startsWithIgnoreCase(normUri, prefix)) {
       String subCmd = normUri.substring(prefix.length());
@@ -566,10 +679,16 @@ void daftarkanRoutes() {
         if (subCmd.equalsIgnoreCase("rfcancel")) { handleCarRfCancel();    return; }
         if (subCmd.equalsIgnoreCase("rfclear"))  { handleCarRfClear();     return; }
 
+#if HTTP_HMAC_REQUIRED
+        server.sendHeader("Connection", "close");
+        server.send(403, "application/json", "{\"error\":\"HTTP_HMAC_REQUIRED\",\"message\":\"Gunakan jalur /cmd/<perintah> dengan HMAC-SHA256.\"}");
+        return;
+#else
         if (!checkCarHttpAllowed()) return;
         eksekusiPerintah(subCmd);
         kirimHttpStatus();
         return;
+#endif
       }
     }
 

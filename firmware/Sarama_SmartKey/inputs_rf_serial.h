@@ -298,7 +298,6 @@ void updateTimersAndSafety(unsigned long now) {
       : (unsigned long)cfg.fuelPumpDelayMs;
     if (elapsed >= (pumpWaitMs - BYPASS_PRE_STARTER_MS)) {
       setRelay(PIN_RELAY_STANDAR, true);
-      setRelay(PIN_RELAY_REM, true);
     }
     if (elapsed >= pumpWaitMs) {
       starterOn = true;
@@ -314,6 +313,19 @@ void updateTimersAndSafety(unsigned long now) {
     if (elapsedSince(now, dsTimerMs) >= crankDurMs) {
       stopStarterOutputKeepKontak();
       dsPhase = DS_IDLE;
+      broadcastWsStatus();
+    }
+  }
+
+  // Timer Pemanasan Mesin Native (tetap mati otomatis & aman meski HP padam/terputus)
+  if (warmupActive && (long)(now - warmupEndAtMs) >= 0) {
+    warmupActive = false;
+    warmupEndAtMs = 0;
+    Serial.println(F("[WARMUP] Waktu pemanasan selesai -> mematikan mesin secara otomatis."));
+    if (kontakOn && !physicalKeyOwnsKontak) {
+      actionKontakOff();
+      forceBeepCount(2);
+    } else {
       broadcastWsStatus();
     }
   }
@@ -364,6 +376,8 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
           // Jeda >=1,5 dtk dari kontakTurnedOnAtMs memastikan bukan feedback relay D6 sesaat.
           physicalKeyOwnsKontak = true;
           smartKeyStarterActive = false;
+          warmupActive = false;
+          warmupEndAtMs = 0;
           setRelay(PIN_RELAY_STANDAR, false); // Kembalikan fungsi switch standar samping asli pabrik & hemat arus koil relay
           if (hotspotCountdownWarnActive) {
             hotspotCountdownWarnActive = false;
@@ -388,7 +402,6 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
           setRelay(PIN_RELAY_KONTAK, false);
           setRelay(PIN_RELAY_STARTER, false);
           setRelay(PIN_RELAY_STANDAR, false);
-          setRelay(PIN_RELAY_REM, false);
           cancelFinderSequence();
           disarmBeepHardwareCutoff();
           hotspotCountdownWarnActive = false;
@@ -642,7 +655,7 @@ void updatePhysicalInputsAndTamper(unsigned long now) {
   }
 
   static bool vibArmingGraceDone = false;
-  bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn;
+  bool canMonitorVibration = ENABLE_VIBRATION_SENSOR_D0 && cfg.vibrationSensorOn && cfg.modeAman && !kontakOn && !bengkelModeActive;
   vibDiagCanMonitor = canMonitorVibration;
   vibDiagAudioBusy  = audioOrRelayBusy;
   if (!canMonitorVibration) {

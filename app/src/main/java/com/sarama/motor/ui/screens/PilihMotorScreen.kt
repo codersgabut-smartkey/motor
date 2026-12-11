@@ -1,9 +1,7 @@
 package com.sarama.motor.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -41,7 +37,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -76,19 +71,11 @@ import com.sarama.motor.ui.components.SmartParkingCard
 import com.sarama.motor.ui.theme.JetBrainsMonoFamily
 import com.sarama.motor.ui.theme.StatusOnline
 import com.sarama.motor.ui.theme.StatusOnlineLight
-import com.sarama.motor.ui.theme.StatusWarning
-import com.sarama.motor.ui.theme.StatusWarningLight
 import com.sarama.motor.ui.theme.isCockpitDarkTheme
 import com.sarama.motor.viewmodel.WifiMotorUiState
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 private val MotorCardShape = RoundedCornerShape(24.dp)
 private val MotorThumbShape = RoundedCornerShape(18.dp)
-private val MotorServiceStripShape = RoundedCornerShape(14.dp)
 
 @Composable
 fun PilihMotorScreen(
@@ -106,7 +93,6 @@ fun PilihMotorScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val todayFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("id-ID")) }
     var editingMotor by remember { mutableStateOf<MotorEntity?>(null) }
     var showEditorDialog by remember { mutableStateOf(false) }
     var motorPendingDelete by remember { mutableStateOf<MotorEntity?>(null) }
@@ -129,9 +115,9 @@ fun PilihMotorScreen(
                 SaramaPageHeader(
                     title = if (isCar) "Garasi Mobil" else "Garasi Motor",
                     subtitle = if (isCar) {
-                        "Lokasi parkir GPS, profil AUTORA PRO, dan catatan servis."
+                        "Lokasi parkir GPS dan profil unit mobil."
                     } else {
-                        "Lokasi parkir GPS, profil unit motor, dan catatan servis."
+                        "Lokasi parkir GPS dan profil unit motor."
                     },
                     isCarMode = isCar,
                     isConnected = uiState.isModuleConnected
@@ -195,7 +181,7 @@ fun PilihMotorScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Garasi masih kosong (0 unit). Tambahkan profil ${SaramaDesignTokens.vehicleNounLower(uiState.isCarMode)} Anda untuk menyimpan nama, nomor plat, kode perangkat, dan riwayat ganti oli.",
+                                text = "Garasi masih kosong (0 unit). Tambahkan profil ${SaramaDesignTokens.vehicleNounLower(uiState.isCarMode)} Anda untuk menyimpan nama, nomor plat, dan kode perangkat.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -228,15 +214,6 @@ fun PilihMotorScreen(
                         onEdit = {
                             editingMotor = motor
                             showEditorDialog = true
-                        },
-                        onQuickResetOilToday = {
-                            val todayLabel = todayFormatter.format(Date())
-                            onSaveMotor(motor.copy(lastOilChangeDate = todayLabel), false)
-                            Toast.makeText(
-                                context,
-                                "Tanggal ganti oli ${motor.name} dicatat hari ini ($todayLabel).",
-                                Toast.LENGTH_SHORT
-                            ).show()
                         },
                         onDelete = { motorPendingDelete = motor }
                     )
@@ -353,7 +330,7 @@ fun PilihMotorScreen(
             },
             text = {
                 Text(
-                    text = "Profil \"${targetMotor.name}\" beserta catatan servis dan riwayat ganti oli akan dihapus permanen."
+                    text = "Profil \"${targetMotor.name}\" akan dihapus permanen."
                 )
             },
             confirmButton = {
@@ -391,7 +368,6 @@ private fun MotorProfileCard(
     canDelete: Boolean,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
-    onQuickResetOilToday: () -> Unit,
     onDelete: () -> Unit
 ) {
     val effectiveSerial = motor.serialNumber.ifBlank { fallbackGlobalSerial }
@@ -597,136 +573,9 @@ private fun MotorProfileCard(
                 }
             }
 
-            if (motor.hasServiceRecord) {
-                val kmFormatter = remember { NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID")) }
-                val daysElapsed = remember(motor.lastOilChangeDate) {
-                    computeElapsedDaysSinceDate(motor.lastOilChangeDate)
-                }
-                val onlineTint = if (isDark) StatusOnline else StatusOnlineLight
-                val warningTint = if (isDark) StatusWarning else StatusWarningLight
-                val (statusLabel, statusTint) = when {
-                    daysElapsed != null && daysElapsed >= 60 -> "Perlu Ganti" to MaterialTheme.colorScheme.error
-                    daysElapsed != null && daysElapsed >= 45 -> "Segera Ganti" to warningTint
-                    daysElapsed == 0 -> "Hari ini" to onlineTint
-                    daysElapsed != null -> "$daysElapsed hr lalu" to onlineTint
-                    else -> "Terjadwal" to primaryColor
-                }
-                val summaryParts = remember(motor.lastOilChangeKm, motor.nextOilChangeKm, motor.lastOilChangeDate) {
-                    buildList {
-                        if (motor.lastOilChangeKm > 0) {
-                            add("Oli ${kmFormatter.format(motor.lastOilChangeKm)} → ${kmFormatter.format(motor.nextOilChangeKm)} km")
-                        }
-                        if (motor.lastOilChangeDate.isNotBlank()) {
-                            add(motor.lastOilChangeDate)
-                        }
-                    }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = MotorServiceStripShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("motor_service_strip_${motor.id}")
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Build,
-                                contentDescription = "Catatan servis & ganti oli",
-                                tint = statusTint,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                if (summaryParts.isNotEmpty()) {
-                                    Text(
-                                        text = summaryParts.joinToString(" • "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                if (motor.serviceNotes.isNotBlank()) {
-                                    Text(
-                                        text = motor.serviceNotes,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Surface(
-                                color = statusTint.copy(alpha = 0.14f),
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = statusTint,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (daysElapsed != null) {
-                            val progress = (daysElapsed / 60f).coerceIn(0.05f, 1f)
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                color = statusTint,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CircleShape)
-                            )
-                            if (daysElapsed >= 1) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    Surface(
-                                        onClick = onQuickResetOilToday,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = CircleShape,
-                                        modifier = Modifier.testTag("btn_quick_reset_oil_${motor.id}")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Today,
-                                                contentDescription = "Catat ganti oli hari ini",
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = "Catat Ganti Oli Hari Ini",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
 
-            // Explicit Quick Action Bar (Pakai / Aktif, Edit & Servis, Hapus)
+            // Explicit Quick Action Bar (Pakai / Aktif, Ubah, Hapus)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -782,7 +631,7 @@ private fun MotorProfileCard(
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Ubah & Oli", style = MaterialTheme.typography.labelMedium)
+                    Text("Ubah", style = MaterialTheme.typography.labelMedium)
                 }
 
                 if (canDelete) {
@@ -802,36 +651,4 @@ private fun MotorProfileCard(
             }
         }
     }
-}
-
-private val OIL_DATE_PATTERNS = listOf(
-    "dd/MM/yyyy",
-    "d/M/yyyy",
-    "dd-MM-yyyy",
-    "d-M-yyyy",
-    "yyyy-MM-dd",
-    "dd MMM yyyy",
-    "d MMM yyyy",
-    "dd MMMM yyyy"
-)
-
-private fun computeElapsedDaysSinceDate(rawDate: String): Int? {
-    val clean = rawDate.trim()
-    if (clean.isEmpty()) return null
-    val locales = listOf(Locale.forLanguageTag("id-ID"), Locale.US)
-    for (pattern in OIL_DATE_PATTERNS) {
-        for (locale in locales) {
-            try {
-                val parser = SimpleDateFormat(pattern, locale).apply { isLenient = false }
-                val parsed = parser.parse(clean) ?: continue
-                val diffMs = System.currentTimeMillis() - parsed.time
-                if (diffMs >= 0L) {
-                    return TimeUnit.MILLISECONDS.toDays(diffMs).toInt()
-                }
-            } catch (_: Exception) {
-                // try next pattern
-            }
-        }
-    }
-    return null
 }

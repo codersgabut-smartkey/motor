@@ -34,6 +34,7 @@ const char*    SETUP_AP_PREFIX   = "SmartKey_Setup_";
 // - true : Mode Retail Terkunci (wajib cetak stiker/kartu Serial unik -> sandi = Serial unit & /setup/info tidak kirim plaintext)
 #define        COMMERCIAL_LOCKED_SETUP_AP false
 #define        SETUP_AP_USE_SERIAL_PASS   COMMERCIAL_LOCKED_SETUP_AP
+#define        HTTP_HMAC_REQUIRED         false // Mode transisi ESP8266: dukung HTTP HMAC /cmd/... sekaligus legacy /<SERIAL>/...
 const char*    SETUP_AP_PASS     = "srmkey1234"; // Sandi cadangan WPA2 minimal 8 karakter bila COMMERCIAL_LOCKED_SETUP_AP = false
 const unsigned long SETUP_AP_IDLE_TIMEOUT_MS = 600000UL; // 10 menit tanpa aktivitas di Setup AP -> keluar otomatis demi keamanan
 const uint16_t HTTP_PORT          = 80;
@@ -45,7 +46,6 @@ const char*    UDP_DISCOVERY_MAGIC = "BIKORA_DISCOVER_V1";
 #define PIN_RELAY_KONTAK         D6   // GPIO12 -> IC2 IN2/OUT2 -> Relay KONTAK (Active-HIGH)
 #define PIN_RELAY_STARTER        D5   // GPIO14 -> IC2 IN1/OUT1 -> Relay STARTER + REM paralel (Active-HIGH)
 #define PIN_RELAY_STANDAR        D7   // GPIO13 -> IC2 IN5/OUT5 -> Relay STANDAR (Active-HIGH, bypass standar samping saat kontrol App/RF)
-#define PIN_RELAY_REM            255  // NC di PCB (koil Relay REM paralel dgn STARTER di D5; 255 = no-op agar pre-delay tidak menyalakan D5 lebih awal)
 #define PIN_VIBRATION_SENSOR     D0   // GPIO16 -> Sensor Getar HW-072 (DO Output) tanpa ubah PCB (D0 NC di V3.0, pakai INPUT_PULLDOWN_16)
 #define ENABLE_VIBRATION_SENSOR_D0  true  // Set false jika sensor getar HW-072 belum dipasang atau ingin dinonaktifkan sementara
 #define VIBRATION_SENSOR_ACTIVE_LOW false // HW-072 (SW-420 + LM393): diam = LOW (LED DO padam), bergetar = HIGH (LED DO menyala)
@@ -76,6 +76,12 @@ const unsigned long FUEL_PUMP_MAX_MS           = 4000UL;      // Batas atas jeda
 const unsigned long AUTO_CRANK_MS              = 1000UL;      // Default durasi crank otomatis 1,0 dtk (dapat dikalibrasi 400..2500ms di EEPROM)
 const unsigned long STARTER_CRANK_MIN_MS       = 400UL;       // Batas minimum durasi crank otomatis (Honda ACG / starter ringan)
 const unsigned long STARTER_CRANK_MAX_MS       = 2500UL;      // Batas aman maksimum durasi crank otomatis (anti overheat dinamo)
+const uint8_t       STARTER_COOLDOWN_MAX_CRANKS = 3;          // Maks 3x crank berturut dalam 20 dtk -> jeda pendinginan dinamo 5 dtk
+const unsigned long STARTER_COOLDOWN_WINDOW_MS = 20000UL;
+const unsigned long STARTER_COOLDOWN_LOCK_MS   = 5000UL;
+const unsigned long WARMUP_DEFAULT_MS          = 180000UL;    // Default pemanasan mesin native 3 menit (auto-cutoff aman meski HP padam)
+const unsigned long WARMUP_MIN_MS              = 30000UL;     // Minimum 30 detik
+const unsigned long WARMUP_MAX_MS              = 600000UL;    // Maksimum 10 menit
 const unsigned long JOK_PULSE_MS               = 1000UL;      // Durasi pulsa selenoid jok (1,0 detik)
 const unsigned long MODE_AMAN_ALARM_MS         = 10000UL;     // Durasi sirine saat kontak D2 dipaksa ON di Mode Aman
 const unsigned long ALARM_ON_MS                = 180UL;       // Durasi ON sirine alarm Mode Aman (SFM-27 Active 95dB + Relay)
@@ -115,9 +121,6 @@ const unsigned long FINDER_BURST_GAP_MS        = 3000UL;      // Jeda 3 detik an
 const uint8_t       FINDER_TOTAL_BURSTS        = 3;           // 3 siklus Finder Motor (3 beep pendek, jeda 3 dtk, 3x berturut-turut)
 
 // --- Parameter Sistem Internal ---
-const uint8_t       EEPROM_MAGIC_V1                  = 0xC4;
-const uint8_t       EEPROM_MAGIC_V2                  = 0xC5;
-const uint8_t       EEPROM_MAGIC_V3                  = 0xC6;
 const uint8_t       EEPROM_MAGIC_V4                  = 0xC7;
 const uint8_t       EEPROM_MAGIC                     = 0xC8;
 const unsigned long EEPROM_DEBOUNCE_MS               = 4500UL;

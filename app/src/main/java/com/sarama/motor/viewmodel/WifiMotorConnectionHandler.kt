@@ -194,6 +194,9 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
             if (event.vibrationSensorOn != null && inFlightVibrationSensorSeq == 0L && event.vibrationSensorOn != currentSettings.vibrationSensorEnabled) {
                 repository.updateVibrationSensorEnabled(event.vibrationSensorOn)
             }
+            if (event.valetModeOn != null && event.valetModeOn != currentSettings.valetModeEnabled) {
+                repository.updateValetModeEnabled(event.valetModeOn)
+            }
 
             val prevStateBeforePush = transientState.value
             val validThreshold = event.rssiThreshold?.takeIf { it in -95..-40 }
@@ -206,15 +209,19 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                 null
             }
 
-            val shouldStopWarmUp = parsed != null &&
-                (parsed.triggerAlertVibration || !parsed.ignitionOn) &&
+            val warmUpElapsedSec = (prevStateBeforePush.warmUpTimer.totalSeconds - prevStateBeforePush.warmUpTimer.remainingSeconds)
+                .coerceAtLeast(0)
+            // 10s grace period covers max fuel-pump delay (4s) + max crank duration (2.5s) + margin before firmware sets warmup=true
+            val firmwareCancelledWarmUp = event.firmwareWarmupOn == false && warmUpElapsedSec >= 10
+            val shouldStopWarmUp = prevStateBeforePush.warmUpTimer.isRunning &&
                 inFlightIgnitionSeq == 0L &&
                 !warmUpAutoShutdownInFlight &&
-                prevStateBeforePush.warmUpTimer.isRunning
+                ((parsed != null && (parsed.triggerAlertVibration || !parsed.ignitionOn)) || firmwareCancelledWarmUp)
             if (shouldStopWarmUp) {
                 warmUpEndElapsedMs = 0L
                 warmUpJob?.cancel()
                 warmUpJob = null
+                com.sarama.motor.service.WarmUpTimerService.cancelKeepRunning(repository.appContext)
             }
             if (parsed != null && parsed.triggerAlertVibration) {
                 engineStartedInCycle = false
@@ -240,7 +247,7 @@ internal suspend fun WifiMotorViewModel.handleWsEvent(event: WsModuleEvent) {
                     walkAwayAlertMessage = null,
                     lastCommandLatencyMs = stableLatency,
                     moduleRssi = stableRssi,
-                    moduleBatteryVolts = event.batteryVolts,
+                    moduleBatteryVolts = event.batteryVolts ?: current.moduleBatteryVolts,
                     moduleCrankMinVolts = event.crankMinVolts ?: current.moduleCrankMinVolts,
                     moduleTempC = event.moduleTempC ?: current.moduleTempC,
                     isBleActive = isBlePush || event.bleConnected == true || repository.isBleConnectedAndAuthed(),
@@ -1248,7 +1255,7 @@ internal fun WifiMotorViewModel.performStartAutoReconnectLoop(immediate: Boolean
                                     isBackgroundPoll = true
                                 )
                                 if (cmdResult is MotorCommandResult.Success) {
-                                    saveVerifiedIpToDataStore(host.ip, host.port, cmdResult)
+                                    saveVerifiedIpToDataStore(host.ip, host.port, cmdResult, silent = true)
                                     sweepFound = true
                                     reconnected = true
                                     break

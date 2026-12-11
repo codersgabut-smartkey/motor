@@ -50,23 +50,29 @@ enum class MotorAction(
     IGNITION_OFF("Kontak Motor OFF", "kontak/off"),
     STARTER_PRESS("Starter (Tekan)", "starter/tekan"),
     STARTER_RELEASE("Starter (Lepas)", "starter/lepas"),
-    DIRECT_START("Nyalakan Mesin", "mesin/start"),
-    ENGINE_START("Nyalakan Mesin", "mesin/start"),
+    DIRECT_START("Starter", "mesin/start"),
+    ENGINE_START("Starter", "mesin/start"),
     MODE_AMAN("Mode Aman", "keamanan/aman"),
     MODE_NORMAL("Mode Normal", "keamanan/normal"),
     SEAT("Buka Jok", "jok/buka"),
-    AUTO_START_ON("Proximity ON", "fitur/proximity/on"),
-    AUTO_START_OFF("Proximity OFF", "fitur/proximity/off"),
-    SLEEP("Mode Hemat Aki", "daya/hemat"),
+    AUTO_START_ON("Auto-Start ON", "fitur/proximity/on"),
+    AUTO_START_OFF("Auto-Start OFF", "fitur/proximity/off"),
+    SLEEP("Hemat Daya", "daya/hemat"),
     SILENCE("Mode Senyap", "fitur/senyap/on"),
     SOUND("Mode Bersuara", "fitur/senyap/off"),
     REMOTE_ON("Remote RF ON", "fitur/remote_rf/on"),
     REMOTE_OFF("Remote RF OFF", "fitur/remote_rf/off"),
     VIBRATION_SENSOR_ON("Sensor Getar ON", "fitur/getar/on"),
     VIBRATION_SENSOR_OFF("Sensor Getar OFF", "fitur/getar/off"),
-    JARAK_PLUS("Jarak Proximity Jauh", "fitur/proximity/jauh"),
-    JARAK_MIN("Jarak Proximity Dekat", "fitur/proximity/dekat"),
+    VALET_ON("Mode Bengkel ON", "fitur/bengkel/on"),
+    VALET_OFF("Mode Bengkel OFF", "fitur/bengkel/off"),
+    WARMUP_START("Pemanasan Mesin", "mesin/pemanasan"),
+    WARMUP_CANCEL("Batal Pemanasan", "mesin/pemanasan/batal"),
+    JARAK_PLUS("Jarak Auto-Start Jauh", "fitur/proximity/jauh"),
+    JARAK_MIN("Jarak Auto-Start Dekat", "fitur/proximity/dekat"),
     FIND_MOTOR("Cari Motor", "pencarian/bunyi"),
+    WIFI_ON("Bangunkan WiFi / Hotspot", "wifi/on"),
+    WIFI_OFF("Matikan WiFi (Hemat Daya)", "wifi/off"),
     // Aksi Khusus Modul Mobil (AUTORA PRO V1.0 / PCB V4.3 Box X3)
     CAR_LOCK("Kunci Pintu", "pintu/kunci"),
     CAR_UNLOCK("Buka Pintu", "pintu/buka"),
@@ -95,7 +101,10 @@ enum class MotorAction(
     CAR_PROXIMITY_ON("Proximity Mobil ON", "fitur/proximity/on"),
     CAR_PROXIMITY_OFF("Proximity Mobil OFF", "fitur/proximity/off"),
     CAR_SILENT_ON("Senyap Mobil ON", "fitur/senyap/on"),
-    CAR_SILENT_OFF("Senyap Mobil OFF", "fitur/senyap/off");
+    CAR_SILENT_OFF("Senyap Mobil OFF", "fitur/senyap/off"),
+    CAR_VALET_ON("Mode Bengkel Mobil ON", "fitur/bengkel/on"),
+    CAR_VALET_OFF("Mode Bengkel Mobil OFF", "fitur/bengkel/off"),
+    CAR_WARMUP_CANCEL("Batal Pemanasan Mobil", "mesin/pemanasan/batal");
 
     val isCarOnlyAction: Boolean
         get() = name.startsWith("CAR_")
@@ -104,16 +113,22 @@ enum class MotorAction(
         get() = this == SEAT ||
             this == FIND_MOTOR ||
             this == SLEEP ||
-            this == STARTER_PRESS ||
-            this == STARTER_RELEASE ||
             this == DIRECT_START ||
             this == ENGINE_START ||
             this == IGNITION_ON ||
             this == IGNITION_OFF ||
             this == MODE_AMAN ||
             this == MODE_NORMAL ||
+            this == AUTO_START_ON ||
+            this == AUTO_START_OFF ||
+            this == SILENCE ||
+            this == SOUND ||
             this == VIBRATION_SENSOR_ON ||
             this == VIBRATION_SENSOR_OFF ||
+            this == VALET_ON ||
+            this == VALET_OFF ||
+            this == WARMUP_START ||
+            this == WARMUP_CANCEL ||
             this == JARAK_PLUS ||
             this == JARAK_MIN
 }
@@ -361,7 +376,12 @@ internal class WifiMotorCommandRunner(
             triggerInstantActionFeedback(action)
         }
 
-        val isEmergencySafetyAction = action == MotorAction.STARTER_RELEASE || action == MotorAction.IGNITION_OFF
+        val isEmergencySafetyAction = action == MotorAction.STARTER_RELEASE ||
+            action == MotorAction.IGNITION_OFF ||
+            action == MotorAction.MODE_AMAN ||
+            action == MotorAction.CAR_ENGINE_STOP ||
+            action == MotorAction.CAR_KONTAK_OFF ||
+            action == MotorAction.CAR_MODE_AMAN
 
         suspend fun runCommandBody(): MotorCommandResult {
             var effectiveTarget = resolveTarget(overrideIp, overridePort)

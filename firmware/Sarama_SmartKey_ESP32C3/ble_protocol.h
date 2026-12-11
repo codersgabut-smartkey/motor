@@ -95,11 +95,11 @@ void notifyBleStatus() {
   } else {
     formatStatusCode5Bit(codeBuf);
   }
-  static char bleStatusBuf[320];
+  static char bleStatusBuf[384];
   int len = snprintf_P(
     bleStatusBuf,
     sizeof(bleStatusBuf),
-    PSTR("{\"type\":\"status\",\"vehicleType\":\"motor\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"rssi\":%d,\"battV\":%.2f,\"crankMinV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":true}"),
+    PSTR("{\"type\":\"status\",\"vehicleType\":\"motor\",\"code\":\"%s\",\"alert\":%s,\"kontak\":%s,\"engineOn\":%s,\"modeAman\":%s,\"remot\":%s,\"autoStart\":%s,\"silent\":%s,\"vibrationSensor\":%s,\"bengkel\":%s,\"warmup\":%s,\"rssi\":%d,\"battV\":%.2f,\"crankMinV\":%.2f,\"tempC\":%.1f,\"battLow\":%s,\"battHigh\":%s,\"ble\":true}"),
     codeBuf,
     alarmTriggered ? "true" : "false",
     kontakOn ? "true" : "false",
@@ -109,6 +109,8 @@ void notifyBleStatus() {
     cfg.autoStartOn ? "true" : "false",
     cfg.silentMode ? "true" : "false",
     cfg.vibrationSensorOn ? "true" : "false",
+    bengkelModeActive ? "true" : "false",
+    warmupActive ? "true" : "false",
     (int)bleLastRssi,
     cachedBatteryVolts,
     lastCrankMinVolts,
@@ -148,6 +150,8 @@ void startBleService() {
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(BIKORA_BLE_SERVICE_UUID);
   adv->setName(bleName);
+  adv->setMinInterval(160); // 100 ms (0.625 ms * 160) — koneksi instan namun hemat aki
+  adv->setMaxInterval(320); // 200 ms (0.625 ms * 320)
   adv->start();
 
   Serial.print(F("[BLE] BLE 5.0 aktif & mengiklankan diri sebagai: "));
@@ -241,7 +245,7 @@ void updateBleService(unsigned long now) {
   discAt = bleDisconnectedAtMs;
   portEXIT_CRITICAL(&bleMux);
   if (discArmed) {
-    if (bleClientConnected || !cfg.autoStartOn || cfg.modeAman || kontakOn || WiFi.status() == WL_CONNECTED) {
+    if (bleClientConnected || !cfg.autoStartOn || cfg.modeAman || kontakOn || bengkelModeActive || WiFi.status() == WL_CONNECTED) {
       portENTER_CRITICAL(&bleMux);
       bleDisconnectAutoLockArmed = false;
       portEXIT_CRITICAL(&bleMux);
@@ -259,7 +263,7 @@ void updateBleService(unsigned long now) {
   static unsigned long lastBleRssiCheckMs = 0;
   static uint8_t bleNearTicks = 0;
   static uint8_t bleAwayTicks = 0;
-  if (!bleClientConnected || !bleClientAuthed || bleConnHandle == 0xFFFF || !cfg.autoStartOn || kontakOn) {
+  if (!bleClientConnected || !bleClientAuthed || bleConnHandle == 0xFFFF || !cfg.autoStartOn || kontakOn || bengkelModeActive) {
     bleNearTicks = 0;
     bleAwayTicks = 0;
     return;

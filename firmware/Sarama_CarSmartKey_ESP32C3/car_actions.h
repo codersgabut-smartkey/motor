@@ -142,6 +142,8 @@ String buildStatusJson(const char* ackId) {
   json += "\"alarm_pintu\":"     + String(alarmPintuAktif ? "true" : "false") + ",";
   json += "\"alarm_rem\":"       + String(alarmRemAktif ? "true" : "false") + ",";
   json += "\"alarm_rem_bunyi\":" + String(alarmRemBunyi ? "true" : "false") + ",";
+  json += "\"bengkel\":"         + String(bengkelModeActive ? "true" : "false") + ",";
+  json += "\"remote_start\":"    + String(remoteStartActive ? "true" : "false") + ",";
   json += "\"handbrake\":"       + String(handbrakeStable ? "true" : "false") + ",";
   json += "\"aux1On\":"          + String((aux1Latched || aux1OffAtMs != 0) ? "true" : "false") + ",";
   json += "\"aux2On\":"          + String((aux2Latched || aux2OffAtMs != 0) ? "true" : "false") + ",";
@@ -170,7 +172,7 @@ String buildStatusJson(const char* ackId) {
 
 String buildCarHandshakeJson() {
   String json;
-  json.reserve(520);
+  json.reserve(560);
   json += F("{\"signal\":\"handshake\",\"device\":\"");
   json += DEVICE_NAME;
   json += F("\",\"vehicleType\":\"" VEHICLE_TYPE "\",\"board\":\"ESP32-C3 SuperMini (Car V4.3 X3)\",\"firmware\":\"" FIRMWARE_VERSION "\",\"wsAck\":true,\"wsChallengeAuth\":true,\"ble\":true,\"requireSerial\":");
@@ -181,15 +183,25 @@ String buildCarHandshakeJson() {
   json += (inSetupApMode ? F("true") : F("false"));
   json += F(",\"wsPort\":");
   json += String((unsigned int)WS_PORT);
-  json += F(",\"capabilities\":{\"ignition\":true,\"starter\":true,\"seat\":false,\"alarm\":true,\"autoStart\":true,\"sleep\":false,\"silence\":true,\"remoteFisik\":true,\"vibrationSensor\":true,\"findMotor\":true,\"ota\":true,\"ble\":true,\"batteryAdc\":true},\"features\":[]}");
+  json += F(",\"capabilities\":{\"ignition\":true,\"starter\":true,\"seat\":false,\"alarm\":true,\"autoStart\":true,\"sleep\":false,\"silence\":true,\"remoteFisik\":true,\"vibrationSensor\":true,\"findMotor\":true,\"valet\":true,\"remoteStartCutoff\":true,\"ota\":true,\"ble\":true,\"batteryAdc\":true},\"features\":[]}");
   return json;
 }
 
 void broadcastStatusAll() {
   String payload = buildStatusJson();
+  String ackPayload;
+  bool hasAckTarget = (wsActiveReplyClient >= 0 && wsActiveReplyAckId != nullptr && wsActiveReplyAckId[0] != '\0');
+  if (hasAckTarget) {
+    ackPayload = buildStatusJson(wsActiveReplyAckId);
+  }
   for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
     if (wsClientAuthed[i]) {
-      webSocket.sendTXT(i, payload);
+      if (hasAckTarget && (int8_t)i == wsActiveReplyClient) {
+        webSocket.sendTXT(i, ackPayload);
+        wsAckReplySent = true;
+      } else {
+        webSocket.sendTXT(i, payload);
+      }
     }
   }
   portENTER_CRITICAL(&bleMux);
@@ -202,12 +214,15 @@ void broadcastStatusAll() {
 // ============================================================================
 void setModeAman(bool aktif) {
   cfg.modeAman = aktif;
-#if PCB_V43_X3
+  if (aktif) {
+    bengkelModeActive  = false;
+    remoteStartActive  = false;
+    remoteStartEndAtMs = 0;
+  }
   if (aktif) {
     if (aux1Latched) { digitalWrite(PIN_AUX1, LOW); aux1Latched = false; aux1OffAtMs = 0; }
     if (aux2Latched) { digitalWrite(PIN_AUX2, LOW); aux2Latched = false; aux2OffAtMs = 0; }
   }
-#endif
   saveConfig();
 }
 
@@ -217,7 +232,6 @@ static inline unsigned long nonZeroDeadlineMs(unsigned long durasiMs) {
 }
 
 void aksiPulseAux1(unsigned long durasiMs) {
-#if PCB_V43_X3
   if (!aux2Latched) {
     digitalWrite(PIN_AUX2, LOW);
     aux2OffAtMs = 0;
@@ -225,11 +239,9 @@ void aksiPulseAux1(unsigned long durasiMs) {
   aux1Latched = false;
   digitalWrite(PIN_AUX1, HIGH);
   aux1OffAtMs = nonZeroDeadlineMs(durasiMs);
-#endif
 }
 
 void aksiBukaBagasi() {
-#if PCB_V43_X3
   if (cfg.aux1BlockIgnOn && kontakHidup) {
     bip(3, 60, 60);
     broadcastStatusAll();
@@ -239,11 +251,9 @@ void aksiBukaBagasi() {
   bip(2, 90, 90);
   kedipSein(2);
   broadcastStatusAll();
-#endif
 }
 
 void aksiPulseAux2(unsigned long durasiMs) {
-#if PCB_V43_X3
   if (!aux1Latched) {
     digitalWrite(PIN_AUX1, LOW);
     aux1OffAtMs = 0;
@@ -251,7 +261,6 @@ void aksiPulseAux2(unsigned long durasiMs) {
   aux2Latched = false;
   digitalWrite(PIN_AUX2, HIGH);
   aux2OffAtMs = nonZeroDeadlineMs(durasiMs);
-#endif
 }
 
 static unsigned long auxDurationForMode(uint8_t mode) {
@@ -265,7 +274,6 @@ static unsigned long auxDurationForMode(uint8_t mode) {
 }
 
 void aksiJalankanAux(uint8_t ch, bool fromAutoTrigger) {
-#if PCB_V43_X3
   uint8_t mode       = (ch == 1) ? cfg.aux1Mode       : cfg.aux2Mode;
   bool    blockIgnOn = (ch == 1) ? cfg.aux1BlockIgnOn : cfg.aux2BlockIgnOn;
   if (mode == 0) return;
@@ -299,11 +307,9 @@ void aksiJalankanAux(uint8_t ch, bool fromAutoTrigger) {
     aux2OffAtMs = nonZeroDeadlineMs(durMs);
   }
   if (!fromAutoTrigger) bip(1, 90, 0);
-#endif
 }
 
 void triggerAuxByEvent(uint8_t triggerEvent) {
-#if PCB_V43_X3
   if (triggerEvent == 0) return;
   if (cfg.aux1Mode != 0 && cfg.aux1Trigger == triggerEvent) {
     aksiJalankanAux(1, true);
@@ -311,11 +317,9 @@ void triggerAuxByEvent(uint8_t triggerEvent) {
   if (cfg.aux2Mode != 0 && cfg.aux2Trigger == triggerEvent) {
     aksiJalankanAux(2, true);
   }
-#endif
 }
 
 void updateAuxOutputs() {
-#if PCB_V43_X3
   unsigned long now = millis();
   bool changed = false;
   if (!aux1Latched && aux1OffAtMs != 0 && (long)(now - aux1OffAtMs) >= 0) {
@@ -329,7 +333,6 @@ void updateAuxOutputs() {
     changed = true;
   }
   if (changed) broadcastStatusAll();
-#endif
 }
 
 void mulaiPulsaPintu(uint8_t pin) {
@@ -348,9 +351,11 @@ void updatePulsaPintu() {
 }
 
 void aksiKunciPintu() {
-  pintuTerkunci      = true;
-  siapBukaProximity  = true;
-  siapKunciProximity = false;
+  pintuTerkunci          = true;
+  carAutoRelockArmed     = false;
+  carAutoRelockStartedMs = 0;
+  siapBukaProximity      = true;
+  siapKunciProximity     = false;
   mulaiPulsaPintu(PIN_KUNCI);
   triggerAuxByEvent(1); // Programmable AUX: Otomatis saat Kunci Pintu
   bip(1, 180, 0);
@@ -366,6 +371,14 @@ void aksiBukaPintu() {
   alarmRemAktif      = false;
   alarmRemBunyi      = false;
   sirineManualAktif  = false;
+  if (!kontakHidup && !mesinHidup && !bengkelModeActive) {
+    // OEM Re-Arm: jika 45 detik setelah Unlock pintu tidak dibuka & kontak tidak ON, kunci kembali otomatis
+    carAutoRelockArmed     = true;
+    carAutoRelockStartedMs = millis();
+  } else {
+    carAutoRelockArmed     = false;
+    carAutoRelockStartedMs = 0;
+  }
   disarmCarBuzCutoff();
   setRelayPin(PIN_BUZZER, false);
   if (!hazardAktif) setRelayPin(PIN_SEIN, false);
@@ -385,11 +398,9 @@ void aksiAcOn() {
     countPushNonRem = 1;
   }
   setRelayPin(PIN_AC, true);
-#if PCB_V43_X3
   if (kontakHidup) {
     setRelayPin(PIN_IG2, true);
   }
-#endif
   bip(1, 150, 0);
   broadcastStatusAll();
 }
@@ -400,9 +411,7 @@ void aksiAcOff() {
     countPushNonRem = 0;
   }
   setRelayPin(PIN_AC, false);
-#if PCB_V43_X3
   setRelayPin(PIN_IG2, false);
-#endif
   bip(1, 150, 0);
   broadcastStatusAll();
 }
@@ -417,9 +426,7 @@ void aksiKontakOn() {
   siapAlarmRem    = true;
   setRelayPin(PIN_KONTAK, true);
   setRelayPin(PIN_AC, true);
-#if PCB_V43_X3
   setRelayPin(PIN_IG2, true);
-#endif
   bip(2, 120, 180);
   broadcastStatusAll();
 }
@@ -428,8 +435,11 @@ static unsigned long crankTimestamps[STARTER_COOLDOWN_MAX_CRANKS] = {0};
 static uint8_t       crankTimestampCount = 0;
 static unsigned long starterCooldownUntilMs = 0;
 
-bool canSafelyCrankEngine(unsigned long now) {
-  if (cfg.modeAman || startState != START_IDLE || mesinHidup || engineDetectedByVolt) {
+bool canSafelyCrankEngine(unsigned long now, bool allowManualReCrank = false) {
+  if (cfg.modeAman || startState != START_IDLE || engineDetectedByVolt) {
+    return false;
+  }
+  if (!allowManualReCrank && mesinHidup) {
     return false;
   }
   if (readBatteryVoltageV() >= BATTERY_ENGINE_RUNNING_V) {
@@ -459,7 +469,7 @@ bool canSafelyCrankEngine(unsigned long now) {
   return true;
 }
 
-void aksiStartMesin() {
+void aksiStartMesin(bool isRemoteStart, unsigned long cutoffMs) {
   unsigned long now = millis();
   if (!canSafelyCrankEngine(now)) {
     broadcastStatusAll();
@@ -473,12 +483,21 @@ void aksiStartMesin() {
   alarmRemAktif = false;
   alarmRemBunyi = false;
   siapAlarmRem  = true;
+  if (isRemoteStart) {
+    unsigned long safeCutoff = constrain(cutoffMs, REMOTE_START_MIN_MS, REMOTE_START_MAX_MS);
+    remoteStartActive  = true;
+    remoteStartEndAtMs = now + safeCutoff;
+    Serial.print(F("[REMOTE_START] Auto-cutoff OEM aktif: "));
+    Serial.print(safeCutoff / 1000UL);
+    Serial.println(F(" dtk."));
+  } else {
+    remoteStartActive  = false;
+    remoteStartEndAtMs = 0;
+  }
 
   setRelayPin(PIN_KONTAK, true);
   setRelayPin(PIN_AC, false);
-#if PCB_V43_X3
   setRelayPin(PIN_IG2, false); // Matikan AC/IG2 saat cranking persis OEM!
-#endif
   bip(2, 120, 180);
   kedipSein(2);
 
@@ -494,15 +513,25 @@ void aksiStartMesin() {
   broadcastStatusAll();
 }
 
+void aksiMatikanMesin(bool autoUnlockPintu);
+
 void updateStartMesin() {
-  if (startState == START_IDLE) return;
   unsigned long now = millis();
+
+  // OEM Remote-Start Auto-Cutoff (10 menit default bila pengemudi tidak kunjung takeover)
+  if (remoteStartActive && mesinHidup && startState == START_IDLE && (long)(now - remoteStartEndAtMs) >= 0) {
+    remoteStartActive  = false;
+    remoteStartEndAtMs = 0;
+    Serial.println(F("[REMOTE_START] Batas waktu pemanasan habis tanpa takeover -> matikan mesin otomatis!"));
+    aksiMatikanMesin(false);
+    return;
+  }
+
+  if (startState == START_IDLE) return;
 
   if (startState == START_WAIT_ECU && elapsedSince(now, startTimer) >= cfg.durasiEcuMs) {
     setRelayPin(PIN_AC, false);
-#if PCB_V43_X3
     setRelayPin(PIN_IG2, false);
-#endif
     acHidup = false;
     setRelayPin(PIN_STARTER, true);
     lastCrankMinVolts = 0.0f;
@@ -532,9 +561,7 @@ void updateStartMesin() {
     }
   } else if (startState == START_WAIT_AC && elapsedSince(now, startTimer) >= DURASI_AC_JEDA_MS) {
     setRelayPin(PIN_AC, true);
-#if PCB_V43_X3
     setRelayPin(PIN_IG2, true); // Hidupkan kembali IG2/AC setelah mesin stabil!
-#endif
     acHidup = true;
     startState = START_IDLE;
     broadcastStatusAll();
@@ -543,7 +570,7 @@ void updateStartMesin() {
 
 void aksiCrankSaja() {
   unsigned long now = millis();
-  if (!canSafelyCrankEngine(now)) {
+  if (!kontakHidup || !canSafelyCrankEngine(now, true)) {
     broadcastStatusAll();
     return;
   }
@@ -552,9 +579,7 @@ void aksiCrankSaja() {
   mesinHidup  = true;
   setRelayPin(PIN_KONTAK, true);
   setRelayPin(PIN_AC, false);
-#if PCB_V43_X3
   setRelayPin(PIN_IG2, false);
-#endif
   setRelayPin(PIN_STARTER, true);
   lastCrankMinVolts = 0.0f;
   startState = START_CRANKING;
@@ -570,15 +595,15 @@ void aksiMatikanMesin(bool autoUnlockPintu) {
   acHidup               = false;
   mesinHidup            = false;
   engineDetectedByVolt  = false;
+  remoteStartActive     = false;
+  remoteStartEndAtMs    = 0;
   countPushNonRem       = 0;
   countPushRem          = 0;
   countInjakRem         = 0;
 
   setRelayPin(PIN_KONTAK, false);
   setRelayPin(PIN_AC, false);
-#if PCB_V43_X3
   setRelayPin(PIN_IG2, false);
-#endif
   setRelayPin(PIN_STARTER, false);
   if (sebelumnyaHidup || sebelumnyaKontak) {
     triggerAuxByEvent(3); // Programmable AUX: Otomatis saat Mesin Mati (Follow Me Home)
@@ -590,6 +615,42 @@ void aksiMatikanMesin(bool autoUnlockPintu) {
   } else {
     broadcastStatusAll();
   }
+}
+
+void aksiModeBengkel(bool aktif) {
+  if (aktif) {
+    bengkelModeActive = true;
+    alarmPintuAktif   = false;
+    alarmRemAktif     = false;
+    alarmRemBunyi     = false;
+    siapAlarmRem      = true;
+    if (cfg.modeAman) {
+      cfg.modeAman = false;
+      saveConfig();
+    }
+    bip(2, 100, 100);
+    Serial.println(F("[BENGKEL] Mode Bengkel/Valet Mobil AKTIF (proximity, alarm pintu/getar/rem nonaktif sementara)."));
+  } else {
+    bengkelModeActive = false;
+    bip(1, 120, 0);
+    Serial.println(F("[BENGKEL] Mode Bengkel/Valet Mobil NONAKTIF."));
+  }
+  broadcastStatusAll();
+}
+
+void aksiPemanasanMobil(unsigned long cutoffMs = REMOTE_START_CUTOFF_MS) {
+  unsigned long safeCutoff = constrain(cutoffMs, REMOTE_START_MIN_MS, REMOTE_START_MAX_MS);
+  if (mesinHidup || engineDetectedByVolt) {
+    // Mesin sudah menyala -> perpanjang/sinkronkan timer auto-cutoff tanpa crank ulang
+    remoteStartActive  = true;
+    remoteStartEndAtMs = millis() + safeCutoff;
+    Serial.print(F("[REMOTE_START] Timer pemanasan diperbarui: "));
+    Serial.print(safeCutoff / 1000UL);
+    Serial.println(F(" dtk."));
+    broadcastStatusAll();
+    return;
+  }
+  aksiStartMesin(true, safeCutoff);
 }
 
 void eksekusiPerintah(String cmd) {
@@ -605,7 +666,8 @@ void eksekusiPerintah(String cmd) {
                      cmd.equalsIgnoreCase("kontak/off") ||
                      cmd.equalsIgnoreCase("starter/lepas") ||
                      cmd.equalsIgnoreCase("keamanan/aman") ||
-                     cmd.equalsIgnoreCase("pencarian/sirine/off");
+                     cmd.equalsIgnoreCase("pencarian/sirine/off") ||
+                     cmd.equalsIgnoreCase("mesin/pemanasan/batal");
   if (!isSafetyCmd && lastCarCmdMs != 0UL && (unsigned long)(now - lastCarCmdMs) < 350UL) {
     broadcastStatusAll(); // Cooldown senyap (tanpa beep error/tabrakan relay)
     return;
@@ -630,10 +692,8 @@ void eksekusiPerintah(String cmd) {
       cfg.aux2Mode       = (uint8_t)constrain(m2, 0, 5);
       cfg.aux2Trigger    = (uint8_t)constrain(t2, 0, 3);
       cfg.aux2BlockIgnOn = (b2 != 0);
-#if PCB_V43_X3
       if (cfg.aux1Mode == 0) { digitalWrite(PIN_AUX1, LOW); aux1Latched = false; aux1OffAtMs = 0; }
       if (cfg.aux2Mode == 0) { digitalWrite(PIN_AUX2, LOW); aux2Latched = false; aux2OffAtMs = 0; }
-#endif
       saveConfig();
       flushConfigNow();
       bip(1, 90, 0);
@@ -644,10 +704,17 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("aux/window_down"))         { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/window"))              { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/welcome"))             { aksiPulseAux2(15000UL); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("mesin/start"))             { aksiStartMesin(); }
+  else if (cmd.equalsIgnoreCase("mesin/start"))             { aksiStartMesin(true); }
+  else if (cmd.equalsIgnoreCase("mesin/pemanasan"))         { aksiPemanasanMobil(REMOTE_START_CUTOFF_MS); }
+  else if (cmd.equalsIgnoreCase("mesin/pemanasan/batal"))   { remoteStartActive = false; remoteStartEndAtMs = 0; bip(1, 90, 0); broadcastStatusAll(); }
+  else if (startsWithIgnoreCase(cmd, "mesin/pemanasan/") || startsWithIgnoreCase(cmd, "mesin/pemanasan ")) {
+    long sec = cmd.substring(16).toInt();
+    unsigned long durMs = (sec > 0) ? ((unsigned long)sec * 1000UL) : REMOTE_START_CUTOFF_MS;
+    aksiPemanasanMobil(durMs);
+  }
   else if (cmd.equalsIgnoreCase("mesin/stop"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("starter/tekan"))           { aksiCrankSaja(); }
-  else if (cmd.equalsIgnoreCase("starter/lepas"))           { setRelayPin(PIN_STARTER, false); if (startState == START_CRANKING) { startState = START_IDLE; } broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("starter/lepas"))           { setRelayPin(PIN_STARTER, false); if (startState == START_CRANKING) { startState = START_WAIT_AC; startTimer = millis(); } broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("kontak/on"))               { aksiKontakOn(); }
   else if (cmd.equalsIgnoreCase("kontak/off"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("ac/on"))                   { aksiAcOn(); }
@@ -659,6 +726,8 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("keamanan/normal"))         { setModeAman(false); aksiBukaPintu(); }
   else if (cmd.equalsIgnoreCase("pencarian/sirine/on"))     { disarmCarBuzCutoff(); buzSisaBip = 0; buzSedangNyala = false; sirineManualAktif = true; sirineManualStartMs = millis(); setRelayPin(PIN_BUZZER, true); buzCutoffTicker.once_ms(SIRINE_MANUAL_MAX_MS, onCarBuzCutoffTimer); kedipSein(3); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("pencarian/sirine/off"))    { disarmCarBuzCutoff(); sirineManualAktif = false; setRelayPin(PIN_BUZZER, false); buzSisaBip = 0; buzSedangNyala = false; alarmPintuAktif = false; alarmRemAktif = false; alarmRemBunyi = false; if (!hazardAktif) setRelayPin(PIN_SEIN, false); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("fitur/bengkel/on"))        { aksiModeBengkel(true); }
+  else if (cmd.equalsIgnoreCase("fitur/bengkel/off"))       { aksiModeBengkel(false); }
   else if (cmd.equalsIgnoreCase("fitur/alarm_rem/on"))      { alarmRemAktif = true; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/alarm_rem/off"))     { alarmRemAktif = false; alarmRemBunyi = false; siapAlarmRem = true; buzSisaBip = 0; broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("fitur/senyap/on"))         { cfg.modeSilent = true; saveConfig(); broadcastStatusAll(); }
