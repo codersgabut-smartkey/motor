@@ -134,7 +134,7 @@ private fun CarQuadrantCockpit(
             ) {
                 CarPanelTile(
                     title = "KUNCI PINTU",
-                    subtitle = if (state.doorsLocked) "Terkunci" else "Sentral",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_lock,
                     accent = palette.neonCyan,
                     isActive = state.doorsLocked,
@@ -148,7 +148,7 @@ private fun CarQuadrantCockpit(
                 Spacer(modifier = Modifier.width(108.dp))
                 CarPanelTile(
                     title = "BUKA PINTU",
-                    subtitle = if (!state.doorsLocked) "Terbuka" else "Sentral",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_unlock,
                     accent = palette.neonGreen,
                     isActive = !state.doorsLocked,
@@ -204,7 +204,7 @@ private fun CarTurbineWingCockpit(
             ) {
                 CarPanelTile(
                     title = "KUNCI\nPINTU",
-                    subtitle = if (state.doorsLocked) "Aktif" else "",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_lock,
                     accent = palette.neonAmber,
                     isActive = state.doorsLocked,
@@ -218,7 +218,7 @@ private fun CarTurbineWingCockpit(
                 Spacer(modifier = Modifier.width(114.dp))
                 CarPanelTile(
                     title = "BUKA\nPINTU",
-                    subtitle = if (!state.doorsLocked) "Terbuka" else "",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_unlock,
                     accent = palette.neonCyan,
                     isActive = !state.doorsLocked,
@@ -323,7 +323,7 @@ private fun CarRadialHubCockpit(
         ) {
             CarPanelTile(
                 title = "KUNCI PINTU",
-                subtitle = if (state.doorsLocked) "Terkunci" else "Kunci",
+                subtitle = "",
                 iconRes = R.drawable.ic_car_lock,
                 accent = palette.neonCyan,
                 isActive = state.doorsLocked,
@@ -336,7 +336,7 @@ private fun CarRadialHubCockpit(
             )
             CarPanelTile(
                 title = "BUKA PINTU",
-                subtitle = if (!state.doorsLocked) "Terbuka" else "Buka",
+                subtitle = "",
                 iconRes = R.drawable.ic_car_unlock,
                 accent = palette.neonGreen,
                 isActive = !state.doorsLocked,
@@ -399,7 +399,7 @@ private fun CarConsoleCockpit(
             ) {
                 CarPanelTile(
                     title = "KUNCI PINTU",
-                    subtitle = if (state.doorsLocked) "Aktif" else "Kunci",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_lock,
                     accent = palette.neonCyan,
                     isActive = state.doorsLocked,
@@ -413,7 +413,7 @@ private fun CarConsoleCockpit(
                 Spacer(modifier = Modifier.width(116.dp))
                 CarPanelTile(
                     title = "BUKA PINTU",
-                    subtitle = if (!state.doorsLocked) "Terbuka" else "Buka",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_unlock,
                     accent = palette.neonGreen,
                     isActive = !state.doorsLocked,
@@ -463,7 +463,7 @@ private fun CarArcHudCockpit(
         ) {
             CarPanelTile(
                 title = "KUNCI PINTU",
-                subtitle = if (state.doorsLocked) "TERKUNCI" else "Kunci",
+                subtitle = "",
                 iconRes = R.drawable.ic_car_lock,
                 accent = palette.neonCyan,
                 isActive = state.doorsLocked,
@@ -476,7 +476,7 @@ private fun CarArcHudCockpit(
             )
             CarPanelTile(
                 title = "BUKA PINTU",
-                subtitle = if (!state.doorsLocked) "TERBUKA" else "Buka",
+                subtitle = "",
                 iconRes = R.drawable.ic_car_unlock,
                 accent = palette.neonGreen,
                 isActive = !state.doorsLocked,
@@ -590,7 +590,7 @@ private fun CarShieldCockpit(
             ) {
                 CarPanelTile(
                     title = "KUNCI PINTU",
-                    subtitle = if (state.doorsLocked) "TERKUNCI" else "Kunci Sentral",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_lock,
                     accent = palette.neonRed,
                     isActive = state.doorsLocked,
@@ -603,7 +603,7 @@ private fun CarShieldCockpit(
                 )
                 CarPanelTile(
                     title = "BUKA PINTU",
-                    subtitle = if (!state.doorsLocked) "TERBUKA" else "Buka Sentral",
+                    subtitle = "",
                     iconRes = R.drawable.ic_car_unlock,
                     accent = palette.neonCyan,
                     isActive = !state.doorsLocked,

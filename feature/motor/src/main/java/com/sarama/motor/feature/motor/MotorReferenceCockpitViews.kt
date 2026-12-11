@@ -125,7 +125,7 @@ private fun SaramaQuadrantMotorCockpit(
             ) {
                 ReferencePanelTile(
                     title = "MODE AMAN",
-                    subtitle = if (actions.lockAman) "Proteksi Aktif" else "Kunci Alarm",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_antitheft,
                     accent = if (palette.isDark) palette.neonAmber else Color(0xFF06B6D4),
                     isActive = actions.lockAman,
@@ -139,7 +139,7 @@ private fun SaramaQuadrantMotorCockpit(
                 Spacer(modifier = Modifier.width(108.dp))
                 ReferencePanelTile(
                     title = "MODE NORMAL",
-                    subtitle = if (!actions.lockAman) "Siap Jalan" else "Buka Kunci",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = !actions.lockAman,
@@ -195,7 +195,7 @@ private fun TurbineWingMotorCockpit(
             ) {
                 ReferencePanelTile(
                     title = "MODE\nAMAN",
-                    subtitle = if (actions.lockAman) "Aktif" else "",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_antitheft,
                     accent = palette.neonAmber,
                     isActive = actions.lockAman,
@@ -209,7 +209,7 @@ private fun TurbineWingMotorCockpit(
                 Spacer(modifier = Modifier.width(114.dp))
                 ReferencePanelTile(
                     title = "MODE\nNORMAL",
-                    subtitle = if (!actions.lockAman) "Siap" else "",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = !actions.lockAman,
@@ -321,7 +321,7 @@ private fun HexagonOrbitalMotorCockpit(
         ) {
             ReferencePanelTile(
                 title = "MODE AMAN",
-                subtitle = if (actions.lockAman) "Aktif" else "Kunci",
+                subtitle = "",
                 iconRes = R.drawable.ic_motor_antitheft,
                 accent = palette.neonCyan,
                 isActive = actions.lockAman,
@@ -334,7 +334,7 @@ private fun HexagonOrbitalMotorCockpit(
             )
             ReferencePanelTile(
                 title = "MODE NORMAL",
-                subtitle = if (!actions.lockAman) "Siap" else "Buka",
+                subtitle = "",
                 iconRes = R.drawable.ic_motor_ignition,
                 accent = palette.neonGreen,
                 isActive = !actions.lockAman,
@@ -399,7 +399,7 @@ private fun ChronoConsoleMotorCockpit(
             ) {
                 ReferencePanelTile(
                     title = "MODE AMAN",
-                    subtitle = if (actions.lockAman) "Aktif" else "Kunci",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_antitheft,
                     accent = palette.neonCyan,
                     isActive = actions.lockAman,
@@ -413,7 +413,7 @@ private fun ChronoConsoleMotorCockpit(
                 Spacer(modifier = Modifier.width(116.dp))
                 ReferencePanelTile(
                     title = "MODE NORMAL",
-                    subtitle = if (!actions.lockAman) "Siap" else "Buka",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonGreen,
                     isActive = !actions.lockAman,
@@ -464,7 +464,7 @@ private fun CyberArcHudMotorCockpit(
         ) {
             ReferencePanelTile(
                 title = "MODE AMAN",
-                subtitle = if (actions.lockAman) "AKTIF" else "Kunci",
+                subtitle = "",
                 iconRes = R.drawable.ic_motor_antitheft,
                 accent = palette.neonCyan,
                 isActive = actions.lockAman,
@@ -477,7 +477,7 @@ private fun CyberArcHudMotorCockpit(
             )
             ReferencePanelTile(
                 title = "MODE NORMAL",
-                subtitle = if (!actions.lockAman) "SIAP" else "Buka",
+                subtitle = "",
                 iconRes = R.drawable.ic_motor_ignition,
                 accent = palette.neonGreen,
                 isActive = !actions.lockAman,
@@ -619,7 +619,7 @@ private fun TacticalShieldMotorCockpit(
             ) {
                 ReferencePanelTile(
                     title = "MODE AMAN",
-                    subtitle = if (actions.lockAman) "TERKUNCI" else "Kunci Alarm",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_antitheft,
                     accent = palette.neonRed,
                     isActive = actions.lockAman,
@@ -632,7 +632,7 @@ private fun TacticalShieldMotorCockpit(
                 )
                 ReferencePanelTile(
                     title = "MODE NORMAL",
-                    subtitle = if (!actions.lockAman) "SIAP JALAN" else "Buka Kunci",
+                    subtitle = "",
                     iconRes = R.drawable.ic_motor_ignition,
                     accent = palette.neonCyan,
                     isActive = !actions.lockAman,
