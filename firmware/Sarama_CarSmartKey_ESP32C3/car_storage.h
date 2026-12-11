@@ -50,12 +50,12 @@ void loadConfig() {
     cfg.rfBuka        = DEFAULT_RF_BUKA;
     cfg.rfMesin       = DEFAULT_RF_MESIN;
     cfg.rfModeAman    = DEFAULT_RF_MODE_AMAN;
-    cfg.aux1Mode       = 1;     // Pulsa 0.8 dtk (Buka Bagasi)
-    cfg.aux1Trigger    = 0;     // Manual
-    cfg.aux1BlockIgnOn = true;  // Aman: blokir saat kontak ON
-    cfg.aux2Mode       = 3;     // Timer 15 dtk (Lampu Sambut)
-    cfg.aux2Trigger    = 2;     // Otomatis saat Buka Pintu
-    cfg.aux2BlockIgnOn = false;
+    cfg.aux1Mode       = 2;     // Permanen OEM: Pulsa 1.5 dtk (Tutup Kaca / Window UP)
+    cfg.aux1Trigger    = 1;     // Permanen OEM: Otomatis saat Kunci Pintu (LOCK)
+    cfg.aux1BlockIgnOn = true;  // Aman OEM: blokir saat kontak ON
+    cfg.aux2Mode       = 2;     // Permanen OEM: Pulsa 1.5 dtk (Buka Kaca / Window DOWN)
+    cfg.aux2Trigger    = 0;     // Permanen OEM: Manual saja (aman saat hujan)
+    cfg.aux2BlockIgnOn = true;  // Aman OEM: blokir saat kontak ON & Mode Aman
     eepromDirty       = true;
     flushConfigNow();
   }

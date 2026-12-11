@@ -689,7 +689,14 @@ void registerRoute(const char* cmdPath, void (*fn)()) {
     server.on(String("/") + cmdPath, HTTP_GET, fn);
   }
   if (strlen(serialActive) > 0) {
-    server.on(String("/") + serialActive + "/" + cmdPath, HTTP_GET, fn);
+    String exactPath = String("/") + serialActive + "/" + cmdPath;
+    server.on(exactPath.c_str(), HTTP_GET, fn);
+    String serialUpper = String(serialActive);
+    serialUpper.toUpperCase();
+    String upperPath = String("/") + serialUpper + "/" + cmdPath;
+    if (upperPath != exactPath) {
+      server.on(upperPath.c_str(), HTTP_GET, fn);
+    }
   }
 }
 

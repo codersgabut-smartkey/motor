@@ -1194,14 +1194,7 @@ class WifiMotorViewModel(
             repository.updateAlarmNotificationEnabled(alarmNotifEnabled)
             repository.updateFirstRunSetupCompleted(true)
             if (cleanSerial.length >= 6) {
-                transientState.update {
-                    it.copy(
-                        isModuleConnected = false,
-                        isWebSocketConnected = false,
-                        connectionState = ConnectionBannerState.Sending("Memverifikasi Kode Perangkat baru...")
-                    )
-                }
-                pollStatusSilently()
+                verifyConnectionWithUpdatedSerial()
             }
             emitCommandFeedback(
                 message = when {

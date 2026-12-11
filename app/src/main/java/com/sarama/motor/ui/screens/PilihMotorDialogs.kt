@@ -329,7 +329,7 @@ internal fun MotorEditorDialog(
                 OutlinedTextField(
                     value = serialNumber,
                     onValueChange = { next ->
-                        serialNumber = next.filter { ch -> ch.isLetterOrDigit() }.take(20)
+                        serialNumber = next.filter { ch -> ch.isLetterOrDigit() }.uppercase().take(20)
                     },
                     label = {
                         Text(if (hasLockedSerial) "Ganti Kode Perangkat (Opsional)" else "Kode Perangkat (Per Motor)")

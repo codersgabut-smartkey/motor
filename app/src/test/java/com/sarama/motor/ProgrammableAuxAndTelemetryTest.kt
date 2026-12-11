@@ -61,14 +61,15 @@ class ProgrammableAuxAndTelemetryTest {
         val aux1 = AuxChannelConfig.defaultAux1()
         val aux2 = AuxChannelConfig.defaultAux2()
 
-        assertEquals("Buka Bagasi", aux1.label)
-        assertEquals(AuxOutputMode.PULSE_SHORT, aux1.mode)
+        assertEquals("Tutup Kaca", aux1.label)
+        assertEquals(AuxOutputMode.PULSE_MED, aux1.mode)
+        assertEquals(AuxAutoTrigger.ON_LOCK, aux1.trigger)
         assertTrue(aux1.blockWhenIgnitionOn)
 
-        assertEquals("Lampu Sambut", aux2.label)
-        assertEquals(AuxOutputMode.TIMER_15S, aux2.mode)
-        assertEquals(AuxAutoTrigger.ON_UNLOCK, aux2.trigger)
-        assertFalse(aux2.blockWhenIgnitionOn)
+        assertEquals("Buka Kaca", aux2.label)
+        assertEquals(AuxOutputMode.PULSE_MED, aux2.mode)
+        assertEquals(AuxAutoTrigger.MANUAL, aux2.trigger)
+        assertTrue(aux2.blockWhenIgnitionOn)
 
         val offConfig = AuxPreset.OFF.config
         assertFalse(offConfig.isEnabled)

@@ -78,7 +78,6 @@ fun PremiumAutomotiveCockpit(
     onSaveCarAuxConfig: (com.sarama.motor.data.AuxChannelConfig, com.sarama.motor.data.AuxChannelConfig) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    var showAuxConfigDialog by remember { mutableStateOf(false) }
     var manualSirenActive by remember { mutableStateOf(false) }
     LaunchedEffect(manualSirenActive, uiState.isModuleConnected, uiState.isCarMode) {
         if (!uiState.isModuleConnected || !uiState.isCarMode) {
@@ -314,7 +313,6 @@ fun PremiumAutomotiveCockpit(
                             },
                             onTriggerAux1 = { onExecuteAction(MotorAction.CAR_AUX1_TRIGGER) },
                             onTriggerAux2 = { onExecuteAction(MotorAction.CAR_AUX2_TRIGGER) },
-                            onOpenAuxConfig = { showAuxConfigDialog = true },
                             onOpenWarmUp = onOpenWarmUpSheet,
                             onToggleSilence = onToggleSilence,
                             onToggleAlarmBrake = {
@@ -330,18 +328,5 @@ fun PremiumAutomotiveCockpit(
                 }
             }
         }
-    }
-
-    if (showAuxConfigDialog) {
-        ProgrammableAuxConfigDialog(
-            initialAux1 = uiState.settings.aux1Config,
-            initialAux2 = uiState.settings.aux2Config,
-            isModuleConnected = uiState.isModuleConnected,
-            onSave = { a1, a2 ->
-                onSaveCarAuxConfig(a1, a2)
-                showAuxConfigDialog = false
-            },
-            onDismiss = { showAuxConfigDialog = false }
-        )
     }
 }

@@ -195,17 +195,17 @@ data class AuxChannelConfig(
 
     companion object {
         fun defaultAux1() = AuxChannelConfig(
-            label = "Buka Bagasi",
-            mode = AuxOutputMode.PULSE_SHORT,
-            trigger = AuxAutoTrigger.MANUAL,
+            label = "Tutup Kaca",
+            mode = AuxOutputMode.PULSE_MED,
+            trigger = AuxAutoTrigger.ON_LOCK,
             blockWhenIgnitionOn = true
         )
 
         fun defaultAux2() = AuxChannelConfig(
-            label = "Lampu Sambut",
-            mode = AuxOutputMode.TIMER_15S,
-            trigger = AuxAutoTrigger.ON_UNLOCK,
-            blockWhenIgnitionOn = false
+            label = "Buka Kaca",
+            mode = AuxOutputMode.PULSE_MED,
+            trigger = AuxAutoTrigger.MANUAL,
+            blockWhenIgnitionOn = true
         )
 
         fun fromStored(raw: String?, fallback: AuxChannelConfig): AuxChannelConfig {

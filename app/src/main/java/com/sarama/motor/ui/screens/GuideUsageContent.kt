@@ -123,12 +123,12 @@ internal val carUsageGuideSteps = listOf(
         id = "control",
         number = "04",
         title = "Kendali Harian Mobil",
-        summary = "Kunci Sentral, ACC, Kontak ON, Starter Momentary, Bagasi, Hazard & Menu Lainnya",
+        summary = "Kunci Sentral, ACC, Kontak ON, Starter Momentary, Power Window, Hazard & Menu Lainnya",
         icon = Icons.Filled.PowerSettingsNew,
         points = listOf(
-            "Kunci Sentral: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci atau membuka seluruh pintu mobil dengan indikator sein.",
+            "Kunci Sentral & Tutup Kaca Otomatis: gunakan tombol Kunci Pintu dan Buka Pintu untuk mengunci/membuka mobil. Kaca otomatis menutup saat pintu dikunci, atau tekan TUTUP KACA di kokpit utama.",
             "ACC, Kontak ON & Starter Momentary: nyalakan kelistrikan kabin (ACC) atau KONTAK ON secara terpisah, lalu tekan & tahan tombol bulat STARTER hingga mesin menyala. Matikan mesin kapan saja lewat tombol KONTAK ON/OFF.",
-            "Menu LAINNYA: fitur tambahan seperti Mode Senyap, Alarm Rem, Remote RF, Mode Bengkel, serta kontrol AUX 1 & AUX 2 tersusun rapi di popup LAINNYA agar kokpit tetap lega 1 layar.",
+            "Menu LAINNYA: fitur tambahan seperti Mode Senyap, Alarm Rem, Remote RF, Mode Bengkel, serta tombol BUKA KACA (ventilasi kabin saat mesin mati) tersusun rapi di popup LAINNYA agar kokpit tetap lega 1 layar.",
             "Peta Parkir Mobil & Navigasi: lokasi parkir mobil tercatat terpisah dari motor, lengkap dengan koordinat Lat/Lon dan pintasan langsung ke Google Maps."
         )
     ),

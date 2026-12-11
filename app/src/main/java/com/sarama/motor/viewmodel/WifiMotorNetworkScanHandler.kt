@@ -568,7 +568,9 @@ internal suspend fun WifiMotorViewModel.verifyConnectionWithUpdatedSerial() {
                 }
                 emitCommandFeedback(message = authMsg, isError = true)
             } else {
-                pollStatusSilently()
+                // Setelah install ulang atau pindah HP, IP bawaan (192.168.43.100) sering belum sesuai
+                // dengan IP DHCP Hotspot HP saat ini — langsung jalankan UDP Discovery + Auto-Scan!
+                quickReconnect(autoFallbackScan = true)
             }
         }
     }

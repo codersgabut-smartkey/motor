@@ -69,7 +69,6 @@ data class CarCockpitCallbacks(
     val onToggleModeAman: () -> Unit,
     val onTriggerAux1: () -> Unit,
     val onTriggerAux2: () -> Unit,
-    val onOpenAuxConfig: () -> Unit,
     val onOpenWarmUp: () -> Unit,
     val onToggleSilence: () -> Unit,
     val onToggleAlarmBrake: () -> Unit = {},

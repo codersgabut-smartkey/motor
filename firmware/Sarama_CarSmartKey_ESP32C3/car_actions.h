@@ -232,90 +232,69 @@ static inline unsigned long nonZeroDeadlineMs(unsigned long durasiMs) {
 }
 
 void aksiPulseAux1(unsigned long durasiMs) {
-  if (!aux2Latched) {
-    digitalWrite(PIN_AUX2, LOW);
-    aux2OffAtMs = 0;
-  }
+  // Saling kunci (interlock): pastikan sinyal BUKA KACA (AUX2) mati sebelum TUTUP KACA aktif
+  digitalWrite(PIN_AUX2, LOW);
+  aux2Latched = false;
+  aux2OffAtMs = 0;
   aux1Latched = false;
   digitalWrite(PIN_AUX1, HIGH);
   aux1OffAtMs = nonZeroDeadlineMs(durasiMs);
 }
 
-void aksiBukaBagasi() {
-  if (cfg.aux1BlockIgnOn && kontakHidup) {
-    bip(3, 60, 60);
-    broadcastStatusAll();
-    return;
-  }
-  aksiPulseAux1(AUX1_TRUNK_PULSE_MS);
-  bip(2, 90, 90);
-  kedipSein(2);
-  broadcastStatusAll();
-}
-
 void aksiPulseAux2(unsigned long durasiMs) {
-  if (!aux1Latched) {
-    digitalWrite(PIN_AUX1, LOW);
-    aux1OffAtMs = 0;
-  }
+  // Saling kunci (interlock): pastikan sinyal TUTUP KACA (AUX1) mati sebelum BUKA KACA aktif
+  digitalWrite(PIN_AUX1, LOW);
+  aux1Latched = false;
+  aux1OffAtMs = 0;
   aux2Latched = false;
   digitalWrite(PIN_AUX2, HIGH);
   aux2OffAtMs = nonZeroDeadlineMs(durasiMs);
 }
 
-static unsigned long auxDurationForMode(uint8_t mode) {
-  switch (mode) {
-    case 1:  return 800UL;
-    case 2:  return 1500UL;
-    case 3:  return 15000UL;
-    case 4:  return 30000UL;
-    default: return 0UL;
-  }
-}
-
-void aksiJalankanAux(uint8_t ch, bool fromAutoTrigger) {
-  uint8_t mode       = (ch == 1) ? cfg.aux1Mode       : cfg.aux2Mode;
-  bool    blockIgnOn = (ch == 1) ? cfg.aux1BlockIgnOn : cfg.aux2BlockIgnOn;
-  if (mode == 0) return;
-  if (blockIgnOn && kontakHidup) {
+void aksiTutupKaca(bool fromAutoTrigger) {
+  // Standar OEM: blokir perintah power window jarak jauh saat kontak/mesin ON
+  if (kontakHidup) {
     if (!fromAutoTrigger) bip(3, 60, 60);
     return;
   }
-  if (mode == 5) {
-    // Saklar Latch ON/OFF
-    if (ch == 1) {
-      aux1Latched = !aux1Latched;
-      aux1OffAtMs = 0;
-      digitalWrite(PIN_AUX1, aux1Latched ? HIGH : LOW);
-    } else {
-      aux2Latched = !aux2Latched;
-      aux2OffAtMs = 0;
-      digitalWrite(PIN_AUX2, aux2Latched ? HIGH : LOW);
-    }
-    if (!fromAutoTrigger) bip(1, 80, 0);
+  aksiPulseAux1(AUX_WINDOW_PULSE_MS);
+  if (!fromAutoTrigger) {
+    bip(1, 90, 0);
+  }
+}
+
+void aksiBukaKaca() {
+  // Standar OEM: hanya manual, diblokir saat kontak/mesin ON atau Mode Aman aktif
+  if (kontakHidup || cfg.modeAman) {
+    bip(3, 60, 60);
     return;
   }
-  unsigned long durMs = auxDurationForMode(mode);
-  if (durMs == 0UL) return;
+  aksiPulseAux2(AUX_WINDOW_PULSE_MS);
+  bip(1, 90, 0);
+}
+
+void aksiBukaBagasi() {
+  // Alias kompatibilitas ke jalur AUX1 (Tutup Kaca OEM)
+  aksiTutupKaca(false);
+  broadcastStatusAll();
+}
+
+void aksiJalankanAux(uint8_t ch, bool fromAutoTrigger) {
   if (ch == 1) {
-    aux1Latched = false;
-    digitalWrite(PIN_AUX1, HIGH);
-    aux1OffAtMs = nonZeroDeadlineMs(durMs);
-  } else {
-    aux2Latched = false;
-    digitalWrite(PIN_AUX2, HIGH);
-    aux2OffAtMs = nonZeroDeadlineMs(durMs);
+    aksiTutupKaca(fromAutoTrigger);
+  } else if (ch == 2) {
+    if (!fromAutoTrigger) {
+      aksiBukaKaca();
+    }
   }
-  if (!fromAutoTrigger) bip(1, 90, 0);
 }
 
 void triggerAuxByEvent(uint8_t triggerEvent) {
-  if (triggerEvent == 0) return;
-  if (cfg.aux1Mode != 0 && cfg.aux1Trigger == triggerEvent) {
-    aksiJalankanAux(1, true);
-  }
-  if (cfg.aux2Mode != 0 && cfg.aux2Trigger == triggerEvent) {
-    aksiJalankanAux(2, true);
+  // Standar OEM Permanen:
+  // - Kunci Pintu (event 1) -> otomatis Tutup Kaca (AUX1)
+  // - Buka Pintu (event 2) / Mesin Mati (event 3) -> TIDAK pernah menurunkan kaca otomatis (aman saat hujan)
+  if (triggerEvent == 1) {
+    aksiTutupKaca(true);
   }
 }
 
@@ -684,26 +663,12 @@ void eksekusiPerintah(String cmd) {
   else if (cmd.equalsIgnoreCase("aux/1"))                   { aksiJalankanAux(1, false); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("aux/2"))                   { aksiJalankanAux(2, false); broadcastStatusAll(); }
   else if (cmd.startsWith("aux/cfg/")) {
-    int m1 = 1, t1 = 0, b1 = 1, m2 = 3, t2 = 2, b2 = 0;
-    if (sscanf(cmd.c_str() + 8, "%d/%d/%d/%d/%d/%d", &m1, &t1, &b1, &m2, &t2, &b2) == 6) {
-      cfg.aux1Mode       = (uint8_t)constrain(m1, 0, 5);
-      cfg.aux1Trigger    = (uint8_t)constrain(t1, 0, 3);
-      cfg.aux1BlockIgnOn = (b1 != 0);
-      cfg.aux2Mode       = (uint8_t)constrain(m2, 0, 5);
-      cfg.aux2Trigger    = (uint8_t)constrain(t2, 0, 3);
-      cfg.aux2BlockIgnOn = (b2 != 0);
-      if (cfg.aux1Mode == 0) { digitalWrite(PIN_AUX1, LOW); aux1Latched = false; aux1OffAtMs = 0; }
-      if (cfg.aux2Mode == 0) { digitalWrite(PIN_AUX2, LOW); aux2Latched = false; aux2OffAtMs = 0; }
-      saveConfig();
-      flushConfigNow();
-      bip(1, 90, 0);
-    }
+    // Permanen OEM: AUX1 = Tutup Kaca (Auto saat LOCK), AUX2 = Buka Kaca (Manual)
     broadcastStatusAll();
   }
-  else if (cmd.equalsIgnoreCase("aux/window_up"))           { aksiPulseAux1(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("aux/window_down"))         { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("aux/window"))              { aksiPulseAux2(AUX2_WINDOW_PULSE_MS); broadcastStatusAll(); }
-  else if (cmd.equalsIgnoreCase("aux/welcome"))             { aksiPulseAux2(15000UL); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("aux/window_up"))           { aksiTutupKaca(false); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("aux/window_down"))         { aksiBukaKaca(); broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("aux/window"))              { aksiBukaKaca(); broadcastStatusAll(); }
   else if (cmd.equalsIgnoreCase("mesin/start"))             { aksiStartMesin(true); }
   else if (cmd.equalsIgnoreCase("mesin/pemanasan"))         { aksiPemanasanMobil(REMOTE_START_CUTOFF_MS); }
   else if (cmd.equalsIgnoreCase("mesin/pemanasan/batal"))   { remoteStartActive = false; remoteStartEndAtMs = 0; bip(1, 90, 0); broadcastStatusAll(); }

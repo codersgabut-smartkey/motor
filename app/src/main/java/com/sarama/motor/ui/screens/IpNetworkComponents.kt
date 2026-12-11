@@ -509,7 +509,7 @@ internal fun WifiProvisioningDialog(
                     OutlinedTextField(
                         value = serialInput,
                         onValueChange = { raw ->
-                            serialInput = raw.filter { it.isLetterOrDigit() }.take(20)
+                            serialInput = raw.filter { it.isLetterOrDigit() }.uppercase().take(20)
                         },
                         label = { Text("Kode Perangkat (Otomatis / Bisa Diubah)") },
                         placeholder = {
