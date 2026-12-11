@@ -547,8 +547,8 @@ internal fun CarPanelTile(
  * Grid Aksi Harian Cepat Khusus Mobil (PCB V4.3 X3 — Opsi A, 0 duplikasi, tetap 1 layar):
  * Dial Tengah: STARTER / MATIKAN (khusus mesin)
  * Baris 1 (Saklar Kunci): ACC | KONTAK ON
- * Baris 2 (Aksi Cepat):   BAGASI | HAZARD | SIRINE
- * Baris 3 (Keamanan):     MODE AMAN | PEMANASAN | LAINNYA (Menu Tersembunyi)
+ * Baris 2 (Aksi Cepat):   TUTUP KACA | BUKA KACA | HAZARD
+ * Baris 3 (Keamanan):     MODE AMAN | SIRINE | LAINNYA (Menu Tersembunyi)
  */
 @Composable
 internal fun CarDailyActionGrid(
@@ -562,14 +562,12 @@ internal fun CarDailyActionGrid(
     val activeHiddenCount = remember(
         state.silenceModeOn,
         state.valetModeOn,
-        state.aux1On,
-        state.aux2On
+        state.warmUpRunning
     ) {
         var count = 0
         if (state.silenceModeOn) count++
         if (state.valetModeOn) count++
-        if (state.aux1On) count++
-        if (state.aux2On) count++
+        if (state.warmUpRunning) count++
         count
     }
 
@@ -610,7 +608,7 @@ internal fun CarDailyActionGrid(
             )
         }
 
-        // Baris 2 (Aksi Harian): TUTUP KACA | HAZARD | SIRINE
+        // Baris 2 (Power Window Berdampingan & Hazard): TUTUP KACA | BUKA KACA | HAZARD
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -629,6 +627,19 @@ internal fun CarDailyActionGrid(
                     .height(42.dp)
             )
             CarPanelTile(
+                title = "BUKA KACA",
+                subtitle = "",
+                iconRes = R.drawable.ic_car_window_down,
+                accent = palette.neonGold,
+                isActive = state.aux2On,
+                palette = palette,
+                shape = tileShape,
+                onClick = callbacks.onTriggerAux2,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+            )
+            CarPanelTile(
                 title = "HAZARD",
                 subtitle = "",
                 iconRes = R.drawable.ic_car_hazard,
@@ -641,22 +652,9 @@ internal fun CarDailyActionGrid(
                     .weight(1f)
                     .height(42.dp)
             )
-            CarPanelTile(
-                title = if (state.sirenActive) "STOP SIRINE" else "SIRINE",
-                subtitle = "",
-                iconRes = R.drawable.ic_car_siren,
-                accent = palette.neonRed,
-                isActive = state.sirenActive,
-                palette = palette,
-                shape = tileShape,
-                onClick = { if (state.sirenActive) callbacks.onSirenOff() else callbacks.onSirenOn() },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
-            )
         }
 
-        // Baris 3 (Keamanan & Menu Tersembunyi): MODE AMAN | PEMANASAN | LAINNYA
+        // Baris 3 (Keamanan, Sirine & Menu Tersembunyi): MODE AMAN | SIRINE | LAINNYA
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -675,14 +673,14 @@ internal fun CarDailyActionGrid(
                     .height(42.dp)
             )
             CarPanelTile(
-                title = if (state.warmUpRunning) "PANAS ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
+                title = if (state.sirenActive) "STOP SIRINE" else "SIRINE",
                 subtitle = "",
-                iconRes = R.drawable.ic_quick_warmup,
-                accent = palette.neonAmber,
-                isActive = state.warmUpRunning,
+                iconRes = R.drawable.ic_car_siren,
+                accent = palette.neonRed,
+                isActive = state.sirenActive,
                 palette = palette,
                 shape = tileShape,
-                onClick = callbacks.onOpenWarmUp,
+                onClick = { if (state.sirenActive) callbacks.onSirenOff() else callbacks.onSirenOn() },
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
@@ -761,7 +759,7 @@ internal fun CarHiddenMenuDialog(
                             color = titleCol
                         )
                         Text(
-                            text = "Proteksi, Remote & Kontrol Kaca",
+                            text = "Pemanasan, Proteksi & Remote",
                             fontSize = 11.sp,
                             color = subCol
                         )
@@ -778,6 +776,31 @@ internal fun CarHiddenMenuDialog(
                         )
                     }
                 }
+
+                Text(
+                    text = "PEMANASAN MESIN",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = subCol
+                )
+
+                CarPanelTile(
+                    title = if (state.warmUpRunning) "PANAS ${state.warmUpRemainingSeconds}d" else "PEMANASAN",
+                    subtitle = if (state.warmUpRunning) "Sedang berjalan — ketuk untuk atur" else "Panaskan mesin otomatis",
+                    iconRes = R.drawable.ic_quick_warmup,
+                    accent = palette.neonAmber,
+                    isActive = state.warmUpRunning,
+                    palette = palette.copy(isGlassMode = false),
+                    shape = tileShape,
+                    onClick = {
+                        onDismiss()
+                        callbacks.onOpenWarmUp()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                )
 
                 Text(
                     text = "KEAMANAN & PROTEKSI",
@@ -850,28 +873,6 @@ internal fun CarHiddenMenuDialog(
                             .height(54.dp)
                     )
                 }
-
-                Text(
-                    text = "KONTROL KACA (POWER WINDOW)",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = subCol
-                )
-
-                CarPanelTile(
-                    title = "BUKA KACA",
-                    subtitle = if (state.aux2On) "Aktif" else "Turunkan kaca untuk ventilasi",
-                    iconRes = R.drawable.ic_car_window_down,
-                    accent = palette.neonGold,
-                    isActive = state.aux2On,
-                    palette = palette.copy(isGlassMode = false),
-                    shape = tileShape,
-                    onClick = callbacks.onTriggerAux2,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                )
             }
         }
     }
