@@ -579,7 +579,7 @@ internal fun CarDailyActionGrid(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CarPanelTile(
-                title = if (state.acOn) "ACC ON" else "ACC",
+                title = if (state.acOn) "ACC ON" else "ACC OFF",
                 subtitle = "",
                 iconRes = R.drawable.ic_car_climate,
                 accent = palette.neonCyan,
@@ -592,7 +592,7 @@ internal fun CarDailyActionGrid(
                     .height(40.dp)
             )
             CarPanelTile(
-                title = if (state.ignitionOn) "KONTAK ON" else "KONTAK",
+                title = if (state.ignitionOn) "KONTAK ON" else "KONTAK OFF",
                 subtitle = "",
                 iconRes = R.drawable.ic_dial_contact,
                 accent = palette.neonAmber,
@@ -606,7 +606,7 @@ internal fun CarDailyActionGrid(
             )
         }
 
-        // Baris 2 (Power Window Berdampingan & Pemanasan): TUTUP KACA | BUKA KACA | PEMANASAN
+        // Baris 2 (Power Window Berdampingan & Pemanasan): TUTUP KACA | BUKA KACA | PANASKAN
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -652,7 +652,7 @@ internal fun CarDailyActionGrid(
             )
         }
 
-        // Baris 3 (Keamanan, Sirine & Menu Tersembunyi): MODE AMAN | SIRINE | LAINNYA
+        // Baris 3 (Keamanan, Cari Mobil & Menu Tersembunyi): MODE AMAN | CARI MOBIL | LAINNYA
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -671,7 +671,7 @@ internal fun CarDailyActionGrid(
                     .height(42.dp)
             )
             CarPanelTile(
-                title = if (state.sirenActive) "STOP SIRINE" else "SIRINE",
+                title = if (state.sirenActive) "STOP CARI" else "CARI MOBIL",
                 subtitle = "",
                 iconRes = R.drawable.ic_car_siren,
                 accent = palette.neonRed,

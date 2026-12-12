@@ -701,32 +701,30 @@ fun SettingsHubScreen(
                                     testTag = "switch_alarm_notification",
                                     onCheckedChange = onToggleAlarmNotification
                                 )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                SettingsSwitchRow(
-                                    title = if (isCar) "Sensor Getar Mobil" else "Sensor Getar Motor",
-                                    subtitle = when {
-                                        !uiState.isModuleConnected ->
-                                            if (isCar) {
+                                if (isCar) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                    SettingsSwitchRow(
+                                        title = "Sensor Getar Mobil",
+                                        subtitle = when {
+                                            !uiState.isModuleConnected ->
                                                 "Sambungkan ke perangkat mobil untuk mengubah pengaturan ini."
-                                            } else {
-                                                "Sambungkan ke perangkat $vehicleLower untuk mengubah pengaturan ini."
-                                            }
-                                        settings.vibrationSensorEnabled ->
-                                            "Aktif di Mode Aman — matikan sementara saat parkir di tempat ramai"
-                                        else ->
-                                            "Sensor getar dimatikan — alarm Mode Aman hanya aktif jika kunci dipaksa ON"
-                                    },
-                                    icon = Icons.Filled.Vibration,
-                                    iconTint = when {
-                                        !uiState.isModuleConnected -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        settings.vibrationSensorEnabled -> securityTint
-                                        else -> warningTint
-                                    },
-                                    checked = settings.vibrationSensorEnabled,
-                                    hardwareLocked = !uiState.isModuleConnected,
-                                    testTag = "switch_vibration_sensor",
-                                    onCheckedChange = onToggleVibrationSensor
-                                )
+                                            settings.vibrationSensorEnabled ->
+                                                "Aktif di Mode Aman — matikan sementara saat parkir di tempat ramai"
+                                            else ->
+                                                "Sensor getar dimatikan — alarm Mode Aman hanya aktif jika kunci dipaksa ON"
+                                        },
+                                        icon = Icons.Filled.Vibration,
+                                        iconTint = when {
+                                            !uiState.isModuleConnected -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            settings.vibrationSensorEnabled -> securityTint
+                                            else -> warningTint
+                                        },
+                                        checked = settings.vibrationSensorEnabled,
+                                        hardwareLocked = !uiState.isModuleConnected,
+                                        testTag = "switch_vibration_sensor",
+                                        onCheckedChange = onToggleVibrationSensor
+                                    )
+                                }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 Row(
                                     modifier = Modifier
