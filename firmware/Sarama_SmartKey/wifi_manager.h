@@ -8,6 +8,9 @@ String buildDeviceHostname() {
   return String(DEVICE_HOSTNAME);
 }
 
+static bool psRadioAsleep = false;
+static unsigned long psCycleMs = 0;
+
 void startSetupApService() {
   unsigned long now = millis();
   WiFi.forceSleepWake();
@@ -116,7 +119,7 @@ void startWifiServices() {
   WiFi.disconnect(false);
   delay(50);
   WiFi.setPhyMode(WIFI_PHY_MODE_11G);
-  WiFi.setOutputPower(17.5f);
+  WiFi.setOutputPower(14.0f);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.hostname(buildDeviceHostname());
   WiFi.setAutoReconnect(true);
@@ -360,9 +363,34 @@ void updateWifiStation(unsigned long now) {
   if (!kontakOn &&
       !bengkelModeActive &&
       cfg.rfNormal != 0 &&
-      (elapsedSince(now, lastConnectedActivityMs) >= IDLE_SLEEP_TIMEOUT_MS)) {
+      (elapsedSince(now, lastConnectedActivityMs) >= 7200000UL)) {
     enterPowerSaveSleep();
     return;
+  }
+
+  // Ultra-Smart Power Save: radio WiFi benar-benar mati (forceSleep) berselang-seling saat parkir tanpa Hotspot.
+  // CPU, alarm getar, Mode Aman & RF 433 tetap aktif. Bangun seketika bila kontak/starter/alarm aktif.
+  {
+    unsigned long idleMs = elapsedSince(now, lastConnectedActivityMs);
+    bool busy = kontakOn || starterOn || starterPreDelayActive || dsPhase != DS_IDLE || alarmTriggered || bengkelModeActive;
+    if (busy || idleMs < 300000UL) {
+      if (psRadioAsleep) { WiFi.forceSleepWake(); delay(5); WiFi.mode(WIFI_STA); psRadioAsleep = false; lastWifiAttemptMs = 0; psCycleMs = now; }
+    } else {
+      unsigned long sleepMs = (idleMs >= 7200000UL) ? 45000UL : (idleMs >= 1800000UL ? 25000UL : 12000UL);
+      if (psRadioAsleep) {
+        if (elapsedSince(now, psCycleMs) >= sleepMs) {
+          WiFi.forceSleepWake(); delay(5); WiFi.mode(WIFI_STA);
+          psRadioAsleep = false; psCycleMs = now; lastWifiAttemptMs = 0;
+        }
+        return;
+      } else if (elapsedSince(now, psCycleMs) >= 4000UL) {
+        WiFi.disconnect(false);
+        WiFi.mode(WIFI_OFF);
+        WiFi.forceSleepBegin();
+        psRadioAsleep = true; psCycleMs = now;
+        return;
+      }
+    }
   }
 
   // Backoff progresif & WIFI_MODEM_SLEEP saat motor parkir lama tanpa Hotspot HP (menghemat aki motor jangka panjang)
