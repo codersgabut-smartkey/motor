@@ -24,6 +24,8 @@ void sendBleChallenge() {
   if (len > 0) sendBleRawText(buf, (size_t)len);
 }
 
+static bool bleDisconnectStopStarter = false;
+
 class CarBleServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo) override {
     (void)pServer;
@@ -34,6 +36,7 @@ class CarBleServerCallbacks : public NimBLEServerCallbacks {
     bleClientNonce[0] = '\0';
     blePendingChallenge = true;
     bleDisconnectAutoLockArmed = false;
+    bleDisconnectStopStarter = false;
     portEXIT_CRITICAL(&bleMux);
   }
   void onDisconnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, int reason) override {
@@ -47,6 +50,7 @@ class CarBleServerCallbacks : public NimBLEServerCallbacks {
     bleClientNonce[0] = '\0';
     if (wasAuthed) {
       bleDisconnectAutoLockArmed = true;
+      bleDisconnectStopStarter = true;
       bleDisconnectedAtMs = millis();
     }
     portEXIT_CRITICAL(&bleMux);
@@ -104,17 +108,23 @@ void startBleService() {
 void updateBleService(unsigned long now) {
   bool needChallenge = false;
   bool needNotify = false;
+  bool needStopStarter = false;
   char incoming[168] = {0};
 
   portENTER_CRITICAL(&bleMux);
   if (blePendingChallenge) { needChallenge = true; blePendingChallenge = false; }
   if (bleStatusNotifyPending) { needNotify = true; bleStatusNotifyPending = false; }
+  if (bleDisconnectStopStarter) { needStopStarter = true; bleDisconnectStopStarter = false; }
   if (blePendingCmd[0] != '\0') {
     strncpy(incoming, blePendingCmd, sizeof(incoming) - 1);
     blePendingCmd[0] = '\0';
   }
   portEXIT_CRITICAL(&bleMux);
 
+  if (needStopStarter && startState == START_CRANKING && manualCrankActive) {
+    Serial.println(F("[BLE] Koneksi putus saat starter aktif -> hentikan starter segera."));
+    aksiLepasStarter();
+  }
   if (needChallenge) sendBleChallenge();
 
   if (incoming[0] != '\0') {

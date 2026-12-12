@@ -492,6 +492,18 @@ void aksiStartMesin(bool isRemoteStart, unsigned long cutoffMs) {
   broadcastStatusAll();
 }
 
+static bool manualCrankActive = false;
+
+void aksiLepasStarter() {
+  manualCrankActive = false;
+  setRelayPin(PIN_STARTER, false);
+  if (startState == START_CRANKING) {
+    startState = START_WAIT_AC;
+    startTimer = millis();
+  }
+  broadcastStatusAll();
+}
+
 void aksiMatikanMesin(bool autoUnlockPintu);
 
 void updateStartMesin() {
@@ -512,6 +524,7 @@ void updateStartMesin() {
     setRelayPin(PIN_AC, false);
     setRelayPin(PIN_IG2, false);
     acHidup = false;
+    manualCrankActive = false;
     setRelayPin(PIN_STARTER, true);
     lastCrankMinVolts = 0.0f;
     startState = START_CRANKING;
@@ -532,7 +545,9 @@ void updateStartMesin() {
         Serial.println(F("[STARTER] Mesin terdeteksi hidup (>=13.4V) -> cut-off starter otomatis!"));
       }
     }
-    if (engineFiredEarly || crankElapsed >= cfg.durasiCrankMs) {
+    unsigned long maxCrankMs = manualCrankActive ? DURASI_STARTER_MAX : cfg.durasiCrankMs;
+    if (engineFiredEarly || crankElapsed >= maxCrankMs) {
+      manualCrankActive = false;
       setRelayPin(PIN_STARTER, false);
       startState = START_WAIT_AC;
       startTimer = now;
@@ -556,6 +571,7 @@ void aksiCrankSaja() {
   kontakHidup = true;
   acHidup     = false;
   mesinHidup  = true;
+  manualCrankActive = true;
   setRelayPin(PIN_KONTAK, true);
   setRelayPin(PIN_AC, false);
   setRelayPin(PIN_IG2, false);
@@ -569,6 +585,7 @@ void aksiCrankSaja() {
 void aksiMatikanMesin(bool autoUnlockPintu) {
   bool sebelumnyaHidup  = mesinHidup;
   bool sebelumnyaKontak = kontakHidup;
+  manualCrankActive     = false;
   startState            = START_IDLE;
   kontakHidup           = false;
   acHidup               = false;
@@ -679,7 +696,7 @@ void eksekusiPerintah(String cmd) {
   }
   else if (cmd.equalsIgnoreCase("mesin/stop"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("starter/tekan"))           { aksiCrankSaja(); }
-  else if (cmd.equalsIgnoreCase("starter/lepas"))           { setRelayPin(PIN_STARTER, false); if (startState == START_CRANKING) { startState = START_WAIT_AC; startTimer = millis(); } broadcastStatusAll(); }
+  else if (cmd.equalsIgnoreCase("starter/lepas"))           { aksiLepasStarter(); }
   else if (cmd.equalsIgnoreCase("kontak/on"))               { aksiKontakOn(); }
   else if (cmd.equalsIgnoreCase("kontak/off"))              { aksiMatikanMesin(false); }
   else if (cmd.equalsIgnoreCase("ac/on"))                   { aksiAcOn(); }

@@ -362,7 +362,13 @@ void actionStarterPress(int8_t wsClientNum = -1) {
     broadcastWsStatus();
     return;
   }
-  // Tanpa sensor RPM/mesin, tombol Starter manual boleh ditekan berulang selama Kontak ON (jika mesin belum menyala)
+  // Proteksi OEM Anti-Grind: blokir starter jika mesin sudah hidup (pengisian kiprok >= 13.4V)
+  if (engineRunningDetectedByVolt || cachedBatteryVolts >= BATTERY_ENGINE_RUNNING_V) {
+    Serial.println(F("[STARTER] Mesin sudah hidup (>=13.4V) — blokir starter anti-grind."));
+    broadcastWsStatus();
+    return;
+  }
+  // Saat mesin dingin (<13.4V), tombol Starter manual boleh ditekan berulang selama Kontak ON
   if (starterOn || starterPreDelayActive || dsPhase != DS_IDLE) {
     // Starter sudah aktif / sedang proses Direct Start — cegah tumpang tindih
     broadcastWsStatus();

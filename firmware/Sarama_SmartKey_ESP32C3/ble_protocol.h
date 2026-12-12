@@ -12,6 +12,7 @@ static NimBLECharacteristic* bikoraBleStatusChar        = nullptr;
 static char                  blePendingCmdBuf[168]      = {0};
 static bool                  blePendingChallenge        = false;
 static bool                  bleDisconnectAutoLockArmed = false;
+static bool                  bleDisconnectStopStarter   = false;
 static unsigned long         bleDisconnectedAtMs        = 0;
 static portMUX_TYPE          bleMux                     = portMUX_INITIALIZER_UNLOCKED;
 
@@ -27,6 +28,7 @@ class BikoraBleServerCallbacks : public NimBLEServerCallbacks {
     bleClientNonce[0] = '\0';
     blePendingChallenge = true;
     bleDisconnectAutoLockArmed = false;
+    bleDisconnectStopStarter = false;
     bleDisconnectedAtMs = 0;
     portEXIT_CRITICAL(&bleMux);
     bleLastConnectedMs = millis();
@@ -46,6 +48,7 @@ class BikoraBleServerCallbacks : public NimBLEServerCallbacks {
     blePendingChallenge = false;
     if (wasAuthed) {
       bleDisconnectAutoLockArmed = true;
+      bleDisconnectStopStarter = true;
       bleDisconnectedAtMs = millis();
     }
     portEXIT_CRITICAL(&bleMux);
@@ -217,11 +220,16 @@ void processBleCommand(String cmd, unsigned long now) {
 
 void updateBleService(unsigned long now) {
   bool needChallenge = false;
+  bool needStopStarter = false;
   char incomingBuf[168] = {0};
   portENTER_CRITICAL(&bleMux);
   if (blePendingChallenge) {
     needChallenge = true;
     blePendingChallenge = false;
+  }
+  if (bleDisconnectStopStarter) {
+    needStopStarter = true;
+    bleDisconnectStopStarter = false;
   }
   if (blePendingCmdBuf[0] != '\0') {
     strncpy(incomingBuf, blePendingCmdBuf, sizeof(incomingBuf) - 1);
@@ -230,6 +238,14 @@ void updateBleService(unsigned long now) {
   }
   portEXIT_CRITICAL(&bleMux);
 
+  if (needStopStarter &&
+      !physicalStarterOwnsCrank &&
+      dsPhase == DS_IDLE &&
+      (starterOn || starterPreDelayActive) &&
+      starterOwnerWsClient < 0) {
+    Serial.println(F("[BLE] Koneksi putus saat starter aktif -> hentikan starter segera."));
+    actionStarterRelease();
+  }
   if (needChallenge) {
     sendBleChallenge();
   }

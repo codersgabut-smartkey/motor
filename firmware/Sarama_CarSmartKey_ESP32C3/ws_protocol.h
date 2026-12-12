@@ -17,8 +17,13 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length)
     snprintf(buf, sizeof(buf), "{\"type\":\"challenge\",\"vehicleType\":\"" VEHICLE_TYPE "\",\"alg\":\"hmac-sha256\",\"nonce\":\"%s\"}", wsClientNonce[num]);
     webSocket.sendTXT(num, buf);
   } else if (type == WStype_DISCONNECTED) {
+    bool wasAuthed = wsClientAuthed[num];
     wsClientAuthed[num] = false;
     wsClientNonce[num][0] = '\0';
+    if (wasAuthed && startState == START_CRANKING && manualCrankActive) {
+      Serial.println(F("[WS] Koneksi putus saat starter aktif -> hentikan starter segera."));
+      aksiLepasStarter();
+    }
   } else if (type == WStype_TEXT) {
     String msg((const char*)payload, length);
     msg.trim();
