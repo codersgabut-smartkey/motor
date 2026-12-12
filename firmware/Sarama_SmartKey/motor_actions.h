@@ -378,7 +378,7 @@ void actionStarterPress(int8_t wsClientNum = -1) {
     queueBeep(1);
   }
 
-  starterPreDelayActive = true; // 180ms normal saat crank pertama; 600ms tahan sengaja jika sudah pernah distarter
+  starterPreDelayActive = true; // 180ms normal saat crank pertama; 1000ms (1 detik) tahan sengaja jika sudah pernah distarter
   starterPreDelayMs = nowMs;
   starterOn = false;
   starterOwnerWsClient = wsClientNum;
