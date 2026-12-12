@@ -700,7 +700,7 @@ internal fun MotorDailyActionGrid3x3(
                     .height(39.dp)
             )
             ReferencePanelTile(
-                title = if (actions.warmUpRunning) "PANAS ${actions.warmUpRemainingSeconds}d" else "PEMANASAN",
+                title = if (actions.warmUpRunning) "PANAS ${actions.warmUpRemainingSeconds}d" else "PANASKAN",
                 subtitle = "",
                 iconRes = R.drawable.ic_quick_warmup,
                 accent = palette.neonAmber,

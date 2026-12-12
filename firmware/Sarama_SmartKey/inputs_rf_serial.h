@@ -273,9 +273,12 @@ void updateRf433Receiver(unsigned long now) {
 }
 
 void updateTimersAndSafety(unsigned long now) {
-  if (starterPreDelayActive && (elapsedSince(now, starterPreDelayMs) >= BYPASS_PRE_STARTER_MS)) {
+  unsigned long requiredStarterHoldMs = engineStartedInCycle ? 600UL : BYPASS_PRE_STARTER_MS;
+  if (starterPreDelayActive && (elapsedSince(now, starterPreDelayMs) >= requiredStarterHoldMs)) {
     starterPreDelayActive = false;
     if (kontakOn && isAppWifiControlAllowed()) {
+      setRelay(PIN_RELAY_STANDAR, true);
+      recordStarterCrankAttempt(now);
       starterOn = true;
       engineStartedInCycle = true;
       starterStartMs = now;

@@ -360,7 +360,6 @@ void actionStarterPress(int8_t wsClientNum = -1) {
     broadcastWsStatus();
     return;
   }
-  recordStarterCrankAttempt(nowMs);
   stopFinderSequenceCompletely();
   bool wasAlarmActive = alarmTriggered;
   alarmTriggered = false;
@@ -374,14 +373,16 @@ void actionStarterPress(int8_t wsClientNum = -1) {
   }
   autoStartLockedAway = false;
 
-  setRelay(PIN_RELAY_STANDAR, true);
+  if (!engineStartedInCycle) {
+    setRelay(PIN_RELAY_STANDAR, true);
+    queueBeep(1);
+  }
 
-  starterPreDelayActive = true; // Jeda sinkron 180ms sebelum crank D5
+  starterPreDelayActive = true; // 180ms normal saat crank pertama; 600ms tahan sengaja jika sudah pernah distarter
   starterPreDelayMs = nowMs;
   starterOn = false;
   starterOwnerWsClient = wsClientNum;
 
-  queueBeep(1);
   broadcastWsStatus();
 }
 

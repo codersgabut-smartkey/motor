@@ -140,7 +140,7 @@ internal fun ActiveWarmUpCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Pemanasan Mesin Aktif",
+                    text = "Panaskan Mesin Aktif",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface

@@ -383,7 +383,7 @@ fun SettingsHubScreen(
                                 "Jeda Pompa ${formatSecondsShort(settings.fuelPumpDelayMs)}"
                             }
                             SettingsNavRow(
-                                title = "Kalibrasi Pemanasan & Pompa",
+                                title = "Kalibrasi Panaskan & Pompa",
                                 subtitle = "Crank Otomatis ${formatSecondsShort(settings.starterCrankMs)} • $pumpSummary",
                                 icon = Icons.Filled.Tune,
                                 iconTint = if (uiState.isModuleConnected) onlineTint else connectionTint,
@@ -669,16 +669,18 @@ fun SettingsHubScreen(
                                         }
                                     }
                                 )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                                SettingsSwitchRow(
-                                    title = "Pengaman Tahan Tombol",
-                                    subtitle = "Berlaku di Mode Stang: tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
-                                    icon = Icons.Filled.Shield,
-                                    iconTint = securityTint,
-                                    checked = settings.safeHoldButtonsEnabled,
-                                    testTag = "switch_safe_hold",
-                                    onCheckedChange = onToggleSafeHoldButtons
-                                )
+                                if (!isCar) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                    SettingsSwitchRow(
+                                        title = "Pengaman Tahan Tombol",
+                                        subtitle = "Berlaku di Mode Stang: tahan 1 detik untuk mematikan Kontak agar tidak tertekan tidak sengaja",
+                                        icon = Icons.Filled.Shield,
+                                        iconTint = securityTint,
+                                        checked = settings.safeHoldButtonsEnabled,
+                                        testTag = "switch_safe_hold",
+                                        onCheckedChange = onToggleSafeHoldButtons
+                                    )
+                                }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 SettingsSwitchRow(
                                     title = "Peringatan Anti-Lupa",
