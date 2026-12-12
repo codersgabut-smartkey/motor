@@ -197,11 +197,14 @@ internal fun ConnectionStatusToastOverlay(
         Surface(
             shape = ConnectionToastShape,
             color = surfaceTint,
-            shadowElevation = 6.dp,
-            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+            tonalElevation = 8.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = accent.copy(alpha = if (isDark) 0.50f else 0.35f)
+            ),
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
+                .widthIn(min = 220.dp, max = 380.dp)
                 .semantics {
                     liveRegion = if (current.isConnected) {
                         LiveRegionMode.Polite
@@ -260,90 +263,67 @@ internal fun ConnectionStatusToastOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(gradientOverlay)
+                    .widthIn(min = 220.dp, max = 380.dp)
+                    .background(gradientOverlay),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PulsingConnectionIconBadge(
-                        isConnected = current.isConnected,
-                        accent = accent
-                    )
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        PulsingConnectionIconBadge(
+                            isConnected = current.isConnected,
+                            accent = accent
+                        )
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Start,
+                            textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Start,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     if (!current.isConnected) {
                         Surface(
                             onClick = onReconnect,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(999.dp),
                             color = accent.copy(alpha = if (isDark) 0.24f else 0.14f),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("btn_connection_toast_reconnect")
+                            modifier = Modifier.testTag("btn_connection_toast_reconnect")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
                                     contentDescription = null,
                                     tint = accent,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = stringResource(R.string.toast_wifi_action_reconnect),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = accent
                                 )
                             }
                         }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(48.dp)
-                            .testTag("btn_connection_toast_dismiss")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.toast_wifi_dismiss_desc),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
 
@@ -351,13 +331,13 @@ internal fun ConnectionStatusToastOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(2.5.dp)
                         .background(accent.copy(alpha = 0.14f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress.value.coerceIn(0f, 1f))
-                            .height(3.dp)
+                            .height(2.5.dp)
                             .background(accent)
                     )
                 }

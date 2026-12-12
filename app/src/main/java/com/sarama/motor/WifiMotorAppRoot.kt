@@ -1177,7 +1177,11 @@ internal fun WifiMotorAppRoot(
                 onScanIp = onScanFromToast
             )
             ConnectionStatusToastOverlay(
-                toast = if (uiState.commandFeedback == null) uiState.connectionToast else null,
+                toast = if (uiState.commandFeedback == null && uiState.connectionToast?.isConnected == false) {
+                    uiState.connectionToast
+                } else {
+                    null
+                },
                 onDismiss = viewModel::dismissConnectionToast,
                 onReconnect = onReconnectFromConnectionToast
             )

@@ -775,7 +775,7 @@ fun SerialScreen(
                 BiometricAuthHelper.authenticate(
                     context = context,
                     title = "Verifikasi Ganti Kode Perangkat",
-                    subtitle = "Konfirmasi sidik jari sebelum mengganti Kode Perangkat motor.",
+                    subtitle = "Konfirmasi sidik jari sebelum mengganti Kode Perangkat kendaraan.",
                     negativeButtonText = "Pakai Kunci Aplikasi",
                     onNegativeButton = { showSerialAuthGate = true },
                     onSuccess = { commitSerialUpdate() },
@@ -787,7 +787,7 @@ fun SerialScreen(
                 BiometricAuthHelper.authenticateWithDeviceCredential(
                     context = context,
                     title = "Verifikasi Ganti Kode Perangkat",
-                    subtitle = "Konfirmasi kunci layar HP sebelum mengganti Kode Perangkat motor.",
+                    subtitle = "Konfirmasi kunci layar HP sebelum mengganti Kode Perangkat kendaraan.",
                     onSuccess = { commitSerialUpdate() },
                     onError = { msg ->
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

@@ -585,7 +585,7 @@ class SaramaCoreProtocolTest {
         )
         assertEquals(null, coldOffline)
 
-        // Connects -> connected toast
+        // Connects -> suppressed (status indicator only, no connected popup toast)
         val connectedToast = com.sarama.motor.viewmodel.resolveConnectionToastTransition(
             wasConnected = false,
             isNowConnected = true,
@@ -595,11 +595,7 @@ class SaramaCoreProtocolTest {
             ipAddress = "192.168.43.100",
             nextNonce = next
         )
-        assertNotNull(connectedToast)
-        assertTrue(connectedToast!!.isConnected)
-        assertEquals("NMAX 155", connectedToast.motorName)
-        assertEquals("192.168.43.100", connectedToast.ipAddress)
-        assertEquals(1L, connectedToast.nonce)
+        assertEquals(null, connectedToast)
 
         // Disconnects unexpectedly -> disconnected toast
         val disconnectedToast = com.sarama.motor.viewmodel.resolveConnectionToastTransition(
@@ -613,7 +609,7 @@ class SaramaCoreProtocolTest {
         )
         assertNotNull(disconnectedToast)
         assertFalse(disconnectedToast!!.isConnected)
-        assertEquals(2L, disconnectedToast.nonce)
+        assertEquals(1L, disconnectedToast.nonce)
 
         // Intentional motor profile switch -> disconnect toast suppressed
         val suppressedDisconnect = com.sarama.motor.viewmodel.resolveConnectionToastTransition(

@@ -49,12 +49,8 @@ internal fun resolveConnectionToastTransition(
         return null
     }
     if (isNowConnected && !wasConnected) {
-        return ConnectionStatusToast(
-            isConnected = true,
-            motorName = motorName,
-            ipAddress = ipAddress,
-            nonce = nextNonce()
-        )
+        // Cukup gunakan indikator status di kokpit — tidak perlu popup toast "Terhubung"
+        return null
     }
     if (!isNowConnected && wasConnected && !suppressDisconnect) {
         return ConnectionStatusToast(

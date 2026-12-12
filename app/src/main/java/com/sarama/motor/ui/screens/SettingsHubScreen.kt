@@ -125,7 +125,7 @@ private enum class ProtectedSettingsAction(
     ),
     OTA_UPDATE(
         featureName = "Pembaruan Perangkat",
-        promptSubtitle = "Konfirmasi pemilik sebelum memperbarui sistem perangkat motor",
+        promptSubtitle = "Konfirmasi pemilik sebelum memperbarui sistem perangkat kendaraan",
         actionButtonLabel = "Lanjutkan"
     ),
     DISABLE_APP_PIN_LOCK(
@@ -401,7 +401,7 @@ fun SettingsHubScreen(
                                 subtitle = if (uiState.isModuleConnected) {
                                     "Dilindungi Biometrik/PIN • Pastikan Mode Normal & Kontak mati"
                                 } else {
-                                    "Hubungkan motor dulu • Dilindungi Biometrik/PIN"
+                                    "Hubungkan $vehicleLower dulu • Dilindungi Biometrik/PIN"
                                 },
                                 icon = Icons.Filled.SettingsRemote,
                                 iconTint = if (uiState.isModuleConnected) onlineTint else connectionTint,
@@ -709,7 +709,7 @@ fun SettingsHubScreen(
                                             if (isCar) {
                                                 "Sambungkan ke perangkat mobil untuk mengubah pengaturan ini."
                                             } else {
-                                                "Sambungkan ke perangkat motor untuk mengubah pengaturan ini."
+                                                "Sambungkan ke perangkat $vehicleLower untuk mengubah pengaturan ini."
                                             }
                                         settings.vibrationSensorEnabled ->
                                             "Aktif di Mode Aman — matikan sementara saat parkir di tempat ramai"

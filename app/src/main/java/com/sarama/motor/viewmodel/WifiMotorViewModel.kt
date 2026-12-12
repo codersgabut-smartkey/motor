@@ -1748,7 +1748,6 @@ class WifiMotorViewModel(
                         connectionState = ConnectionBannerState.Online("Terhubung via BLE 5.0", 1L)
                     )
                 }
-                emitCommandFeedback("Terhubung ke modul via BLE 5.0 tanpa Hotspot HP.", isError = false)
             } else {
                 transientState.update {
                     it.copy(

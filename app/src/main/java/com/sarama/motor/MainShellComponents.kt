@@ -1006,19 +1006,18 @@ internal fun CommandFeedbackToastOverlay(
         } else {
             MaterialTheme.colorScheme.onSurface
         }
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(22.dp)
         Surface(
             shape = shape,
             color = containerColor,
-            tonalElevation = if (isDark) 6.dp else 2.dp,
-            shadowElevation = 6.dp,
+            tonalElevation = if (isDark) 8.dp else 4.dp,
+            shadowElevation = 10.dp,
             border = androidx.compose.foundation.BorderStroke(
                 width = 1.dp,
-                color = accent.copy(alpha = if (isDark) 0.45f else 0.35f)
+                color = accent.copy(alpha = if (isDark) 0.50f else 0.35f)
             ),
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
+                .widthIn(min = 196.dp, max = 380.dp)
                 .semantics {
                     liveRegion = if (current.isError) {
                         LiveRegionMode.Assertive
@@ -1075,85 +1074,75 @@ internal fun CommandFeedbackToastOverlay(
                 .clickable(onClick = onDismiss)
                 .testTag("toast_command_feedback")
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier.widthIn(min = 196.dp, max = 380.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = if (current.isError) Icons.Filled.Warning else Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(17.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (current.isError) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = current.message,
+                            style = MaterialTheme.typography.labelMedium.copy(lineHeight = 17.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = current.message,
-                        style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentColor,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
                     if (current.showScanAction) {
                         Surface(
                             onClick = onScanIp,
                             color = accent.copy(alpha = if (isDark) 0.24f else 0.14f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("btn_toast_scan_ip")
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.testTag("btn_toast_scan_ip")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Radar,
                                     contentDescription = stringResource(R.string.toast_command_action_connect_desc),
                                     tint = accent,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = stringResource(R.string.toast_command_action_connect),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = accent
                                 )
                             }
                         }
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(48.dp)
-                            .testTag("btn_command_toast_dismiss")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.toast_command_dismiss_desc),
-                            tint = contentColor.copy(alpha = 0.78f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(2.5.dp)
                         .background(accent.copy(alpha = 0.14f))
                 ) {
                     Box(

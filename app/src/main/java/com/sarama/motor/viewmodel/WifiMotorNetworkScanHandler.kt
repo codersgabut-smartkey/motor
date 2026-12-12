@@ -506,12 +506,6 @@ internal suspend fun WifiMotorViewModel.saveVerifiedIpToDataStore(
             )
         )
     }
-    if (!silent) {
-        emitCommandFeedback(
-            message = "Perangkat motor terhubung!",
-            isError = false
-        )
-    }
 }
 
 internal fun WifiMotorViewModel.buildSerialMismatchMessage(): String {
@@ -549,8 +543,7 @@ internal suspend fun WifiMotorViewModel.verifyConnectionWithUpdatedSerial() {
             consecutivePollFailures = 0
             stopAutoReconnectLoop()
             ensureWebSocketConnected()
-            applyParsedStatus(result.parsedStatus, result.latencyMs, "Kode Perangkat cocok — motor terhubung")
-            emitCommandFeedback(message = "Kode Perangkat cocok — motor terhubung!", isError = false)
+            applyParsedStatus(result.parsedStatus, result.latencyMs, "Kode Perangkat cocok — terhubung")
         }
         is MotorCommandResult.Failure -> {
             if (result.statusCode == 401 || result.statusCode == 404 || result.statusCode == 429) {
